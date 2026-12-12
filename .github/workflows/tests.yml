@@ -19,6 +19,8 @@ jobs:
           python-version: '3.13'
       - run: pip install -r pipeline/lab/requirements.txt opencv-python-headless onnxruntime pillow pytest
       - run: python -m pytest pipeline/tests -q
+      - name: Refit published forecasts with future maps inaccessible
+        run: python -m pipeline.lab.replay
 
   frontend:
     runs-on: ubuntu-latest

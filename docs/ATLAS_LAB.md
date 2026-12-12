@@ -38,7 +38,7 @@ All 28 have Terrain Tiles, ERA5 via Open-Meteo, thermal observations and a refer
 
 ### Versioned emergency mapping
 
-Source: [Copernicus Emergency Management Service On-Demand Mapping](https://mapping.emergency.copernicus.eu/), © European Union, 2012–2026. Contains modified Copernicus Emergency Management Service information (2023–2026). Each derived mask retains the activation, AOI, product/version and a link to its specific source. [Citation guidelines](https://mapping.emergency.copernicus.eu/about/citation-guidelines/) and [terms](https://mapping.emergency.copernicus.eu/terms-and-conditions/). The European Union does not endorse the analysis.
+[Copernicus Emergency Management Service On-Demand Mapping](https://mapping.emergency.copernicus.eu/), © European Union, 2012–2026. Contains modified Copernicus Emergency Management Service information (2023–2026). Each derived mask retains the activation, AOI, product/version and a link to its specific source. [Citation guidelines](https://mapping.emergency.copernicus.eu/about/citation-guidelines/) and [terms](https://mapping.emergency.copernicus.eu/terms-and-conditions/). The European Union does not endorse the analysis.
 
 Of 131 wildfire activations returned by the dashboard snapshot, the inventory includes 649 delineation entries. Exclusions comprise 114 later versions and 55 products missing a clock, file or version. The remaining 480 first deliveries cover 152 areas of interest in 94 activations, including 98 areas with multiple maps. Coverage is selective and ranges from March 2023 to September 2026. A delivery sequence can cover several fires. The recorded delivery timestamp is a proxy. A retrospectively downloaded file cannot prove its original public availability. Retrieval dates and file hashes describe this snapshot.
 
@@ -59,7 +59,9 @@ The nominal 80% outer envelope at 12 h has a 3.49 km radius and covers only 7 of
 
 ## Reproduction
 
-For a numerical replay, use Python 3.12 and the pinned requirements. From the project root, place the release attachments under `data/cache/lab` and run
+For the quick numerical check, use Python 3.12. Run `python -m pip install -r pipeline/lab/requirements.txt` then `python -m pipeline.lab.replay`. This command downloads just the 6.3 MB evidence archive, checks its release digest and committed manifest, refits each model, restricts grid access at each historical issuance and compares all 88 outputs with the published predictions. All 88 matched byte for byte on the reference build. A run on a different CPU may tolerate absolute floating-point differences up to 0.000001 on probability values only. Use `--strict` for byte equality. The workflow verifies hash equality of the original published arrays on all platforms.
+
+For detailed numerical replay, place the three archives and SHA256SUMS under `data/cache/lab` and run
 
 ```sh
 python -m pip install -r pipeline/lab/requirements.txt pytest
