@@ -9,6 +9,22 @@ import { correctionGroups } from '../src/atlas/expanded/correctionIndex.ts'
 import { decodeRings } from '../src/atlas/expanded/decode.ts'
 import { inside, polygons } from '../src/atlas/map/geo.ts'
 
+// A perimeter can touch the wall of a concavity without being a hole.
+// Conversely a genuine hole can start on the outer boundary. Check both
+// the short-ring and indexed ray tests, including an island inside a hole.
+const shell = [[0,0],[9,0],[9,9],[4,9],[4,4],[0,4],[0,0]]
+const separate = [[4,4],[2,5],[3,7],[4,4]]
+const hole = [[9,4],[5,2],[5,6],[9,4]]
+const island = [[5,4],[6,3],[6,5],[5,4]]
+const dense = shell.slice(1).flatMap(([x,y],i) => {
+  const [a,b] = shell[i]
+  return Array.from({length:8}, (_,j) => [a+(x-a)*j/8,b+(y-b)*j/8])
+})
+for (const ring of [shell, [...dense, shell[0]]]) {
+  assert.deepEqual(polygons([ring, separate, hole, island]), [[ring, hole], [separate], [island]])
+  assert.deepEqual(polygons([hole, separate, ring]), [[separate], [ring, hole]])
+}
+
 const dir = resolve(import.meta.dirname, '../public/corrections')
 const seen = new Set()
 // These pins are inside the source geometry but the Float32 map index rounds

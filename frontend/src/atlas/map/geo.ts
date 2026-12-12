@@ -42,25 +42,42 @@ function bandsOf(ring: Point[]) {
   bandCache.set(ring, b)
   return b
 }
-export function inRing([x, y]: Point, ring: Point[]) {
+export function inRing(p: Point, ring: Point[]) {
+  return locate(p, ring, false) === true
+}
+
+// For grouping, a shared vertex has no inside/outside answer. Keep the
+// half-open ray rule for the public point test used by the hover readout.
+function locate([x, y]: Point, ring: Point[], checkBoundary: boolean) {
   let inside = false
   const b = bandsOf(ring)
-  if (b) {
-    // a crossing needs one end of the edge above y and one at or below: impossible outside the ring's span
-    if (y < b.s || y >= b.n) return false
-    for (const i of b.edges[bandAt(b, y)]) {
-      const [xi, yi] = ring[i],
-        [xj, yj] = ring[i ? i - 1 : ring.length - 1]
-      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
-    }
-    return inside
-  }
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+  if (b && (y < b.s || y > b.n)) return false
+  const edges = b?.edges[bandAt(b, y)]
+  const count = edges?.length ?? ring.length
+  for (let k = 0; k < count; k++) {
+    const i = edges ? edges[k] : k
     const [xi, yi] = ring[i],
-      [xj, yj] = ring[j]
+      [xj, yj] = ring[i ? i - 1 : ring.length - 1]
+    if (checkBoundary &&
+        x >= Math.min(xi, xj) && x <= Math.max(xi, xj) &&
+        y >= Math.min(yi, yj) && y <= Math.max(yi, yj) &&
+        (x - xi) * (yj - yi) === (y - yi) * (xj - xi)) return undefined
     if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
   }
   return inside
+}
+
+// Non-crossing rings can meet at a point (notably in the Bombers archive).
+// Test the first unambiguous point, even when the ring starts at that contact.
+function encloses(outer: Point[], child: Point[]) {
+  for (let i = 0; i < child.length; i++) {
+    const p = child[i], q = child[(i + 1) % child.length]
+    const vertex = locate(p, outer, true)
+    if (vertex !== undefined) return vertex
+    const mid = locate([(p[0] + q[0]) / 2, (p[1] + q[1]) / 2], outer, true)
+    if (mid !== undefined) return mid
+  }
+  return false
 }
 
 /** The usable rings of a list (three points or more) in a grid of their boxes: a cell lists, in ring order,
@@ -141,7 +158,7 @@ export function polygons(rings: Point[][]): GeoJSON.Position[][][] {
       if (i === j || sizes[j] <= sizes[i]) continue
       const [w, s, e, n] = boxes[j]
       if (bw < w || be > e || bs < s || bn > n) continue
-      if (!inRing(p, valid[j])) continue
+      if (!encloses(valid[j], valid[i])) continue
       depth[i]++
       if (best < 0 || sizes[j] < sizes[best]) best = j
     }
