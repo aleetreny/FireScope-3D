@@ -12,7 +12,9 @@ Fireline Atlas helps wildfire analysts, researchers and instructors study histor
 
 ### Reconstruct, check and compare
 
-Open a record and select a research tool. The map stays on the same terrain while the evidence changes.
+Open a record and select one of the eight research tools. The map stays on the same terrain while the evidence changes. The globe also links directly to the Larouco case for exploring Copernicus maps, comparing fires and testing models.
+
+For an example of why publication order matters, open [Ourense at 22:30 UTC on 26 August](https://aleetreny.github.io/fireline-atlas/?case=ourense&clock=delivery&time=2025-08-26T22%3A30%3A00Z). The fourth available map was number eight by capture order. Switch clocks to see how later deliveries fill the gaps.
 
 * **[Case file](https://aleetreny.github.io/fireline-atlas/?case=effis-281119&tool=dossier&lang=es)** shows the available evidence in 14 sections. The edition indexes 13,363,239 source records with another 9,557 aliases. A single event can have several records. Related records retain their identifiers, source dates and disagreements.
 * **[Copernicus timeline](https://aleetreny.github.io/fireline-atlas/?case=ourense&tool=twoClocks)** separates observation and publication for 480 maps of 152 areas. Compare changes over the common footprint in 328 consecutive pairs, then examine newly visible ground.
@@ -111,7 +113,7 @@ npm run dev      # http://localhost:5173, atlas and replays
 npm run build    # → dist/, what GitHub Pages serves (relative paths, works under any sub-path)
 ```
 
-`npm run build` creates a client under 50 MB. It reads data on demand from the version pinned in `infra/data-base.json`. GitHub Pages uses relative paths so the client can run under a subdirectory.
+`npm run build` creates a client under 50 MB. It reads data on demand from the version pinned in `infra/data-base.json`. GitHub Pages uses relative paths so the client can run under a subdirectory. The [Cloudflare Pages mirror](https://fireline-atlas.pages.dev/) uses the same release pin and a [separate packaging step](infra/README.md#secondary-cloudflare-pages-deployment) for the large WebAssembly runtime.
 
 `npm run dev` and `npm run build:offline` prepare the local data trees, including the incident packages, model weights and hash-verified release archives. Use Node 22, curl and unzip. Allow disk space for the download cache, public tree, offline build and any independent staging copies. The offline build contains about 3.4 GB of data. Regional imagery and live scene catalogues require a network connection. Browsing the published edition requires no API keys.
 

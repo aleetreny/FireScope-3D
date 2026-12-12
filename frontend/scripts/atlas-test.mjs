@@ -295,6 +295,9 @@ try {
   await page.waitForFunction(() => /^\d+(\.\d)?k$/.test(document.querySelector('.fa-chip.scar b')?.textContent ?? ''))
   assert.match(await chip('scar').innerText(), /^\d+(\.\d)?k$/)
   assert.ok((await page.locator('.fa-row').count()) >= 10, 'the list shows records in view')
+  const research = page.locator('.fa-bench a')
+  assert.deepEqual(await research.evaluateAll(links => links.map(link => new URL(link.href).searchParams.get('tool')).sort()),
+    ['compare', 'lab', 'twoClocks'])
   await shot(page, 'world')
   const country = page.getByRole('combobox', { name: 'Country', exact: true })
   await country.selectOption('PT')
@@ -311,6 +314,14 @@ try {
   await page.locator('.fa-right .tabs').waitFor()
   await page.locator('.fa-bottom .track').waitFor()
   await shot(page, 'search-case')
+  const shelf = page.locator('.fa-shelf')
+  assert.equal(await shelf.getByRole('button').count(), 8)
+  await shelf.getByRole('button', { name: 'Case file', exact: true }).click()
+  await page.locator('.fd[data-rich=true]').waitFor()
+  assert.equal(params(page).get('tool'), 'dossier')
+  await page.getByRole('button', { name: 'Return to details', exact: true }).click()
+  await shelf.waitFor()
+  assert.equal(params(page).has('tool'), false)
   await done(page)
 
   // ---------------------------------------------------------------- a dated replay
