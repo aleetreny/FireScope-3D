@@ -16,6 +16,7 @@ Fireline Atlas helps wildfire analysts, researchers and instructors study histor
 | [Spain](docs/SPAIN_ATLAS.md) | 10,654 perimeters, 302 approximate historical points and 151 links to 148 reports | Bombers, MITECO / EGIF and Spanish EFFIS evidence. The 9,557 Spanish EFFIS records also appear in EFFIS. |
 | [European and Mediterranean studies](docs/EURO_ATLAS.md) | 258 records, 1,348 dated maps, 238 multi-map sequences | Terrain, 258 pairs of dated satellite images, weather and 256 cloud-screened spectral comparisons. |
 | [GOFER-Combined](docs/ATLAS_LAB.md#california) | 20,302 hourly estimates for 28 California fires | Satellite-derived progressions for retrospective playback. |
+| [US situation reports](docs/US_REPORTS.md) | 182,826 reports on 34,622 records from the 1999–2020 ICS-209-PLUS wildfire archive | Downloadable report chronology and 17 candidate links to California reconstructions, including four requiring review. |
 | [Copernicus emergency mapping](docs/ATLAS_LAB.md#versioned-emergency-mapping) | 480 first-version deliveries for 152 areas in 94 activations | Acquisition, delivery and spatial support for historical model evaluation. |
 
 **Research and training only.** These are overlapping source records. Adding their counts or hectares can double-count incidents. Small fires can be missed, nearby events can merge and mapped changes can reflect new coverage or revisions. The research downloads contain additional layers beyond what the web interface displays.
