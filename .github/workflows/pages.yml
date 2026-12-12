@@ -1,78 +1,99 @@
-# Rebuild whenever a push could affect the static atlas.
-name: Deploy to GitHub Pages
-
+name: Verify and deploy Fireline Atlas
 on:
   push:
     branches: [main]
-    paths-ignore:
-      - 'README.md'
-      - 'docs/**'
-      - 'pipeline/tests/**'
-      - 'pipeline/chronicle/world*.py'
-      - 'pipeline/chronicle/full_hdf.py'
-      - 'pipeline/chronicle/modal_world.py'
-      - 'pipeline/reconciliation/**'
-      - 'data/processed/modis-audit/**'
-      - 'pipeline/us_reports/**'
-      - 'pipeline/evidence_audit/**'
-      - 'pipeline/portugal_official/**'
-      - 'pipeline/lab/delivery_audit.py'
-      - 'data/processed/us-reports/**'
-      - 'data/processed/portugal-official/**'
   workflow_dispatch:
+  schedule:
+    - cron: '23 6 * * 1' # weekly audit only, never promotes a new digest
 
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 concurrency:
   group: pages
   cancel-in-progress: false
 
 jobs:
+  checks:
+    uses: ./.github/workflows/tests.yml
+
   build:
     runs-on: ubuntu-latest
-    defaults:
-      run:
-        working-directory: frontend
+    timeout-minutes: 100
     steps:
       - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v5
         with:
           node-version: 22
           cache: npm
-          cache-dependency-path: frontend/package-lock.json
-      - run: npm ci
+          cache-dependency-path: |
+            frontend/package-lock.json
+            infra/package-lock.json
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: |
+          python -m pip install -r infra/requirements.txt ./sdk
+          npm ci --prefix frontend
+          npm ci --prefix infra
         env:
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'   # use the runner’s installed Chrome
-      - run: npm run build                       # prebuild exports data/processed + media/ → public/incidents/
-                                                 # relative base ('./'): the site works under any repository name
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - name: Build with all local data
+        working-directory: frontend
+        run: npm run build
       - name: Validate all published event registers
         run: |
-          python3 -m pip install numpy pillow
-          cd ..
-          python3 -m pipeline.atlas.terrain_index --check
-          python3 -m pipeline.atlas.validate
-          python3 -m pipeline.atlas.validate_profiles
-          python3 -m pipeline.chronicle.validate
+          python -m pipeline.atlas.terrain_index --check
+          python -m pipeline.atlas.validate
+          python -m pipeline.atlas.validate_profiles
+          python -m pipeline.chronicle.validate
           node pipeline/global_atlas/verify_chains.mjs
-      - name: Run atlas workflows in Chrome
+      - name: Exercise full local build
+        working-directory: frontend
         timeout-minutes: 22
         env:
-          ATLAS_OFFLINE: "1"
+          ATLAS_OFFLINE: '1'
         run: node scripts/atlas-test.mjs
-      - uses: actions/configure-pages@v5
+      - name: Rebuild open products and test cross-origin range reads
+        run: |
+          python -m infra.release pack frontend/dist data/cache/staged
+          python -m unittest infra.test_integration
+          node infra/browser.mjs data/cache/staged
+      - name: Verify pinned public storage without write credentials
+        run: |
+          base=$(python -m infra.release base)
+          echo "VITE_DATA_BASE=$base" >> "$GITHUB_ENV"
+          python -m infra.release gate frontend/dist
+          node infra/browser.mjs "$base"
+      - name: Recompile with the verified base and repeat browser checks
+        working-directory: frontend
+        timeout-minutes: 25
+        env:
+          ATLAS_OFFLINE: '1'
+        run: |
+          npx --no-install vite build
+          node scripts/atlas-test.mjs
+      - name: Check strict Pages budget and compiled release pin
+        run: python -m infra.release shell frontend/dist data/cache/pages
       - uses: actions/upload-pages-artifact@v4
+        if: github.event_name != 'schedule'
         with:
-          path: frontend/dist
+          path: data/cache/pages
+          retention-days: 7
 
   deploy:
-    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'schedule'
+    needs: [checks, build]
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - id: deployment
-        uses: actions/deploy-pages@v4
+      - uses: actions/deploy-pages@v4
+        id: deployment

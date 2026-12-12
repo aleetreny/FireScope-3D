@@ -1,0 +1,54 @@
+name: Archive observed NOAA-20 thermal anomalies
+on:
+  schedule:
+    - cron: '37 13 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: prospective-firms
+  cancel-in-progress: false
+
+jobs:
+  capture:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m infra.observe
+      - uses: actions/upload-artifact@v4
+        with:
+          name: prospective-${{ github.run_id }}-${{ github.run_attempt }}
+          path: data/cache/observations/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 90
+
+  # Opt in to durable storage by preparing the year's release and setting the repository variable.
+  preserve:
+    if: vars.FIRELINE_PRESERVE_OBSERVATIONS == 'true'
+    needs: capture
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: prospective-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Append to the pre-existing yearly release without clobbering a day
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          files=(firms-noaa20-????-??-??.tar.gz)
+          test "${#files[@]}" = 1 && test -f "${files[0]}" || exit 1
+          day=${files[0]#firms-noaa20-}
+          tag="observations-${day:0:4}"
+          gh release upload "$tag" "${files[0]}" --repo "$GITHUB_REPOSITORY"

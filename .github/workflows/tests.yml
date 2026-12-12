@@ -2,8 +2,7 @@
 name: Tests
 
 on:
-  push:
-    branches: [main]
+  workflow_call:
   pull_request:
 
 permissions:
@@ -57,3 +56,23 @@ jobs:
       - run: npx tsc -b
       - run: npm run lint
       - run: SCENE_SEARCH_OFFLINE=1 node scripts/scene-search-test.mjs
+
+  distribution:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: |
+          python -m pip wheel --no-deps ./sdk -w data/cache/wheels
+          python -m pip install data/cache/wheels/*.whl
+          python -m unittest infra.test_release
+          npm ci --prefix infra
+          node infra/loader-test.mjs
+          if test -f distribution/reader.test.mjs; then node --test distribution/reader.test.mjs; fi

@@ -1,0 +1,14 @@
+{
+  "dependencies": {
+    "@duckdb/duckdb-wasm": "1.33.1-dev57.0",
+    "@mapbox/vector-tile": "3.0.0",
+    "esbuild": "0.28.2",
+    "geotiff": "3.0.5",
+    "pbf": "5.2.1",
+    "playwright": "1.66.0",
+    "pmtiles": "4.5.0"
+  },
+  "name": "fireline-format-tests",
+  "private": true,
+  "type": "module"
+}
