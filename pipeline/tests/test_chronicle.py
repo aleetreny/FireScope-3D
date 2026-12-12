@@ -146,5 +146,8 @@ def test_published_edition_reconciles_without_the_raw_mirror():
     )
     assert totals["anyDate"] + totals["thermalOnly"] + totals["neither"] == totals["events"] == 12567011
     assert totals["thermalMatches"] == sum(r["heat"]["records"] for r in record["years"])
-    assert record["firms"]["files"] == 10095 and record["mcd64"]["files"] == 6912
+    previous = json.loads(INDEX.with_name("v1.json").read_bytes())
+    assert record["firms"]["files"] == 10095 and previous["mcd64"]["files"] == 6912
+    assert record["mcd64"]["granules"] == 31453 and record["mcd64"]["tiles"] == 198
+    assert record["thermalDownload"] == previous["download"]
     assert totals["multipleComplete"] <= totals["multipleDates"] <= totals["anyDate"]
