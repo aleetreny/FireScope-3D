@@ -64,8 +64,12 @@ def selected(audit, gis):
             for r in csv.DictReader(f):
                 # Small fires can lose most of their footprint under fixed rounding.
                 # Screen every area with margin for the equal-area check.
+                # Float32 map pins can sit just outside the original boundary.
+                # Include near-edge pins displaced by more than one metre as well.
+                raw_gap, web_gap = float(r["pin_raw_m"]), float(r["pin_web_m"])
                 if (abs(float(r["ratio"] or 1) - 1) > .17
-                        or (float(r["pin_raw_m"]) == 0 and float(r["pin_web_m"]) > 0)):
+                        or (raw_gap == 0 and web_gap > 0)
+                        or (raw_gap <= 2.5 and web_gap > 1)):
                     ids.add(r["id"])
                 elif (r["id"] not in ids and float(r["raw_ha"] or 0) >= 95
                       and (float(r["parts"]) > 16 or float(r["parts"]) > float(r["shells"]))):

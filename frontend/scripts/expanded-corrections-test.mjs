@@ -7,10 +7,16 @@ import { resolve } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { correctionGroups } from '../src/atlas/expanded/correctionIndex.ts'
 import { decodeRings } from '../src/atlas/expanded/decode.ts'
-import { polygons } from '../src/atlas/map/geo.ts'
+import { inside, polygons } from '../src/atlas/map/geo.ts'
 
 const dir = resolve(import.meta.dirname, '../public/corrections')
 const seen = new Set()
+// These pins are inside the source geometry but the Float32 map index rounds
+// them across the boundary. Test the six-decimal coordinates used in the case.
+const boundaryPins = new Map([
+  ['au-v4-25061', [152.528067, -29.736414]],
+  ['EMSR929_AOI01_DEL_MONIT02_v1', [20.77546, 40.037247]],
+])
 const emit = process.argv.includes('--emit')
 let bytes = 0
 assert.deepEqual(readdirSync(dir).sort(), correctionGroups.map(([key]) => key + '.json.gz').sort())
@@ -26,6 +32,10 @@ for (const [key, prefix, suffixes] of correctionGroups) {
     seen.add(id)
     const [scale, raw] = group[id]
     const rings = decodeRings(raw.flat(), scale)
+    if (boundaryPins.has(id)) {
+      assert.ok(inside(boundaryPins.get(id), rings), id)
+      boundaryPins.delete(id)
+    }
     const drawn = polygons(rings)
     assert.equal(drawn.length, raw.length, id)
     let offset = 0
@@ -36,6 +46,7 @@ for (const [key, prefix, suffixes] of correctionGroups) {
     if (emit) process.stdout.write(JSON.stringify([id, { type: 'MultiPolygon', coordinates: drawn }]) + '\n')
   }
 }
+assert.equal(boundaryPins.size, 0)
 const indexBytes = statSync(resolve(import.meta.dirname, '../src/atlas/expanded/correctionIndex.ts')).size
 assert.ok(bytes + indexBytes < 14_000_000)
 console.error({ records: seen.size, groups: correctionGroups.length, bytes, indexBytes })
