@@ -1,9 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
-import { timeline, stamp, paint } from './clock.ts'
+import { timeline, stamp, paint, isoInstant, parseInstant } from './clock.ts'
 
-const data = JSON.parse(readFileSync(new URL('../../../../data/cache/v2/two-clocks/index.json', import.meta.url)))
+const data = JSON.parse(readFileSync(process.env.FIRELINE_DIST
+  ? process.env.FIRELINE_DIST + '/atlas/v2/two-clocks/index.json'
+  : new URL('../../../../data/cache/v2/two-clocks/index.json', import.meta.url)))
 test('all 480 deliveries, including every first map and every cutoff immediately before it', () => {
   let first = 0,
     comparisons = 0
@@ -11,6 +13,10 @@ test('all 480 deliveries, including every first map and every cutoff immediately
   for (const a of data.areas)
     for (const p of a.products) {
       const at = stamp(p, 'delivery')
+      const us = BigInt(Date.parse(p.delivered)) * 1000n + BigInt((p.delivered.split('.')[1] ?? '').replace('Z','').padEnd(6,'0').slice(3,6))
+      assert.equal(BigInt(Math.round(at * 1000)), us)
+      assert.equal(parseInstant(isoInstant(at)), at)
+      assert.ok(!timeline(a, 'delivery', Number(us - 1n) / 1000).seen.includes(p))
       const delivered = timeline(a, 'delivery', at)
       assert.equal(delivered.current.product, p.product)
       assert.equal(delivered.prior?.product ?? null, p.previous)
@@ -59,6 +65,10 @@ test('Santa Cristina d’Aro reverses capture and delivery order. Remove unavail
 test('no premature delivery at microsecond cutoffs', () => {
   const a = data.areas.find((x) => x.id === 'EMSR837-AOI01')
   const ms = Date.parse('2025-08-21T03:38:39.755Z')
+  const cut = parseInstant('2025-08-21T03:38:39.755218Z')
+  assert.equal(parseInstant('2025-08-21T05:38:39.755218+02:00'),cut)
+  assert.ok(parseInstant(isoInstant(cut - 0.00025)) < cut)
+  assert.ok(parseInstant('2025-08-21T03:38:39.75521799Z') < cut)
   assert.equal(timeline(a, 'delivery', ms).seen.length, 1)
   assert.equal(timeline(a, 'delivery', ms + 1).seen.length, 2)
 })

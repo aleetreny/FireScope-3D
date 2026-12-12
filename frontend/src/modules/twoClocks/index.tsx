@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
 import { ATLAS_VERSION, CHANGE_CLASSES, type CaseToolsProps, type Clock } from '../../contracts/atlasV2'
-import { colors, stamp, timeline, type Area } from './clock'
+import { colors, isoInstant, parseInstant, stamp, timeline, type Area } from './clock'
 import { isolate, show } from './overlay'
 import './style.css'
 
@@ -23,7 +23,7 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
   const [params] = useState(()=>new URLSearchParams(globalThis.location?.search))
   const [selected, setSelected] = useState(params.get('aoi') ?? '')
   const [mode, setMode] = useState<Clock>(params.get('axis')==='capture'?'capture':'delivery')
-  const [manual, setManual] = useState<number | null>(()=>{const at=Date.parse(params.get('cutoff')??'');return Number.isFinite(at)?at:null})
+  const [manual, setManual] = useState<number | null>(()=>{const at=parseInstant(params.get('cutoff')??'');return Number.isFinite(at)?at:null})
   const [focus, setFocus] = useState<number | null>(null)
   const [raster, setRaster] = useState<HTMLImageElement>()
   const [error, setError] = useState(false)
@@ -70,7 +70,7 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
     (((entry.id === 'ourense' || entry.id === 'larouco-2025-08') && areas.find((a) => a.id === 'EMSR837-AOI01')) || sorted[0])
   const { current, prior, seen, next, back } = timeline(area ?? { id: '', name: '', lat: 0, lon: 0, products: [] }, mode, at)
   useEffect(()=>{
-    if (area && navigate) navigate({aoi:area.id,axis:mode,cutoff:manual==null?undefined:iso(manual)},true)
+    if (area && navigate) navigate({aoi:area.id,axis:mode,cutoff:manual==null?undefined:isoInstant(manual)},true)
   },[area,mode,manual,navigate])
   const delta = !!prior && !!current?.changes
   const imageUrl = current ? assetUrl(path + current.raster) : ''
@@ -204,6 +204,7 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
           aria-label={t('Corte UTC', 'UTC cutoff', 'Corte UTC')}
           type="datetime-local"
           step="any"
+          title={isoInstant(at)}
           value={iso(at).slice(0, -1)}
           onChange={(e) => {
             const d = Date.parse(e.target.value + 'Z')

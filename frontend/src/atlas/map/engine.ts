@@ -1,6 +1,7 @@
 // The single MapLibre map behind the whole atlas: the globe of records and, on the same canvas,
 // the 3D terrain of an opened case. Nothing is rebuilt between them; the camera flies.
-import { Map as MLMap, Marker, setWorkerUrl, type GeoJSONSource, type LngLatLike, type MapMouseEvent, type MapGeoJSONFeature, type ImageSource, type CanvasSource, type FilterSpecification, type ExpressionSpecification } from 'maplibre-gl'
+import { Map as MLMap, Marker, addProtocol, setWorkerUrl, type GeoJSONSource, type LngLatLike, type MapMouseEvent, type MapGeoJSONFeature, type ImageSource, type CanvasSource, type FilterSpecification, type ExpressionSpecification } from 'maplibre-gl'
+import { mosaicRequest, readMosaic } from './mosaic'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { basePaint, buildStyle, isBaseLayer, modeLayers, PNOA_BOUNDS, PNOA_MINZOOM, type Base } from './style'
@@ -11,6 +12,7 @@ import { assets, json, short, type Box, type Point, type Step } from '../data'
 import type { LayerId, Packed } from '../corpus'
 
 setWorkerUrl(workerUrl)
+addProtocol('fireline-mosaic', ({url}, {signal}) => readMosaic(url, signal))
 
 export interface Pick {
   layer: LayerId
@@ -121,6 +123,7 @@ export class Engine {
     this.map = new MLMap({
       container,
       style: buildStyle(base),
+      transformRequest: mosaicRequest,
       center: camera?.center ?? [4, 33],
       zoom: camera?.zoom ?? 1.55,
       pitch: camera?.pitch ?? 0,
@@ -563,12 +566,16 @@ export class Engine {
   }
 
   // ---------- an opened case on 3D terrain ----------
+  private caseRank: 'i' | 'deliveryRank' = 'i'
+  private scarColor(): ExpressionSpecification {
+    const ramp: ExpressionSpecification = ['interpolate', ['linear'], ['get', this.caseRank === 'i' ? 'f' : 'fd'], ...RAMP.flat()]
+    return ['interpolate', ['linear'], ['coalesce', ['feature-state', 'fresh'], 0], 0, ramp, 1, '#fff0b8']
+  }
   private addCaseLayers() {
     const map = this.map
     map.addSource('case', { type: 'geojson', data: empty, promoteId: 'i', tolerance: 0.2 })
     map.addSource('case-undated', { type: 'geojson', data: empty })
     map.addSource('case-missing', { type: 'geojson', data: empty })
-    const ramp: ExpressionSpecification = ['interpolate', ['linear'], ['get', 'f'], ...RAMP.flat()]
     const fresh: ExpressionSpecification = ['coalesce', ['feature-state', 'fresh'], 0]
     map.addImage('hatch', hatch(), { pixelRatio: 2 })
     const below = 'boundary-state'
@@ -581,7 +588,7 @@ export class Engine {
       source: 'case',
       filter: ['<=', ['get', 'i'], -1],
       layout: { 'fill-sort-key': ['-', 0, ['get', 'i']] },
-      paint: { 'fill-color': ['interpolate', ['linear'], fresh, 0, ramp, 1, '#fff0b8'], 'fill-opacity': 0.8, 'fill-antialias': true },
+      paint: { 'fill-color': this.scarColor(), 'fill-opacity': 0.8, 'fill-antialias': true },
     }, fills)
     map.addLayer({ id: 'case-iso', type: 'line', source: 'case', filter: ['<', ['get', 'i'], -1], paint: { 'line-color': '#ffd9a0', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.4, 14, 1.1], 'line-opacity': 0.55 } }, below)
     map.addLayer({ id: 'case-undated', type: 'fill', source: 'case-undated', layout: { visibility: 'none' }, paint: { 'fill-color': '#62cce4', 'fill-opacity': 0.5, 'fill-outline-color': '#a9eeff' } }, fills)
@@ -613,7 +620,7 @@ export class Engine {
 
   private caseSteps = 0
   /** Load an opened case: every dated outline as one feature, coloured by when it was first mapped. */
-  setCase(steps: Step[] | null, undated?: Point[][]) {
+  setCase(steps: Step[] | null, undated?: Point[][], delivered?: number[]) {
     const map = this.map
     this.caseOn = !!steps
     this.showCorpus(!steps)
@@ -640,37 +647,49 @@ export class Engine {
       map.getCanvas().style.cursor = ''
       return
     }
+    // Source IDs always refer to acquisition order. Revisions can arrive out
+    // of sequence, so delivery needs its own rank even on the very same tile.
+    const order = delivered?.map((_, i) => i).sort((a, b) => delivered[a] - delivered[b] || a - b)
+    const first = delivered ? Math.min(...delivered) : 0
+    const span = delivered ? Math.max(...delivered) - first : 0
     const t0 = Date.parse(steps[0]?.time),
       t1 = Date.parse(steps[steps.length - 1]?.time)
     const features: GeoJSON.Feature[] = []
     steps.forEach((s, i) => {
       const f = steps.length > 1 ? (Number.isFinite(t1 - t0) && t1 > t0 ? (Date.parse(s.time) - t0) / (t1 - t0) : i / (steps.length - 1)) : 0.85
       const polys = polygons(s.rings)
-      if (polys.length) features.push({ type: 'Feature', id: i, properties: { i, f }, geometry: { type: 'MultiPolygon', coordinates: polys } })
+      const axis = delivered && order ? { deliveryRank: order.indexOf(i), fd: (delivered[i] - first) / (span || 1) } : {}
+      if (polys.length) features.push({ type: 'Feature', id: i, properties: { i, f, ...axis }, geometry: { type: 'MultiPolygon', coordinates: polys } })
     })
     src.setData({ type: 'FeatureCollection', features })
     this.caseSteps = steps.length
     const und = undated?.length ? polygons(undated).map((p) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: p } })) : []
     ;(map.getSource('case-undated') as GeoJSONSource).setData({ type: 'FeatureCollection', features: und })
   }
-  setStep(k: number, missing?: Point[][], animate = true) {
+  setStep(k: number, missing?: Point[][], animate = true, order?: number[]) {
     const map = this.map
     if (!map.getLayer('case-scar')) return
-    map.setFilter('case-scar', ['<=', ['get', 'i'], k])
-    map.setFilter('case-iso', ['<', ['get', 'i'], k])
-    map.setFilter('case-front-glow', ['==', ['get', 'i'], k])
-    map.setFilter('case-front', ['==', ['get', 'i'], k])
+    const rank = order ? 'deliveryRank' : 'i'
+    if (this.caseRank !== rank) {
+      this.caseRank = rank
+      map.setLayoutProperty('case-scar', 'fill-sort-key', ['-', 0, ['get', rank]])
+      map.setPaintProperty('case-scar', 'fill-color', this.scarColor())
+    }
+    map.setFilter('case-scar', ['<=', ['get', rank], k])
+    map.setFilter('case-iso', ['<', ['get', rank], k])
+    map.setFilter('case-front-glow', ['==', ['get', rank], k])
+    map.setFilter('case-front', ['==', ['get', rank], k])
     ;(map.getSource('case-missing') as GeoJSONSource).setData(
       missing?.length ? { type: 'FeatureCollection', features: polygons(missing).map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: p } })) } : empty,
     )
     cancelAnimationFrame(this.freshFrame)
     for (let i = 0; i < this.caseSteps; i++) map.setFeatureState({ source: 'case', id: i }, { fresh: 0 })
-    if (!animate || reduced()) return
+    if (!animate || k < 0 || reduced()) return
     // The newest map flares when its recorded time is reached, then cools into the ramp.
     const t0 = performance.now()
     const tick = (now: number) => {
       const v = Math.max(0, 1 - (now - t0) / 1600)
-      map.setFeatureState({ source: 'case', id: k }, { fresh: v * v })
+      map.setFeatureState({ source: 'case', id: order?.[k] ?? k }, { fresh: v * v })
       if (v > 0) this.freshFrame = requestAnimationFrame(tick)
     }
     this.freshFrame = requestAnimationFrame(tick)
@@ -865,7 +884,7 @@ export class Engine {
       const { x, y } = e.point
       let step: number | null = null
       for (const f of map.getLayer('case-scar') ? map.queryRenderedFeatures([x, y], { layers: ['case-scar'] }) : []) {
-        const i = Number(f.properties?.i)
+        const i = Number(f.properties?.[this.caseRank])
         if (Number.isFinite(i) && (step == null || i < step)) step = i
       }
       let hotspot: Hotspot | undefined

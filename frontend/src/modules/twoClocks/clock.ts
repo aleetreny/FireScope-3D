@@ -17,12 +17,25 @@ export interface Area {
   lat: number
   products: Product[]
 }
+// The map clock is in milliseconds, but CEMS publishes up to six fractional
+// digits. Retain those digits for cutoffs, event order and shared links.
+export function parseInstant(value: string) {
+  const match = /\.(\d+)(?=Z$|[+-]\d\d:\d\d$)/i.exec(value)
+  if (!match) return Date.parse(value)
+  const whole = Date.parse(value.slice(0,match.index) + value.slice(match.index + match[0].length))
+  return (whole * 1000 + Number(match[1].slice(0,6).padEnd(6,'0'))) / 1000
+}
+export function isoInstant(time: number) {
+  // The playback slider can land between two microseconds. Sharing that
+  // instant must never advance the knowledge clock into the next delivery.
+  const micros = Math.floor(time * 1000)
+  const ms = Math.floor(micros / 1000)
+  const tail = micros - ms * 1000
+  const iso = new Date(ms).toISOString()
+  return tail ? iso.slice(0, -1) + String(tail).padStart(3, '0') + 'Z' : iso
+}
 export function stamp(product: Product, mode: Clock) {
-  const value = mode === 'delivery' ? product.delivered : product.acquiredEnd
-  // Date.parse truncates subseconds past millisecond precision. Round the
-  // eligibility threshold up, never down, for these UTC instants.
-  const tail = value.split('.')[1]?.replace('Z', '').slice(3)
-  return Date.parse(value) + (tail && /[1-9]/.test(tail) ? 1 : 0)
+  return parseInstant(mode === 'delivery' ? product.delivered : product.acquiredEnd)
 }
 export function timeline(area: Area, mode: Clock, at: number) {
   const ordered = [...area.products].sort((a, b) => stamp(a, mode) - stamp(b, mode))

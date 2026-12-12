@@ -52,11 +52,13 @@ def main():
     activation = json.loads((RAW / "activation.json").read_text())["results"][0]
     aoi = next(a for a in activation["aois"] if a["number"] == 1)
     steps = []
+    delivery_times = {}
     window = transform(PROJECT, WINDOW)
     for item in aoi["products"]:
         if item["type"] != "DEL":
             continue
         stem = Path(item["downloadPath"]).stem
+        delivery_times[stem] = item["version"]["deliveryTime"] + "Z"
         folder = RAW/"x"/stem
         burned = product_fields(folder, "observedEventA")
         seen = product_fields(folder, "imageFootprintA").difference(product_fields(folder, "notAnalysedA"))
@@ -66,6 +68,10 @@ def main():
                           source=stem, delivered=item["version"]["deliveryTime"].split(".")[0]+"Z"))
     steps.sort(key=lambda s: s["time"])
     assert len(steps) == 10 and all(s["delivered"] >= s["time"] for s in steps)
+    # Restore subsecond precision for clients of the immutable whole-second edition.
+    (ROOT / "frontend/src/atlas/ourense-delivery.json").write_text(
+        json.dumps(delivery_times, indent=2) + "\n", encoding="utf-8"
+    )
     dump(OUT/"ourense-maps.json", dict(steps=steps))
     dump(OUT/"ourense.json", dict(bbox=BBOX, terrain=height(BBOX, OUT/"ourense.png")))
     print([(s["time"], s["ha"], s["seen"]) for s in steps])

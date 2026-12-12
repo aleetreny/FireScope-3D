@@ -3,6 +3,7 @@
 import type { StyleSpecification, LayerSpecification, ExpressionSpecification } from 'maplibre-gl'
 
 import { elevation } from './elevation'
+import { mosaicTemplate } from './mosaic'
 
 export type Base = 'satellite' | 'map'
 const OFM = 'https://tiles.openfreemap.org'
@@ -31,6 +32,7 @@ const sharp = typeof devicePixelRatio === 'number' && devicePixelRatio >= 1.5
 /** [short label, link, full credit] */
 export const ATTRIBUTION = [
   ['© EOX Sentinel-2 cloudless 2016', 'https://s2maps.eu', 'Sentinel-2 cloudless 2016 by EOX IT Services GmbH (CC BY 4.0), contains modified Copernicus Sentinel data 2016'],
+  ['© ESA WorldCover 2020', 'https://esa-worldcover.org/en/data-access', '© ESA WorldCover project 2020 / Contains modified Copernicus Sentinel data (2020) processed by ESA WorldCover consortium'],
   ['© OpenStreetMap', 'https://www.openstreetmap.org/copyright', '© OpenStreetMap contributors (ODbL)'],
   ['OpenMapTiles', 'https://openmaptiles.org/', 'Vector schema © OpenMapTiles'],
   ['OpenFreeMap', 'https://openfreemap.org/', 'Vector tiles served by OpenFreeMap'],
@@ -198,7 +200,7 @@ export function buildStyle(base: Base): StyleSpecification {
     sources: {
       sat: {
         type: 'raster',
-        tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg'],
+        tiles: [mosaicTemplate],
         tileSize: sharp ? 128 : 256,
         // the cloudless mosaic is 10 m: deeper tiles only enlarge the same pixels
         maxzoom: 14,

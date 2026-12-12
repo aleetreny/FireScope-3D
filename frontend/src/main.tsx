@@ -3,6 +3,10 @@ import './index.css';
 import { lazy, Suspense } from 'react';
 
 const params = new URLSearchParams(location.search);
+if (params.get('case') === 'larouco-2025-08' && params.get('tool') === 'twoClocks' && !params.has('incident')) {
+  params.set('case', 'ourense')
+  history.replaceState(null, '', '?' + params.toString() + location.hash)
+}
 const alias = params.get('case')
 if (alias && !params.has('incident') && ['pinhao-2019-03-01', 'larouco-2025-08'].includes(alias)) {
   params.delete('case')

@@ -8,6 +8,9 @@ import { MiniChart, type Pt } from '../components/MiniChart'
 import { currentLayout, useLayout } from '../lib/layout'
 import { downloadCsv, useDismiss } from '../lib/ui'
 import { Credits, type Go } from './Atlas'
+import { nearDateLineGap } from './map/mosaic'
+import { isoInstant, parseInstant } from '../modules/twoClocks/clock'
+import ourenseDeliveries from './ourense-delivery.json'
 import { corpus } from './corpus'
 import { dailySeries, EDITION_URL, METHODS_URL, workedCase } from './daily'
 import {
@@ -83,6 +86,9 @@ interface Data {
   frame: Box
   times: number[]
   delivered?: number[]
+  /** On the delivery axis, keep the original study intact for analysis tools and stable links. */
+  captured?: Data
+  order?: number[]
   start: number
   end: number
   origin: number
@@ -182,12 +188,30 @@ function stepAt(times: number[], t: number) {
     hi = times.length
   while (lo < hi) {
     const m = (lo + hi) >> 1
-    if (times[m] <= t + 1) lo = m + 1
+    if (times[m] <= t) lo = m + 1
     else hi = m
   }
   return lo - 1
 }
 const activeTimes = (d: Data, delivery: boolean) => (delivery && d.delivered ? d.delivered : d.times)
+function onAxis(data: Data, delivery: boolean): Data {
+  const captured = data.captured ?? data
+  const dates = captured.delivered
+  if (!delivery || !dates) return captured
+  const order = dates.map((_, i) => i).sort((a, b) => dates[a] - dates[b] || a - b)
+  const times = order.map(i => dates[i])
+  return {
+    ...captured, captured, order, times, delivered: times,
+    steps: order.map(i => captured.steps[i]),
+    analysis: captured.analysis && { ...captured.analysis, steps: order.map(i => captured.analysis!.steps[i]) },
+  }
+}
+function switchAxis(delivery: boolean) {
+  const s = useCase.getState()
+  if (!s.data || delivery === s.delivery) return
+  const data = onAxis(s.data, delivery)
+  set({ data, delivery, k: stepAt(data.times, s.clock), playing: false })
+}
 function seek(t: number, pause = true) {
   const s = useCase.getState()
   if (!s.data) return
@@ -233,7 +257,6 @@ const extentWord = (d: Data) => (d.unit === 'map' ? 'map' : d.unit === 'hour' ? 
 const areaOf = (d: Data, ha: number) => (d.approx ? '≈ ' : '') + area(ha)
 /** '2022-08-02' → '2 Aug 2022' */
 const dmy = (d: string) => Number(d.slice(8, 10)) + ' ' + MON[Number(d.slice(5, 7)) - 1] + ' ' + d.slice(0, 4)
-const iso = (ms: number) => new Date(ms).toISOString().slice(0, 16) + 'Z'
 const num = (v: number | null | undefined, digits = 0) => (v == null || !Number.isFinite(v) ? '—' : v.toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits }))
 const speedLabel = (s: number) => (s === 0 ? 'Map by map' : s < 1 ? Math.round(s * 60) + ' min/s' : s + ' h/s')
 const SPEEDS = [0.25, 0.5, 1, 2, 3, 6, 12, 24, 48, 96]
@@ -333,6 +356,11 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props
       } else if (entry.steps || entry.file || entry.rings) {
         study = await getStudy(entry, c.signal)
         steps = study.steps
+        // The original, immutable case bundle stored delivery to whole seconds.
+        // Restore the source precision by product/version, never by array position.
+        if (entry.id === 'ourense') steps = steps.map(s => ({
+          ...s, delivered: ourenseDeliveries[s.source as keyof typeof ourenseDeliveries] ?? s.delivered,
+        }))
       }
       // GlobFire: a daily chronology when the MODIS cells carry at least two observed burn days
       const ch = entry.collection === 'world' ? entry.chronicle : undefined
@@ -373,7 +401,8 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props
           ? { ...study?.context, bbox: scene.bbox, weather: scene.weather ?? study?.context?.weather }
           : study?.context
       const times = steps.map((s) => Date.parse(s.time))
-      const delivered = steps.every((s) => s.delivered) && steps.length > 1 ? steps.map((s) => Date.parse(s.delivered!)) : undefined
+      const delivered = steps.length > 1 && steps.every(s => s.delivered && Number.isFinite(parseInstant(s.delivered)))
+        ? steps.map(s => parseInstant(s.delivered!)) : undefined
       const dated = steps.length > 1 && times.every(Number.isFinite)
       const origin = dated ? times[0] : Date.parse(entry.start)
       // satellite detections: hours from the first map; never shown before their acquisition time
@@ -423,15 +452,16 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props
       }
       // where to start: a step or time from the link, else the full record
       const stepParam = Number(initial.get('step'))
-      const timeParam = Date.parse(initial.get('time') ?? '')
+      const timeParam = parseInstant(initial.get('time') ?? '')
       let clock = end
       const isDelivery = !!delivered && initial.get('clock') === 'delivery'
       if (dated && Number.isInteger(stepParam) && stepParam >= 1 && stepParam <= steps.length) clock = (isDelivery ? delivered : times)[stepParam - 1]
       else if (dated && Number.isFinite(timeParam)) clock = Math.min(end, Math.max(start, timeParam))
       const span = Math.max(1, (end - start) / H)
       const speed = SPEEDS.reduce((best, s) => (Math.abs(Math.log(span / 24 / s)) < Math.abs(Math.log(span / 24 / best)) ? s : best), 1)
-      const k = !steps.length ? -1 : dated ? stepAt(isDelivery && delivered ? delivered : times, clock) : steps.length - 1
-      set({ data: d, clock, k, delivery: isDelivery, speed, error: undefined })
+      const view = onAxis(d, isDelivery)
+      const k = !steps.length ? -1 : dated ? stepAt(view.times, clock) : steps.length - 1
+      set({ data: view, clock, k, delivery: isDelivery, speed, error: undefined })
       if (scene && entry.effisId != null) {
         // Keep the sharp aerial reference until the user chooses a dated image.
         const id = entry.effisId
@@ -441,7 +471,7 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props
         })
       }
 
-      engine.setCase(steps.length ? steps : [], study?.undated?.rings)
+      engine.setCase(steps, study?.undated?.rings, delivered)
       if (painter) {
         if (undatedCells) setLayer('undated', { on: true })
         painter.draw(k, { edge: true, flare: false, undated: !!undatedCells })
@@ -542,8 +572,8 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props
       engine.refreshMask()
       return
     }
-    engine.setStep(k, layers.missing.on ? data.steps[k]?.missing : undefined, forward && playing)
-  }, [k, data?.painter, data?.steps, layers.missing.on, layers.front.on, layers.undated.on]) // eslint-disable-line react-hooks/exhaustive-deps
+    engine.setStep(k, layers.missing.on ? data.steps[k]?.missing : undefined, forward && playing, data.order)
+  }, [k, data?.painter, data?.steps, data?.order, layers.missing.on, layers.front.on, layers.undated.on]) // eslint-disable-line react-hooks/exhaustive-deps
   // the illustrated fire is drawn from the extent of the current step, never from a later one
   const rings = useRef<{ data: Data; field: RingsField } | undefined>(undefined)
   const fxOn = layers.fx.on
@@ -606,9 +636,9 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props
   useEffect(() => {
     if (!data?.dated || playing || !go) return
     const times = activeTimes(data, delivery)
-    const atEnd = clock >= data.end - 1 && k === times.length - 1
-    const atMap = k >= 0 && Math.abs(times[k] - clock) < 60000
-    go({ step: atEnd ? undefined : atMap ? String(k + 1) : undefined, time: atEnd || atMap ? undefined : iso(clock), clock: delivery ? 'delivery' : undefined }, true)
+    const atEnd = clock === data.end && k === times.length - 1
+    const atMap = k >= 0 && times[k] === clock
+    go({ step: atEnd ? undefined : atMap ? String((data.order?.[k] ?? k) + 1) : undefined, time: atEnd || atMap ? undefined : isoInstant(clock), clock: delivery ? 'delivery' : undefined }, true)
   }, [playing, k, clock, delivery, data, go])
 
   // layers
@@ -869,7 +899,7 @@ function Stage({ engine }: { engine: Engine }) {
                   ? `Hourly extent ${n(k + 1)} of ${n(data.steps.length)} · ${stamp(data.times[k])} UTC`
                   : data.unit === 'day'
                   ? `Burn day ${k + 1} of ${data.steps.length} · ${when(new Date(data.times[k]).toISOString().slice(0, 10))} · MODIS date, no time of day`
-                  : `Map ${k + 1} of ${data.steps.length} · ${delivery ? 'delivered' : 'acquired'} ${stamp(activeTimes(data, delivery)[k])} UTC`}
+                  : `Map ${(data.order?.[k] ?? k) + 1} of ${data.steps.length} · ${delivery ? 'delivered' : 'acquired'} ${stamp(activeTimes(data, delivery)[k])} UTC`}
             </span>
           ) : (
             <span className="pill">{data.steps.length ? 'One mapped perimeter · ' + range(data.entry) : 'Location only · no outline published'}</span>
@@ -956,7 +986,7 @@ function Legend({ data }: { data: Data }) {
         </>
       ) : data.dated ? (
         <>
-          <div className="fa-legend-h">{data.unit === 'day' ? 'Burn day' : 'First mapped'}</div>
+          <div className="fa-legend-h">{data.unit === 'day' ? 'Burn day' : data.order ? 'First delivered' : 'First mapped'}</div>
           <div className="fa-ramp" style={{ background: rampCss }} />
           <div className="fa-legend-x">
             <span>{day(data.times[0])}</span>
@@ -1017,7 +1047,7 @@ function CaseTip({ h, data }: { h: CaseHover; data: Data }) {
           <span className="dot burn" />
           {data.dated ? (
             <>
-              {data.unit === 'hour' ? 'In the extent since' : data.unit === 'day' ? 'Burned on' : 'First mapped'} <b>{when2(data, times[h.step]) + utc(data)}</b> · {data.unit === 'day' ? 'MODIS burn day' : data.unit} {h.step + 1}
+              {data.unit === 'hour' ? 'In the extent since' : data.unit === 'day' ? 'Burned on' : delivery ? 'First delivered' : 'First mapped'} <b>{when2(data, times[h.step]) + utc(data)}</b> · {data.unit === 'day' ? 'MODIS burn day' : data.unit} {h.step + 1}
             </>
           ) : (
             <b>Inside the mapped perimeter</b>
@@ -1281,10 +1311,10 @@ function Timeline({ data, compact }: { data: Data; compact?: boolean }) {
             Timeline
             {data.delivered && (
               <span className="fa-clock" role="group" aria-label="Clock">
-                <button className={!delivery ? 'on' : ''} aria-pressed={!delivery} onClick={() => set({ delivery: false, k: stepAt(data.times, clock) })}>
+                <button className={!delivery ? 'on' : ''} aria-pressed={!delivery} onClick={() => switchAxis(false)}>
                   Acquired
                 </button>
-                <button className={delivery ? 'on' : ''} aria-pressed={delivery} onClick={() => set({ delivery: true, k: stepAt(data.delivered!, clock) })}>
+                <button className={delivery ? 'on' : ''} aria-pressed={delivery} onClick={() => switchAxis(true)}>
                   Delivered
                 </button>
               </span>
@@ -1351,7 +1381,7 @@ function Timeline({ data, compact }: { data: Data; compact?: boolean }) {
             <div className="fill" style={{ width: x(clock) + '%' }} />
           </div>
           {data.unit !== 'hour' && times.length <= 120 && times.map((t, i) => (
-            <span key={i} className={'fa-map-mk' + (i <= k ? ' past' : '') + (i === k ? ' cur' : '')} style={{ left: x(t) + '%' }} title={'Map ' + (i + 1) + ' · ' + stamp(t) + ' UTC · ' + area(data.steps[i].ha)} />
+            <span key={i} className={'fa-map-mk' + (i <= k ? ' past' : '') + (i === k ? ' cur' : '')} style={{ left: x(t) + '%' }} title={'Map ' + ((data.order?.[i] ?? i) + 1) + ' · ' + stamp(t) + ' UTC · ' + area(data.steps[i].ha)} />
           ))}
           <div className="handle" style={{ left: x(clock) + '%' }} />
           <div className="bubble" style={{ left: `clamp(62px, ${x(clock)}%, calc(100% - 62px))` }}>
@@ -1404,7 +1434,8 @@ function Charts({ data }: { data: Data }) {
     const p: Pt[] = []
     for (let i = 1; i < data.steps.length; i++) {
       const gap = (data.times[i] - data.times[i - 1]) / H / per
-      const v = gap > 0 ? Math.max(0, data.steps[i].ha - data.steps[i - 1].ha) / gap : null
+      const change = data.steps[i].ha - data.steps[i - 1].ha
+      const v = delivery ? change : gap > 0 ? Math.max(0, change) / gap : null
       p.push({ x: hx(times[i - 1]), y: v }, { x: hx(times[i]) - 1e-6, y: v })
     }
     return p
@@ -1453,6 +1484,7 @@ function Charts({ data }: { data: Data }) {
     peak: ['Peak detection', 'MW · FIRMS', 'EXTERNAL', '#c2410c'],
   }
   const tm = thirdMeta[third]
+  const dateOf = (s: Step) => delivery && s.delivered ? s.delivered : s.time
   const save = (name: string, header: string[], rows: (string | number | null)[][]) => downloadCsv(data.entry.id + '-' + name + '.csv', header, rows)
   return (
     <div className="charts">
@@ -1461,7 +1493,7 @@ function Charts({ data }: { data: Data }) {
           <span>
             Mapped area <small>{data.approx ? '(ha, ≈ cell share)' : '(ha)'}</small> <span className={'prov ' + (data.approx ? 'derived' : 'real')}>{data.approx ? 'DERIVED' : 'MAPPED'}</span>
           </span>
-          <button className="fa-dl" aria-label="Download mapped areas" onClick={() => save('areas', ['time_utc', 'mapped_ha'], data.steps.map((s) => [s.time, s.ha]))}>
+          <button className="fa-dl" aria-label="Download mapped areas" onClick={() => save('areas', [delivery ? 'delivery_utc' : 'time_utc', 'mapped_ha'], data.steps.map((s) => [dateOf(s), s.ha]))}>
             <Icon name="download" size={12} />
           </button>
         </div>
@@ -1470,17 +1502,24 @@ function Charts({ data }: { data: Data }) {
       <div className="chart">
         <div className="chart-h">
           <span>
-            Net growth <small>{data.unit === 'day' ? '(ha/day)' : data.unit === 'hour' ? '(ha/h)' : '(ha/h between maps)'}</small> <span className="prov derived">DERIVED</span>
+            {delivery ? 'Delivered change' : 'Net growth'} <small>{delivery ? '(ha)' : data.unit === 'day' ? '(ha/day)' : data.unit === 'hour' ? '(ha/h)' : '(ha/h between maps)'}</small> <span className="prov derived">DERIVED</span>
           </span>
           <button
             className="fa-dl"
             aria-label="Download growth"
-            onClick={() => save('growth', ['from_utc', 'to_utc', 'net_ha', 'hours', 'ha_per_hour'], data.steps.slice(1).map((s, i) => { const g = (Date.parse(s.time) - Date.parse(data.steps[i].time)) / H; return [data.steps[i].time, s.time, +(s.ha - data.steps[i].ha).toFixed(3), +g.toFixed(3), g > 0 ? +((s.ha - data.steps[i].ha) / g).toFixed(3) : null] }))}
+            onClick={() => save('growth', delivery
+              ? ['from_delivery_utc', 'to_delivery_utc', 'net_ha', 'hours_between_deliveries']
+              : ['from_utc', 'to_utc', 'net_ha', 'hours', 'ha_per_hour'], data.steps.slice(1).map((s, i) => {
+                const gap = (times[i + 1] - times[i]) / H
+                const change = s.ha - data.steps[i].ha
+                const row = [dateOf(data.steps[i]), dateOf(s), +change.toFixed(3), +gap.toFixed(3)]
+                return delivery ? row : [...row, gap > 0 ? +(change / gap).toFixed(3) : null]
+              }))}
           >
             <Icon name="download" size={12} />
           </button>
         </div>
-        <MiniChart pts={growth} cursor={cursor} color="#ea7a2c" kind="area" xTicks={xTicks} domain={domain} label="Net mapped growth per hour" />
+        <MiniChart pts={growth} cursor={cursor} color="#ea7a2c" kind="area" xTicks={xTicks} domain={domain} label={delivery ? 'Change in mapped area between deliveries, hectares' : 'Net mapped growth per hour'} />
       </div>
       <div className="chart">
         <div className="chart-h">
@@ -1574,7 +1613,7 @@ function useEvents(data: Data) {
 function Events({ data, flat }: { data: Data; flat?: boolean }) {
   const clock = useCase((s) => s.clock)
   const events = useEvents(data)
-  const cur = events.reduce((c, e, i) => (e.t <= clock + 1 ? i : c), -1)
+  const cur = events.reduce((c, e, i) => (e.t <= clock ? i : c), -1)
   const list = useRef<HTMLDivElement>(null)
   useEffect(() => {
     list.current?.querySelector('.ev.sel')?.scrollIntoView({ block: 'nearest' })
@@ -1588,8 +1627,8 @@ function Events({ data, flat }: { data: Data; flat?: boolean }) {
       )}
       <div className="scroll" ref={list}>
         {events.map((e, i) => (
-          <div key={i} className={'ev' + (i === cur ? ' sel' : '') + (e.t > clock + 1 ? ' future' : '')} role="button" tabIndex={0} onClick={() => seek(e.t)} onKeyDown={(ev) => ev.key === 'Enter' && seek(e.t)}>
-            <Icon name={e.icon} size={13} color={e.t > clock + 1 ? '#b9b1a5' : e.color ?? '#4a453e'} fill={e.icon === 'flame' || e.icon === 'tri'} />
+          <div key={i} className={'ev' + (i === cur ? ' sel' : '') + (e.t > clock ? ' future' : '')} role="button" tabIndex={0} onClick={() => seek(e.t)} onKeyDown={(ev) => ev.key === 'Enter' && seek(e.t)}>
+            <Icon name={e.icon} size={13} color={e.t > clock ? '#b9b1a5' : e.color ?? '#4a453e'} fill={e.icon === 'flame' || e.icon === 'tri'} />
             <span className="ev-title">{e.title}</span>
             <span className="t">{when2(data, e.t)}</span>
           </div>
@@ -1667,7 +1706,7 @@ function Single({ data, phone }: { data: Data; phone: boolean }) {
 function seekFromTool(step: number) {
   const {data, delivery} = useCase.getState()
   if (!data || !Number.isInteger(step) || step < 0 || step >= data.steps.length) return
-  seek(activeTimes(data,delivery)[step])
+  seek(activeTimes(data,delivery)[data.order?.indexOf(step) ?? step])
 }
 function layerFromTool(key: string, on: boolean, opacity?: number) {
   if (!Object.prototype.hasOwnProperty.call(LAYERS0, key)) return
@@ -1677,13 +1716,15 @@ function layerFromTool(key: string, on: boolean, opacity?: number) {
 function ActiveTool({data, engine, go, locale, tool, close}: {
   data:Data; engine:Engine; go:Go; locale:Locale; tool:ToolId; close:()=>void
 }) {
-  const step = useCase(s=>s.k)
+  const rank = useCase(s=>s.k)
+  const step = data.order?.[rank] ?? rank
+  const study = data.captured ?? data
   const clockMs = useCase(s=>s.clock)
   const layers = useCase(s=>s.layers)
   const images = useCase(s=>s.images)
   return <ToolBody {...{tool,engine,locale,go,close,step,clockMs,layers,images}}
-    entry={data.entry} frame={data.frame} steps={data.steps} hotspots={data.hotspots}
-    context={data.context} analysis={data.analysis} profile={data.profile} spectral={data.spectral}
+    entry={data.entry} frame={data.frame} steps={study.steps} hotspots={data.hotspots}
+    context={data.context} analysis={study.analysis} profile={data.profile} spectral={data.spectral}
     setLayer={layerFromTool} seek={seekFromTool} />
 }
 function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
@@ -1833,7 +1874,7 @@ function LayersTab({ data }: { data: Data }) {
           <input type="range" className="rng" min={1} max={3.5} step={0.1} value={ex} disabled={!terrainOn} aria-label="Vertical exaggeration" onChange={(e) => set({ exaggeration: Number(e.target.value) })} />
           <span className="pct">{ex.toFixed(1)}×</span>
         </label>
-        <LayerRow id="sat" label="Mosaic · 2016" swatch="linear-gradient(135deg,#5d6b4a,#a49a78 55%,#3f4a37)" available={base === 'satellite'} note="Sentinel-2 cloudless 2016 by EOX: a seamless 10 m background, not dated to the fire" />
+        <LayerRow id="sat" label={nearDateLineGap(data.entry.lon, data.entry.lat) ? 'Mosaic · 2016 / 2020' : 'Mosaic · 2016'} swatch="linear-gradient(135deg,#5d6b4a,#a49a78 55%,#3f4a37)" available={base === 'satellite'} note="Sentinel-2 reference imagery from EOX 2016. ESA WorldCover 2020 fills white gaps near the Chukotka date line. Dates are independent of the fire." />
         {spanish && (
           <LayerRow
             id="pnoa"
@@ -1896,7 +1937,7 @@ function LayersTab({ data }: { data: Data }) {
       {!!data.signals?.length && <Detections data={data} />}
       {data.entry.collection === 'world' && <DailySeries data={data} />}
       {data.dated && data.context?.weather && <Weather data={data} />}
-      {data.dated && <Spread data={data} />}
+      {data.dated && !data.order && <Spread data={data} />}
       <SceneFinder key={data.entry.id} entry={data.entry} />
     </>
   )
@@ -2474,10 +2515,12 @@ function AnalysisTab({ data }: { data: Data }) {
               onClick={() =>
                 downloadCsv(
                   data.entry.id + '-analysis.csv',
-                  ['time_utc', 'mapped_ha', 'net_change_ha', 'interval_h', 'perimeter_km', 'mean_slope_deg', 'mean_elevation_m', 'wind_kmh', 'wind_from_deg', 'temp_c', 'rh_pct', 'rain_mm'],
+                  [...(delivery ? ['delivery_utc', 'capture_utc'] : ['time_utc']), 'mapped_ha', 'net_change_ha', 'interval_h', 'perimeter_km', 'mean_slope_deg', 'mean_elevation_m', 'wind_kmh', 'wind_from_deg', 'temp_c', 'rh_pct', 'rain_mm'],
                   data.steps.map((s, i) => {
                     const a = rows[i]
-                    return [s.time, s.ha, a?.deltaHa ?? null, a?.intervalH ?? null, a?.perimeterKm ?? +perimeterKm(s.rings).toFixed(3), a?.meanSlopeDeg ?? null, a?.meanElevationM ?? null, a?.windKmh ?? null, a?.windFromDeg ?? null, a?.tempC ?? null, a?.rhPct ?? null, a?.rainMm ?? null]
+                    const delta = i ? +(s.ha - data.steps[i - 1].ha).toFixed(3) : null
+                    const gap = i ? +((times[i] - times[i - 1]) / H).toFixed(5) : null
+                    return [...(delivery ? [s.delivered!] : []), s.time, s.ha, delivery ? delta : a?.deltaHa ?? delta, delivery ? gap : a?.intervalH ?? gap, a?.perimeterKm ?? +perimeterKm(s.rings).toFixed(3), a?.meanSlopeDeg ?? null, a?.meanElevationM ?? null, a?.windKmh ?? null, a?.windFromDeg ?? null, a?.tempC ?? null, a?.rhPct ?? null, a?.rainMm ?? null]
                   }),
                 )
               }
@@ -2490,10 +2533,10 @@ function AnalysisTab({ data }: { data: Data }) {
             <table>
               <thead>
                 <tr>
-                  <th>Map</th>
+                  <th>{delivery ? 'Delivered' : 'Map'}</th>
                   <th>Area</th>
                   <th>Net</th>
-                  <th title="Net mapped change per hour since the previous map">ha/h</th>
+                  {delivery ? <th>Gap (h)</th> : <th title="Net mapped change per hour since the previous map">ha/h</th>}
                   <th title="ERA5 wind at the map time">Wind</th>
                 </tr>
               </thead>
@@ -2507,7 +2550,7 @@ function AnalysisTab({ data }: { data: Data }) {
                       <td>{stamp(times[i])}</td>
                       <td>{haShort(s.ha).replace(' ha', '')}</td>
                       <td className={d != null && d < 0 ? 'neg' : ''}>{d == null ? '—' : (d >= 0 ? '+' : '') + num(d, Math.abs(d) < 10 ? 1 : 0)}</td>
-                      <td>{d != null && gap > 0 ? num(d / gap, Math.abs(d / gap) < 10 ? 1 : 0) : '—'}</td>
+                      <td>{delivery ? (i ? num(gap, 2) : '—') : d != null && gap > 0 ? num(d / gap, Math.abs(d / gap) < 10 ? 1 : 0) : '—'}</td>
                       <td>{a?.windKmh != null ? num(a.windKmh, 0) + (a.windFromDeg != null ? ' ' + compass(a.windFromDeg) : '') : '—'}</td>
                     </tr>
                   )
@@ -2515,7 +2558,7 @@ function AnalysisTab({ data }: { data: Data }) {
               </tbody>
             </table>
           </div>
-          <p className="fa-foot">Net change can be negative when a later map is smaller. It is never a flame speed.</p>
+          <p className="fa-foot">{delivery ? 'Revisions can arrive out of capture order. Changes reflect published maps. Weather refers to capture time.' : 'Net change can be negative when a later map is smaller. It is never a flame speed.'}</p>
         </Section>
       )}
       {an?.terrain && (
@@ -2527,13 +2570,13 @@ function AnalysisTab({ data }: { data: Data }) {
           </div>
           {k >= 0 && rows[k]?.meanElevationM != null && (
             <p className="fa-foot">
-              Inside map {k + 1}: mean elevation {num(rows[k].meanElevationM)} m, mean slope {num(rows[k].meanSlopeDeg, 1)}°.
+              Inside map {(data.order?.[k] ?? k) + 1}: mean elevation {num(rows[k].meanElevationM)} m, mean slope {num(rows[k].meanSlopeDeg, 1)}°.
             </p>
           )}
         </Section>
       )}
       {cover && Object.keys(cover).length > 0 && (
-        <Section title="Land cover inside the map" sub={k >= 0 ? '(map ' + (k + 1) + ')' : ''} badge="EXTERNAL">
+        <Section title="Land cover inside the map" sub={k >= 0 ? '(map ' + ((data.order?.[k] ?? k) + 1) + ')' : ''} badge="EXTERNAL">
           <div className="fa-cover" role="img" aria-label="Land cover composition">
             {Object.entries(cover)
               .sort((a, b) => b[1] - a[1])
