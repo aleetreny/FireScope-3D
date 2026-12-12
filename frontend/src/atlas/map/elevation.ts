@@ -1,6 +1,7 @@
 // DEM transport only. RGB represents packed Terrarium elevations. Interpolating
 // colour channels on a parent tile would mix the high byte of unrelated heights.
 import { addProtocol, type RasterDEMSourceSpecification } from 'maplibre-gl'
+import { archived } from './reliefArchive'
 import index from './dem-index.json'
 
 const maxZoom: Record<string, number> = index.regions
@@ -100,7 +101,7 @@ async function readDEM(x: number, y: number, z: number, signal: AbortSignal) {
       }
     }
   }
-  throw Error('No DEM coverage for this tile')
+  return archived(x,y,z,signal)
 }
 
 addProtocol('fireline-dem', async ({ url }, { signal }) => {

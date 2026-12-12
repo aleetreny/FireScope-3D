@@ -57,7 +57,7 @@ import { buildMask, DayPainter, MaskPainter, type Painter } from './map/mask'
 import { inSpain } from './map/spain'
 import { colorize, coverColor, DNBR, feather, summits, type Summit } from './map/raster'
 import type { Base } from './map/style'
-import { RegionalOrtho, RegionalOrthoControl } from './RegionalOrtho'
+import { RegionalOrtho, RegionalOrthoControl, useRegionalOrtho } from './RegionalOrtho'
 import { ToolBar, ToolBody, toolFrom, localeFrom } from './Tools'
 import type { Locale, ToolId } from '../contracts/atlasV2'
 import { SceneFinder } from './SceneFinder'
@@ -274,6 +274,7 @@ function weatherSeries(ctx: Context | undefined, field: string) {
 
 // ---------------------------------------------------------------- the slots
 interface Props {
+  noMosaic?: boolean
   slot: 'controller' | 'stage' | 'bottom' | 'panel'
   engine: Engine
   row?: { id: string; entry?: Entry; error?: string }
@@ -291,7 +292,7 @@ export default function CaseView(p: Props) {
 }
 
 // ================================================================ controller: data, engine, clock
-function Controller({ engine, row, q, go, base, setBase, back }: Props) {
+function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props) {
   const entry = row?.entry
   const data = useCase((s) => s.data)
   const k = useCase((s) => s.k)
@@ -504,6 +505,31 @@ function Controller({ engine, row, q, go, base, setBase, back }: Props) {
       useCase.setState(fresh(), true)
     }
   }, [entry?.id, engine]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // If the satellite mosaic fails, use a dated study image while no sharper orthophoto
+  // is available. A manual change of the scene always takes precedence.
+  const regional = useRegionalOrtho()
+  const autoScene = useRef<{entry:Entry; selected?: Layer; touched?:boolean} | undefined>(undefined)
+  useEffect(()=>{
+    if(!data || !images.surface || data.scene || !noMosaic) return
+    if(autoScene.current?.entry!==data.entry) autoScene.current={entry:data.entry}
+    const state=autoScene.current
+    const update=()=>{
+      const {layers}=useCase.getState()
+      if(state.selected && state.selected!==layers.surface) state.touched=true
+      if(state.touched || layers.after.on) return
+      const sharp=engine.map.getZoom()>=10.5 && (regional.status==='ok' || (engine.orthoTiles.ok>0 && inSpain(data.entry.lon,data.entry.lat)))
+      const want=!sharp && base==='satellite'
+      if(!state.selected && layers.surface.on) { state.touched=true; return }
+      if(want!==layers.surface.on){
+        setLayer('surface',{on:want})
+        state.selected=useCase.getState().layers.surface
+      }
+    }
+    update()
+    engine.map.on('moveend',update)
+    return ()=>{engine.map.off('moveend',update)}
+  },[data,images.surface,engine,noMosaic,base,regional.status])
 
   // the map follows the clock
   const lastK = useRef(-2)
@@ -1652,7 +1678,8 @@ function ActiveTool({data, engine, go, locale, tool, close}: {
   const step = useCase(s=>s.k)
   const clockMs = useCase(s=>s.clock)
   const layers = useCase(s=>s.layers)
-  return <ToolBody {...{tool,engine,locale,go,close,step,clockMs,layers}}
+  const images = useCase(s=>s.images)
+  return <ToolBody {...{tool,engine,locale,go,close,step,clockMs,layers,images}}
     entry={data.entry} frame={data.frame} steps={data.steps} hotspots={data.hotspots}
     context={data.context} analysis={data.analysis} profile={data.profile} spectral={data.spectral}
     setLayer={layerFromTool} seek={seekFromTool} />

@@ -136,6 +136,8 @@ export interface CaseToolsProps {
   dossier?: Dossier
   locale: Locale
   setLocale: (next: Locale) => void
+  /** Currently decoded drapes, owned and revoked by the host case. */
+  images?: Partial<Record<'surface'|'after'|'land'|'dnbr',string>>
   layers: Record<string, { on: boolean; opacity: number }>
   setLayer: (key: string, on: boolean, opacity?: number) => void
   seek: (step: number) => void
