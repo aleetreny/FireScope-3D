@@ -2,7 +2,7 @@
 .fd summary {cursor:pointer;padding-block:10px;font-weight:600;font-size:13px}
 .fd details {border-top:1px solid var(--line);padding:0 3px}
 .fd details[open] {padding-bottom:10px}
-.fd summary span:last-child {float:right;font:500 12px var(--mono);color:var(--ink-3)}
+.fd summary span:last-child {float:right;font:500 12px var(--mono);color:var(--muted)}
 .fd summary .fd-count:last-child, .fd a {color:#973419}
 .fd .fd-line {display:flex;justify-content:space-between;gap:8px;align-items:baseline;flex-wrap:wrap}
 .fd .fd-line>span {color:var(--ink-2)}

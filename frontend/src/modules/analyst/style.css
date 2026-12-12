@@ -1,6 +1,6 @@
 .fa-ask {
   padding: 14px;
-  color: #30372f;
+  color: var(--ink);
   font-size: 13px;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -17,11 +17,11 @@
 }
 .fa-ask input,
 .fa-ask button {
-  border: 1px solid #cbc7b9;
-  border-radius: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
   padding: 8px;
   color: inherit;
-  background: #fffaf0;
+  background: var(--card);
   font: inherit;
 }
 .fa-ask input {
@@ -38,9 +38,9 @@
 }
 .fa-ask form button,
 .fa-ask button[aria-pressed='true'] {
-  background: #244f45;
-  color: white;
-  border-color: #244f45;
+  background: var(--ink);
+  color: var(--card);
+  border-color: var(--ink);
 }
 .fa-examples {
   flex-wrap: wrap;
@@ -56,7 +56,7 @@
   font-size: 12px;
 }
 .fa-ask article {
-  border-top: 1px solid #ccc4ae;
+  border-top: 1px solid var(--line);
   padding-top: 10px;
   font-size: 13px;
 }
@@ -69,12 +69,12 @@
   display: block;
   width: fit-content;
   padding: 4px 0;
-  color: #215847;
+  color: #973419;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
 .fa-ask a.fa-jump {
-  color: #993818;
+  color: var(--red);
 }
 .fa-ask svg {
   display: block;
@@ -95,7 +95,7 @@
 .fa-ask pre {
   white-space: pre-wrap;
   font: 12px/1.6 monospace;
-  background: #e9e5d8;
+  background: var(--panel-2);
   border-radius: 6px;
   padding: 10px;
 }
@@ -105,7 +105,7 @@
 .fa-values button {
   background: transparent;
   border: 0;
-  color: #215847;
+  color: #973419;
   text-decoration: underline;
   padding: 5px 0;
 }

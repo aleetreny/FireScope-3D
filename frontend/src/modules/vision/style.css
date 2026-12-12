@@ -1,6 +1,6 @@
 .fa-vision {
   padding: 14px;
-  color: #28372e;
+  color: var(--ink);
   font-size: 13px;
   line-height: 1.45;
   overflow-wrap: anywhere;
@@ -22,9 +22,9 @@
 .fa-vision select {
   font: inherit;
   color: inherit;
-  background: #fffcf4;
-  border: 1px solid #cbc7b9;
-  border-radius: 7px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  border-radius: 6px;
   padding: 7px;
   cursor: pointer;
 }
@@ -34,8 +34,9 @@
 }
 .fa-vision button[aria-pressed='true'],
 .fv-switch .fv-active {
-  color: #fff;
-  background: #254e44;
+  color: var(--card);
+  background: var(--ink);
+  border-color: var(--ink);
 }
 .fa-vision button:disabled {
   opacity: 0.55;
@@ -53,7 +54,7 @@
   cursor: pointer;
 }
 .fv-switch label:focus-within {
-  outline: 2px solid #825120;
+  outline: 2px solid var(--orange);
 }
 .fa-vision select,
 .fa-vision canvas {
@@ -65,13 +66,13 @@
   display: none;
 }
 .fa-vision canvas {
-  background: #232e29;
+  background: #26231f;
   border-radius: 8px;
   max-height: 320px;
   object-fit: contain;
 }
 .fa-vision input {
-  accent-color: #245c4b;
+  accent-color: var(--ink);
 }
 .fv-play input {
   width: 0;
@@ -127,7 +128,7 @@
 }
 .fa-vision a,
 .fa-vision summary {
-  color: #215847;
+  color: #973419;
   text-decoration: underline;
   cursor: pointer;
 }

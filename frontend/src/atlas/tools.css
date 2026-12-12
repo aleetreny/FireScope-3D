@@ -1,8 +1,11 @@
 .fa-tool-bar { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 5px; padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .fa-tool-bar > button, .fa-tool-bar > select { background: var(--card); color: var(--ink-2); border-radius: 5px; border: 1px solid var(--line); min-width: 0; padding: 5px 7px; height: 30px; font: 550 12px var(--sans,inherit); font-size: 12px; text-overflow: ellipsis; }
-.fa-tool-bar > button { font-weight: 620; color: var(--red); }
-.fa-tool-bar button:hover, .fa-tool-bar select:hover { border-color: var(--ink-3); }
-.fa-tool-bar select:last-child { font: 500 11px var(--mono); }
+.fa-tool-bar > button { font-weight: 620; color: var(--red); white-space: nowrap; }
+/* compact way back: a square arrow, the select keeps the room for the tool's full name in every language */
+.fa-tool-bar > button.back { width: 30px; padding: 0; display: grid; place-items: center; font: 600 15px/1 var(--sans,inherit); }
+.fa-tool-bar > select:nth-child(2) { color: var(--ink); font-weight: 600; }
+.fa-tool-bar button:hover, .fa-tool-bar select:hover { border-color: var(--muted-2); }
+.fa-tool-bar select:last-child { font: 500 11px var(--mono); width: 52px; padding-inline: 6px 2px; }
 .fa-tool-body { overflow-wrap: anywhere; font-size: 12px; min-width: 0; color: var(--ink); }
 .fa-tool-body > section { background: var(--card); }
 .fa-tool-body button, .fa-tool-bar select { cursor: pointer; }
@@ -15,6 +18,7 @@
 .fa-psheet .fa-psheet-h .fa-sheet-text { width: auto; padding: 0 9px; font-size: 12px; }
 @media (max-width: 640px) {
  .fa-tool-bar > button, .fa-tool-bar > select { height: 35px; }
+ .fa-tool-bar > button.back { width: 35px; }
  .fa-psheet.tool-map .fa-psheet-h { padding-block: 5px; }
 }
 .fa .fa-main.case.standalone-clock > .fa-left { grid-template-rows: minmax(0,1fr); }

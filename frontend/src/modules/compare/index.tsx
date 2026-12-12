@@ -910,6 +910,7 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
               </div>
               <select
                 aria-label={t('Seleccionar análogo', 'Choose match', 'Selecionar análogo')}
+                title={title(hit.row)}
                 value={identity(hit.row)}
                 onChange={(e) => pick(e.target.value)}
               >
@@ -921,7 +922,7 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
               </select>
               <p>
                 <b>
-                  {hit.row.start.slice(0, 10)} · {num(hit.row.ha)} ha
+                  {title(hit.row)} · {hit.row.start.slice(0, 10)} · {num(hit.row.ha)} ha
                 </b>
                 {hit.km != null ? ` · ${num(hit.km, 0)} km` : ''} · {hit.sources.join(', ')} · {identity(hit.row)}
               </p>

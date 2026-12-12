@@ -1,6 +1,7 @@
 .ft {
   line-height: 1.45;
-  --sea: #185c59;
+  --sea: var(--ink);
+  --link: #973419;
 }
 .ft-block {
   padding: 13px 14px;
@@ -31,10 +32,10 @@
 .ft input:not([type='range'], [type='checkbox']) {
   min-width: 0;
   max-width: 100%;
-  border: 1px solid #cdc5b9;
+  border: 1px solid var(--line);
   border-radius: 6px;
   padding: 7px 9px;
-  background: #fffcf8;
+  background: var(--card);
   color: var(--ink);
   font: inherit;
 }
@@ -47,7 +48,7 @@
 }
 .ft button.ft-main,
 .ft button[aria-pressed='true'] {
-  color: white;
+  color: var(--card);
   background: var(--sea);
   border-color: var(--sea);
 }
@@ -166,7 +167,7 @@
   display: none;
 }
 .ft summary {
-  color: var(--sea);
+  color: var(--link);
   cursor: pointer;
   font-weight: 600;
   padding: 6px 0;

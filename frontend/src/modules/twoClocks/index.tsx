@@ -235,6 +235,7 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
         <>
           <select
             aria-label={t('Mapas hasta el corte', 'Maps up to cutoff', 'Mapas até ao corte')}
+            title={current.product}
             value={current.product}
             onChange={(e) => go(stamp(seen.find((p) => p.product === e.target.value)!, mode))}
           >

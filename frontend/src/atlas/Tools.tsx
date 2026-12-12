@@ -8,7 +8,7 @@ import './tools.css'
 const labels: Record<ToolId, [string, string, string]> = {
   dossier: ['Case file', 'Expediente', 'Dossiê'],
   twoClocks: ['Copernicus timeline', 'Secuencia Copernicus', 'Cronologia Copernicus'],
-  compare: ['Find similar fires', 'Buscar incendios similares', 'Procurar incêndios semelhantes'],
+  compare: ['Find similar fires', 'Incendios similares', 'Incêndios semelhantes'],
   twin3d: ['Terrain & layers', 'Relieve y capas', 'Terreno e camadas'],
   analyst: ['Ask the analyst', 'Consultar al analista', 'Consultar o analista'],
   proTools: ['Field notes & exports', 'Notas y exportación', 'Notas e exportação'],
@@ -43,9 +43,11 @@ export function ToolBar({ tool, locale, go, choose }: Nav) {
   const copy = dictionary[locale]
   return (
     <div className="fa-tool-bar" lang={locale}>
+      {/* with a tool open the way back is a compact arrow, so the tool's own name is never cut */}
       <button type="button" aria-pressed={tool === 'dossier'} title={tool ? copy[1] : labels.dossier[idx]}
+        aria-label={tool ? copy[1] : undefined} className={tool ? 'back' : undefined}
         onClick={() => choose(tool ? undefined : 'dossier')}>
-        {tool ? '← ' + copy[1] : labels.dossier[idx]}
+        {tool ? <span aria-hidden="true">←</span> : labels.dossier[idx]}
       </button>
       <select value={tool ?? ''} aria-label={copy[0]} onChange={e => choose((e.target.value || undefined) as ToolId | undefined)}>
         <option value="">{tool ? copy[1] : copy[0]}</option>

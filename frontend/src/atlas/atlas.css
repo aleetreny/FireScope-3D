@@ -4,7 +4,7 @@
 .fa { display: grid; grid-template-rows: var(--top-h) minmax(0, 1fr); height: 100%; background: var(--bg); }
 .fa-main { display: grid; grid-template-columns: minmax(0, 1fr); min-height: 0; min-width: 0; }
 .fa-main.case { grid-template-columns: minmax(0, 1fr) var(--right-w); }
-.fa-left { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; min-width: 0; }
+.fa-left { display: grid; grid-template-rows: minmax(0, 1fr); min-height: 0; min-width: 0; grid-template-columns: minmax(0, 1fr); }
 .fa-main.case > .fa-left { grid-template-rows: minmax(0, 1fr) var(--bottom-h); }
 .fa-stage { position: relative; overflow: hidden; min-height: 0; isolation: isolate; }
 .fa-map { position: absolute; inset: 0; background: radial-gradient(ellipse at 50% 45%, #0d1a22 0%, #05080c 70%); }
@@ -258,6 +258,9 @@
 .fa-right .layer.na .sw { opacity: .35; }
 .fa-right .layer > span:nth-child(3) { display: flex; align-items: center; gap: 0; }
 .fa-right .layer .prov { flex: none; }
+/* dated layer names (orthophoto year, before/after scene dates) wrap to a second line instead of losing their date */
+.fa-right .layer { height: auto; min-height: 30px; grid-template-columns: 15px 28px minmax(0, 1fr) 56px 34px; }
+.fa-right .layer > span:nth-child(3) { white-space: normal; line-height: 1.2; padding-block: 3px; flex-wrap: wrap; }
 .fa-base { margin-left: 0; }
 .fa-base button { font-size: 11.5px; padding: 2px 9px; }
 .fa-right .kv { grid-template-columns: 96px minmax(0, 1fr); }

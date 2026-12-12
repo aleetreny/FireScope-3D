@@ -3,7 +3,7 @@
   font-size: 13px;
   color: var(--ink);
   line-height: 1.45;
-  padding: 4px 2px 14px;
+  padding: 12px 14px 16px;
   overflow-wrap: anywhere;
 }
 .an-v2 :is(button, select, input[type='number']) {
@@ -43,7 +43,7 @@
   opacity: 0.9;
 }
 .an-v2 :focus-visible {
-  outline: 2px solid #176767;
+  outline: 2px solid var(--orange);
   outline-offset: 1px;
 }
 .an-v2 p {
@@ -144,7 +144,7 @@
   margin: 8px 0;
 }
 .an-v2 input {
-  accent-color: #176767;
+  accent-color: var(--ink);
 }
 .an-v2 input[type='range'] {
   width: 100%;

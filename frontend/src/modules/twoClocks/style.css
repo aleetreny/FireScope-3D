@@ -4,7 +4,7 @@
   line-height: 1.46;
   min-width: 0;
   overflow-wrap: anywhere;
-  padding: 4px 2px 14px;
+  padding: 12px 14px 16px;
 }
 .tc-v2 :is(input, select, button) {
   color: inherit;
@@ -36,7 +36,7 @@
   border-color: var(--ink);
 }
 .tc-v2 :focus-visible {
-  outline: 2px solid #166364;
+  outline: 2px solid var(--orange);
   outline-offset: 1px;
 }
 .tc-v2 p,
@@ -122,7 +122,7 @@
   font-weight: 600;
 }
 .tc-v2 a {
-  color: #135957;
+  color: #973419;
   text-underline-offset: 3px;
 }
 @media (pointer: coarse) {

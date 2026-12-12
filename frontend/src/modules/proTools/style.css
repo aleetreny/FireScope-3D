@@ -21,7 +21,7 @@
   margin-bottom: 5px;
 }
 .ft-note a {
-  color: var(--sea);
+  color: var(--link);
   flex: 1;
 }
 .ft .ft-file,
@@ -37,5 +37,5 @@
   flex: 1;
 }
 .ft-block a {
-  color: var(--sea);
+  color: var(--link);
 }

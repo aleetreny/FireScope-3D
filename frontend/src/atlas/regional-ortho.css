@@ -2,7 +2,7 @@
 .fa-rortho { display: block; }
 .fa-rortho-meta {
   display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
-  margin: -3px 0 4px 51px; /* aligns under the label: checkbox 15px + swatch 28px + 2 gaps of 8px - 8px */
+  margin: -3px 0 4px 59px; /* aligns under the label: checkbox 15px + swatch 28px + 2 gaps of 8px */
   font-size: 10.5px; line-height: 1.35; color: var(--muted);
 }
 .fa-rortho-meta .tag {

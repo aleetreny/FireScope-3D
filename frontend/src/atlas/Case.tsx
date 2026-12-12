@@ -2301,7 +2301,7 @@ function Overview({ data }: { data: Data }) {
         <dd>{e.name}</dd>
         <dt>Location</dt>
         <dd>
-          {e.collection !== 'spain' ? country(e.country) : 'Spain'} · {e.lat.toFixed(3)}°, {e.lon.toFixed(3)}°
+          {e.collection === 'spain' ? 'Spain · ' : e.country ? country(e.country) + ' · ' : ''}{e.lat.toFixed(3)}°, {e.lon.toFixed(3)}°
         </dd>
         <dt>Source</dt>
         <dd>{e.source}</dd>
