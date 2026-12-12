@@ -643,9 +643,12 @@ try {
   await shot(page, 'mobile')
   await page.locator('.fa-sheet-h').click()
   await page.locator('.fa-sheet.open .fa-row').first().waitFor()
-  await page.goto(url + '?case=' + pt.id)
+  // Exercise manual activation from a known state. Otherwise the first DEM
+  // can switch the effect on between reading aria-pressed and tapping it.
+  await page.goto(url + '?case=' + pt.id + '&render=measured')
   await caseReady(page)
   await page.locator('.fa-pbar .track').waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Illustrated fire', exact: true }).getAttribute('aria-pressed'), 'false')
   await checkIllustration(page, false, true)
   await page.getByRole('tab', { name: 'Charts' }).click()
   await page.locator('.fa-psheet .chart').first().waitFor()
