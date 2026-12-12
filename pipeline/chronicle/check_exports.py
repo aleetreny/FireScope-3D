@@ -16,11 +16,16 @@ from .acquire import OUT, ROOT, digest
 from .case import export
 from .codec import select
 from .grid import GRID, registry
+from .native import RESULT
 from .thermal import connect
 
-# No dates, single date, thermal only, before VIIRS, leap day,
+# All dates conflicting, single date, before VIIRS, leap day,
 # calendar boundary, high latitude, worked example, complex overlapping record.
 CASES = [
+    (2005, 3730379),
+    (2006, 4938035),
+    (2014, 12135916),
+    (2021, 17763560),
     (2002, 457287),
     (2002, 360351),
     (2002, 686962),
@@ -36,9 +41,9 @@ CASES = [
 def frozen():
     checks = ROOT / "docs/chronicle/SHA256SUMS"
     pins = {file: h for h, file in (line.split() for line in checks.read_text().splitlines())}
-    assert len(pins) == 34
+    assert len(pins) == 31
     for name, h in pins.items():
-        file = (OUT / "heat" / name) if Path(name).stem.isdigit() else (OUT / name)
+        file = (RESULT / "flags" / name[3:]) if name.startswith("qa-") else RESULT / name
         if digest(file) != h:
             raise ValueError("Release checksum mismatch: " + name)
 
@@ -66,6 +71,30 @@ def check(source, year, event, path):
         assert sum(row["low_confidence"] == "True" for row in read_csv(z, "detections")) == source[5]
         shapes = json.loads(z.read("cells.geojson"))["features"]
         assert len(shapes) == source[1]
+        for shape in shapes:
+            props = shape["properties"]
+            if props["status"] == "dated":
+                assert 0 < props["uncertainty_days"] <= 100 and (props["qa"] & 3) == 3
+            else:
+                assert props["uncertainty_days"] is None and props["qa"] is None
+        if event == 21391187:
+            assert [int(r["dated_cells"]) for r in daily] == [
+                16,
+                44,
+                98,
+                585,
+                677,
+                191,
+                109,
+                8,
+                10,
+                23,
+                0,
+                3,
+                0,
+                3,
+            ]
+            assert sum(int(r["context_relabeled_cells"]) for r in daily) == 13
         index = int(np.flatnonzero(registry(year)["id"] == event)[0])
         keys = select(
             np.fromfile(GRID / f"{year}.counts", "<u4"),
@@ -87,12 +116,12 @@ def main():
     samples = list(CASES)
     for y, rows in json.loads((ROOT / "data/processed/dateline.json").read_bytes()).items():
         samples.extend((int(y), int(r["id"])) for r in rows)
-    assert len(samples) == 22
+    assert len(samples) == 26
     with TemporaryDirectory(dir=OUT) as temp, connect("verify_exports") as db:
         for y, event in samples:
             source = db.execute(
                 f"""SELECT mapped_days,cells,dated_cells,thermal_matches,shared_matches,low_confidence,start,end_date
-                FROM '{OUT}/catalogue.parquet' WHERE event=? AND year=?""",
+                FROM '{RESULT}/catalogue.parquet' WHERE event=? AND year=?""",
                 [event, y],
             ).fetchone()
             check(source, y, event, Path(temp) / f"{y}-{event}.zip")

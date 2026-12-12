@@ -10,7 +10,7 @@ const data = fileURLToPath(new URL('../../data/', import.meta.url))
 const dest = fileURLToPath(new URL('../public/atlas/', import.meta.url))
 const release = 'https://github.com/aleetreny/fireline-atlas/releases/download/'
 const assets = [
-  ['chronicle/days.zip', 'days', '0dcafb8cfb5808843109257f0dc4055cd9e3ef4efc8aa4fab4ed962c6bf124d7', 'atlas-chronicle-v1'],
+  ['chronicle/native/days.zip', 'days', '6eb51e3aec6346040e5fcff56a786f93e3382ac89556e34358be7c8570c6b50f', 'atlas-chronicle-v2'],
   ['chronicle/signals.zip', 'signals', '241650f3b7c825c334c36161d691a0286371dd508dad44cea8de2756986775a2', 'atlas-chronicle-v1'],
   ['global-geometry/shapes.zip', 'shapes', 'ef580472b608e9c62e9ddb4faa8a89fb14a1de5b637f9446b630ba46fe6df022', 'atlas-shapes-v1'],
   ['lab/lab.zip', 'lab', 'ac72ff875c8eb4a73b69d1d9878dde4bcbad001d5e049ae710bdc779bee1b857', 'atlas-lab-v2'],

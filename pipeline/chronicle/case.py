@@ -16,7 +16,16 @@ from rasterio.io import MemoryFile
 from rasterio.transform import from_origin
 
 from .acquire import OUT, ROOT, digest
-from .codec import PLATFORMS, checked, date_grid, points, read, select, thermal_days
+from .codec import (
+    PLATFORMS,
+    checked,
+    date_grid,
+    points,
+    quality_grid,
+    read,
+    select,
+    thermal_days,
+)
 from .grid import YEARS, positions, seam_cells
 from .publish import encode, member
 from .validate import INDEX, SITE
@@ -37,15 +46,37 @@ def download(url, file, checksum=None):
 
 def asset(year, folder, sha):
     key = f"{folder}/{year}.bin"
-    file = SITE / key
-    if not file.exists():
-        file = OUT / "public" / key
-        if not file.exists():
-            download(BASE + key, file)
+    for file in (OUT / "native" / key, SITE / key, OUT / "public" / key):
+        if file.exists():
+            raw = file.read_bytes()
+            if folder == "points":
+                raw = points(raw).tobytes()
+            if digest_bytes(raw) == sha:
+                return raw
+    file = download(BASE + key, OUT / "public" / key)
     raw = file.read_bytes()
-    if folder == "points":
-        raw = points(raw).tobytes()
-    return checked(raw, sha)
+    return checked(points(raw).tobytes() if folder == "points" else raw, sha)
+
+
+def digest_bytes(data):
+    from hashlib import sha256
+
+    return sha256(data).hexdigest()
+
+
+def quality(index, annual, n, counts, i, dates):
+    year = annual["year"]
+    file = OUT / "native/flags" / f"{year}.bin"
+    expected = annual["flags"]["sha256"]
+    if not file.exists() or digest(file) != expected:
+        download(index["download"] + f"qa-{year}.bin", file, expected)
+    sizes, uncertainty, bits = quality_grid(checked(file.read_bytes(), expected), n)
+    if not np.array_equal(sizes, counts):
+        raise ValueError("Native date and quality grid sizes disagree")
+    u, q = select(sizes, uncertainty, i), select(sizes, bits, i)
+    if not (np.array_equal(u != 255, dates < 254) and np.array_equal(q != 255, dates < 254)):
+        raise ValueError("Missing native quality data")
+    return u, q
 
 
 def decode_cells(data, n, index, year, event):
@@ -180,7 +211,7 @@ def image(keys, dates, first):
                 day_254="conflicting",
                 day_255="unresolved",
                 units="estimated calendar days after start_date",
-                product="GlobFire x MCD64A1 C6.1 geographic",
+                product="GlobFire x MCD64A1.061 native sinusoidal",
             )
         return f.read()
 
@@ -188,7 +219,7 @@ def image(keys, dates, first):
 def supporting_rows(index, name, member_name):
     file = OUT / (name + ".zip")
     if not file.exists():
-        download(index["download"] + file.name, file, index[name]["sha256"])
+        download(index["thermalDownload"] + file.name, file, index[name]["sha256"])
     if digest(file) != index[name]["sha256"]:
         raise ValueError("Evidence file mismatch")
     with ZipFile(file) as src:
@@ -273,11 +304,17 @@ def export(year, event, output, observations=False):
     days = int(row["end"]) - int(row["start"]) + 1
     a, all_dates = date_grid(asset(year, "days", r["days"]["sha256"]), n)
     dates = select(a, all_dates, i)
+    uncertainty, qa = quality(index, r, n, a, i, dates)
     keys = decode_cells(asset(year, "shapes", r["shapesSHA256"]), n, i, year, event)
     if len(keys) != len(dates):
         raise ValueError("Perimeter and dates have different cell counts")
     signals = select(*thermal_days(asset(year, "signals", r["signals"]["sha256"]), n), i)
     daily = list(calendar_rows(first, days, dates, signals))
+    for k, day in enumerate(daily):
+        mask = dates == k
+        day["median_uncertainty_days"] = float(np.median(uncertainty[mask])) if mask.any() else None
+        day["shortened_cells"] = int(np.count_nonzero(qa[mask] & 4))
+        day["context_relabeled_cells"] = int(np.count_nonzero(qa[mask] & 8))
     lon, lat = positions(keys)
     cells = (
         feature(
@@ -287,6 +324,8 @@ def export(year, event, output, observations=False):
                 ordinal=j,
                 grid_key=int(k),
                 estimated_day=daily[d]["utc_day"] if d < 254 else None,
+                uncertainty_days=int(uncertainty[j]) if d < 254 else None,
+                qa=int(qa[j]) if d < 254 else None,
                 status="dated" if d < 254 else "conflict" if d == 254 else "unresolved",
             ),
         )
@@ -315,7 +354,8 @@ def export(year, event, output, observations=False):
         methods="https://github.com/aleetreny/fireline-atlas/blob/"
         + index["release"]
         + "/docs/CHRONICLE.md",
-        interpretation="Retrospective match of UMD pixel centres to the MODIS cell grid. Estimated dates share source data with the final perimeter. Never infer ignition, flame position, exact arrival or forecast skill. Zero matches means no matching samples.",
+        interpretation="Retrospective native MODIS grid match. Estimated dates share source data with the final perimeter. Never infer ignition, flame position, exact arrival or forecast skill. Zero matches means no matching samples.",
+        quality="MCD64A1.061 Burn Date Uncertainty in days, not a calibrated interval. Raw QA bit 2 means shortened mapping period and bit 3 contextual relabeling. Bits numbered from 0. Dates and QA are null when conflicting or missing.",
         raster="Sinusoidal MODIS cell grid. Days since start, 254 conflict, 255 unresolved, 65535 exterior. Cell points carry the same data.",
         thermal="UTC pixel centres inside event cells and date range. Associations can be ambiguous. FRP in MW per detection. Negative FRP is invalid. Do not sum. Confidence codes differ by instrument.",
     )
@@ -331,7 +371,7 @@ def export(year, event, output, observations=False):
         if observations:
             source = OUT / f"heat/{year}.parquet"
             if not source.exists():
-                download(index["download"] + source.name, source, r["heat"]["sha256"])
+                download(index["thermalDownload"] + source.name, source, r["heat"]["sha256"])
             if digest(source) != r["heat"]["sha256"]:
                 raise ValueError("Wrong observation archive")
             found = pq.read_table(source, filters=[("event", "=", event)])

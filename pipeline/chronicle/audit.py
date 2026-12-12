@@ -49,9 +49,9 @@ def verify_heat(meta):
     print(year, counts.sum(), flush=True)
 
 
-def coverage():
+def coverage(directory=OUT):
     rows = []
-    data = pq.ParquetFile(OUT / "catalogue.parquet")
+    data = pq.ParquetFile(directory / "catalogue.parquet")
     for g in range(data.num_row_groups):
         table = data.read_row_group(
             g,
@@ -87,7 +87,7 @@ def coverage():
     for r in rows:
         key = r.pop("year"), r.pop("min_ha")
         lookup.setdefault(key, Counter()).update(r)
-    with (OUT / "coverage.csv").open("w") as f:
+    with (directory / "coverage.csv").open("w") as f:
         writer = csv.DictWriter(f, fieldnames=["year", "min_ha", *rows[0]])
         writer.writeheader()
         for (y, a), values in sorted(lookup.items()):
@@ -97,6 +97,8 @@ def coverage():
 
 if __name__ == "__main__":
     index = json.loads(INDEX.read_bytes())
-    assert coverage() == index["coverage"]["events"]
+    assert (
+        coverage(OUT / "native" if "thermalDownload" in index else OUT) == index["coverage"]["events"]
+    )
     for meta in index["years"]:
         verify_heat(meta)

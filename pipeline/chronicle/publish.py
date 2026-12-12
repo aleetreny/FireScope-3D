@@ -14,7 +14,10 @@ import shapely as sh
 from .acquire import OUT, RAW, ROOT, digest
 from .codec import checked, date_grid, thermal_days
 from .grid import POINTS, SHAPES, YEARS, registry
-from .validate import INDEX, aggregate, verify
+from .validate import INDEX as CURRENT_INDEX
+from .validate import aggregate, verify
+
+INDEX = CURRENT_INDEX.with_name("v1.json")
 
 RELEASE = "atlas-chronicle-v1"
 URL = f"https://github.com/aleetreny/fireline-atlas/releases/download/{RELEASE}/"

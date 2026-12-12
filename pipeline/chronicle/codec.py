@@ -41,7 +41,17 @@ def read(data, magic, n):
 
 
 def date_grid(data, n):
-    raw = read(data, b"FLC1", n)
+    return cell_grid(data, n, b"FLC1", 1)
+
+
+def quality_grid(data, n):
+    counts, values = cell_grid(data, n, b"FLQ1", 2)
+    uncertainty, quality = values.reshape(2, -1)
+    return counts, uncertainty, quality
+
+
+def cell_grid(data, n, magic, fields):
+    raw = read(data, magic, n)
     # The last count finishes in the first 3*n bytes. Do not scan the whole year.
     head = np.frombuffer(raw, dtype="u1")[: 3 * n]
     ends = np.flatnonzero(head < 128)[:n] + 1
@@ -56,7 +66,7 @@ def date_grid(data, n):
         ix = sizes > k
         counts[ix] += (head[starts[ix] + k] & 127).astype(np.int64) << (7 * k)
     values = np.frombuffer(raw, dtype="u1", offset=int(ends[-1]))
-    if counts.min() < 1 or counts.sum() != values.size:
+    if counts.min() < 1 or counts.sum() * fields != values.size:
         raise ValueError("Incomplete or trailing cell bytes")
     return counts, values
 
