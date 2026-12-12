@@ -1,7 +1,7 @@
 # Global atlas · 2002–2025
 
 Fireline Atlas aggregates **12,567,011 distinct GlobFire events** in 24 annual files.
-The app lists every event. A subset of **26,583** also has simplified outlines. The two views overlap.
+The app lists every event. The [complete geometry release](GLOBAL_GEOMETRY.md) covers all rows. A subset of **26,583** also has simplified preview outlines. These views overlap.
 Do not add the catalogue counts to the grid. The index and 24 annual files
 occupy 55,395,959 bytes in the reference build.
 

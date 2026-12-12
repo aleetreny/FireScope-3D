@@ -1,5 +1,6 @@
 """Validate derived static assets in release staging or on a clean Pages build."""
 
+import gzip
 import json
 from hashlib import sha256
 from pathlib import Path
@@ -84,7 +85,12 @@ def validate(site, base):
         assert max(before.get("dates") or [before["date"]]) < row["start"][:10]
         assert np.asarray(Image.open(folder / "height.png")).shape == (257, 257, 3)
         assert load(folder / "weather.json")["rows"]
-        obs = load(folder / "thermal.json")
+        hot = folder / "thermal.json"
+        obs = (
+            load(hot)
+            if hot.exists()
+            else json.loads(gzip.decompress(hot.with_suffix(".json.gz").read_bytes()))
+        )
         assert len(obs["sources"]) >= 3
         detections += len(obs["thermal"])
         series = load(folder / "steps.json")
