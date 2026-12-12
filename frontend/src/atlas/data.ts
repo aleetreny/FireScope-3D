@@ -261,7 +261,7 @@ export async function effis(signal: AbortSignal): Promise<Entry[]> {
     collection: 'effis',
     source: 'EFFIS · European Commission JRC',
     tags: [province !== 'N.A.' ? province : '', cover].filter(Boolean),
-    file: 'effis/' + batch + '.json',
+    file: ha ? 'effis/' + batch + '.json' : '',
     steps: ha ? 1 : 0,
     url: 'https://forest-fire.emergency.copernicus.eu/applications/data-and-services',
     sequence: links.get(Number(id)),
