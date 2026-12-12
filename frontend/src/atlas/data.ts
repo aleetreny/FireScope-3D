@@ -66,7 +66,8 @@ export interface Entry {
   /** GlobFire: MODIS sinusoidal cells (x,y pairs, south to north then west to east) and their burn
    * day code from the recorded start (0–253 days, 254 conflicting, 255 no compatible observation) */
   chronicle?: { xy: Int32Array; d: Uint8Array }
-  /** GlobFire: FIRMS days inside the perimeter: [day, platforms, first min, last min, count, peak FRP MW | null] */
+  /** GlobFire: FIRMS days inside the perimeter: [day, platforms, first min, last min, count, peak FRP MW | null].
+   * Empty when the annual file has no detection for the event; absent when the file is unavailable. */
   signals?: [number, number, number, number, number, number | null][]
 }
 interface Scene {
@@ -109,6 +110,8 @@ export interface LabFlags {
   after?: boolean
   land?: boolean
   thermal?: boolean
+  /** lab/{id}/spectral.json exists (dNBR summary and raster). Older indexes omit it. */
+  spectral?: boolean
   /** older name, kept for files written before the contract settled */
   baseline?: boolean
 }
@@ -228,7 +231,13 @@ export async function analysis(id: string, signal?: AbortSignal): Promise<Analys
   const a = await optional<Analysis>('lab/' + id + '/analysis.json', signal)
   return a && Array.isArray(a.steps) ? a : undefined
 }
-export const spectral = (id: string, signal?: AbortSignal) => optional<Spectral>('lab/' + id + '/spectral.json', signal)
+/** dNBR summary of a record. The index flag says whether it is published, so absent files are never
+ * requested; an index written before the flag existed falls back to the layers it comes with. */
+export async function spectral(id: string, signal?: AbortSignal): Promise<Spectral | undefined> {
+  const flags = (await lab())[id]
+  if (!(flags?.spectral ?? (flags?.imagery || flags?.analysis))) return
+  return optional<Spectral>('lab/' + id + '/spectral.json', signal)
+}
 export const labUrl = (id: string, file: string) => base + 'lab/' + id + '/' + file
 let bench: Promise<Benchmark | undefined> | undefined
 export function benchmark() {

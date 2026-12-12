@@ -52,6 +52,8 @@ jobs:
           node pipeline/global_atlas/verify_chains.mjs
       - name: Run atlas workflows in Chrome
         timeout-minutes: 22
+        env:
+          ATLAS_OFFLINE: "1"
         run: node scripts/atlas-test.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4

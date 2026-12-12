@@ -1,5 +1,8 @@
 // Geometry helpers: source rings (even-odd, holes listed as plain rings) to GeoJSON polygons,
 // simple measures for labels, and point-in-outline tests for the hover readout.
+// Maps can hold thousands of rings (Ourense: 11,536 in one map), so containment goes through two indexes,
+// built once per ring list: a grid of ring boxes and, for long rings, their edges by horizontal band.
+// They only skip rings and edges that cannot pass the plain tests, so every result is unchanged.
 import type { Box, Point, Step } from '../data'
 
 function areaOf(ring: Point[]) {
@@ -7,8 +10,51 @@ function areaOf(ring: Point[]) {
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) a += (ring[j][0] - ring[i][0]) * (ring[j][1] + ring[i][1])
   return a / 2
 }
+
+/** Edges of a long ring bucketed by horizontal band: a ray from y only crosses edges whose span holds y. */
+interface Bands {
+  s: number
+  n: number
+  scale: number
+  edges: number[][]
+}
+const bandCache = new WeakMap<Point[], Bands | null>()
+const bandAt = (b: Bands, y: number) => Math.min(b.edges.length - 1, Math.max(0, Math.floor((y - b.s) * b.scale)))
+function bandsOf(ring: Point[]) {
+  let b = bandCache.get(ring)
+  if (b !== undefined) return b
+  b = null
+  if (ring.length > 32) {
+    let s = Infinity,
+      n = -Infinity
+    for (const p of ring) {
+      if (p[1] < s) s = p[1]
+      if (p[1] > n) n = p[1]
+    }
+    const count = Math.min(4096, ring.length >> 3)
+    b = { s, n, scale: n > s ? count / (n - s) : 0, edges: Array.from({ length: count }, () => []) }
+    for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+      const lo = bandAt(b, Math.min(ring[i][1], ring[j][1])),
+        hi = bandAt(b, Math.max(ring[i][1], ring[j][1]))
+      for (let k = lo; k <= hi; k++) b.edges[k].push(i)
+    }
+  }
+  bandCache.set(ring, b)
+  return b
+}
 export function inRing([x, y]: Point, ring: Point[]) {
   let inside = false
+  const b = bandsOf(ring)
+  if (b) {
+    // a crossing needs one end of the edge above y and one at or below: impossible outside the ring's span
+    if (y < b.s || y >= b.n) return false
+    for (const i of b.edges[bandAt(b, y)]) {
+      const [xi, yi] = ring[i],
+        [xj, yj] = ring[i ? i - 1 : ring.length - 1]
+      if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside
+    }
+    return inside
+  }
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
     const [xi, yi] = ring[i],
       [xj, yj] = ring[j]
@@ -16,10 +62,54 @@ export function inRing([x, y]: Point, ring: Point[]) {
   }
   return inside
 }
+
+/** The usable rings of a list (three points or more) in a grid of their boxes: a cell lists, in ring order,
+ * every ring whose box overlaps it, so a point is only tested against rings whose box can hold it. */
+interface Grid {
+  rings: Point[][]
+  boxes: Box[]
+  box: Box
+  side: number
+  sx: number
+  sy: number
+  cells: number[][]
+}
+const gridCache = new WeakMap<Point[][], Grid>()
+const cellX = (g: Grid, x: number) => Math.min(g.side - 1, Math.max(0, Math.floor((x - g.box[0]) * g.sx)))
+const cellY = (g: Grid, y: number) => Math.min(g.side - 1, Math.max(0, Math.floor((y - g.box[1]) * g.sy)))
+function gridOf(list: Point[][]) {
+  let g = gridCache.get(list)
+  if (g) return g
+  const rings = list.filter((r) => r.length > 2)
+  const boxes = rings.map(boxOf)
+  const box: Box = [Infinity, Infinity, -Infinity, -Infinity]
+  for (const [w, s, e, n] of boxes) {
+    if (w < box[0]) box[0] = w
+    if (s < box[1]) box[1] = s
+    if (e > box[2]) box[2] = e
+    if (n > box[3]) box[3] = n
+  }
+  const side = Math.max(1, Math.min(256, Math.ceil(Math.sqrt(rings.length))))
+  g = { rings, boxes, box, side, sx: box[2] > box[0] ? side / (box[2] - box[0]) : 0, sy: box[3] > box[1] ? side / (box[3] - box[1]) : 0, cells: Array.from({ length: side * side }, () => []) }
+  for (let i = 0; i < rings.length; i++) {
+    const [w, s, e, n] = boxes[i]
+    for (let y = cellY(g, s), y1 = cellY(g, n); y <= y1; y++) for (let x = cellX(g, w), x1 = cellX(g, e); x <= x1; x++) g.cells[y * side + x].push(i)
+  }
+  gridCache.set(list, g)
+  return g
+}
+const none: number[] = []
+/** Rings of the grid whose box may hold the point, in ring order. */
+function near(g: Grid, [x, y]: Point) {
+  const [w, s, e, n] = g.box
+  return x < w || x > e || y < s || y > n ? none : g.cells[cellY(g, y) * g.side + cellX(g, x)]
+}
+
 /** Even-odd containment across all rings of a step. */
 export function inside(p: Point, rings: Point[][]) {
+  const g = gridOf(rings)
   let k = false
-  for (const r of rings) if (r.length > 2 && inRing(p, r)) k = !k
+  for (const i of near(g, p)) if (inRing(p, g.rings[i])) k = !k
   return k
 }
 function boxOf(ring: Point[]): Box {
@@ -36,8 +126,9 @@ const close = (r: Point[]) => (r.length && (r[0][0] !== r[r.length - 1][0] || r[
 
 /** Group even-odd rings into polygons with holes: depth parity decides outer or hole. */
 export function polygons(rings: Point[][]): GeoJSON.Position[][][] {
-  const valid = rings.filter((r) => r.length > 2)
-  const boxes = valid.map(boxOf)
+  const g = gridOf(rings)
+  const valid = g.rings,
+    boxes = g.boxes
   const sizes = valid.map((r) => Math.abs(areaOf(r)))
   const parent = new Array<number>(valid.length).fill(-1)
   const depth = new Array<number>(valid.length).fill(0)
@@ -45,7 +136,8 @@ export function polygons(rings: Point[][]): GeoJSON.Position[][][] {
     const p = valid[i][0],
       [bw, bs, be, bn] = boxes[i]
     let best = -1
-    for (let j = 0; j < valid.length; j++) {
+    // a ring whose box holds this ring's box also holds its first vertex: the cell of that vertex lists it
+    for (const j of near(g, p)) {
       if (i === j || sizes[j] <= sizes[i]) continue
       const [w, s, e, n] = boxes[j]
       if (bw < w || be > e || bs < s || bn > n) continue

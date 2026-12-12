@@ -9,6 +9,7 @@ import { useLayout } from '../lib/layout'
 import { downloadCsv, useDismiss } from '../lib/ui'
 import { Credits, type Go } from './Atlas'
 import { corpus } from './corpus'
+import { dailySeries, EDITION_URL, METHODS_URL, workedCase } from './daily'
 import {
   analysis as loadAnalysis,
   area,
@@ -336,7 +337,7 @@ function Controller({ engine, row, q, go, base, setBase, back }: Props) {
             } as Analysis,
             undefined,
           ]
-        : await Promise.all([loadAnalysis(entry.id, c.signal).catch(() => undefined), flags.imagery || flags.analysis ? loadSpectral(entry.id, c.signal).catch(() => undefined) : undefined])
+        : await Promise.all([loadAnalysis(entry.id, c.signal).catch(() => undefined), loadSpectral(entry.id, c.signal).catch(() => undefined)])
       if (c.signal.aborted) return
       const context: Context | undefined = rec
         ? { bbox: rec.bbox, weather: hourly?.weather ? { ...hourly.weather, url: hourly.weather.url ?? '' } : undefined, terrain: hourly?.terrain }
@@ -1676,7 +1677,8 @@ function LayersTab({ data }: { data: Data }) {
         <LayerRow id="labels" label="Labels and places" swatch="linear-gradient(#f4efe6,#f4efe6) padding-box,#3d3832" slider={false} />
       </Section>
       <Overview data={data} />
-      {data.signals && <Detections data={data} />}
+      {!!data.signals?.length && <Detections data={data} />}
+      {data.entry.collection === 'world' && <DailySeries data={data} />}
       {data.dated && data.context?.weather && <Weather data={data} />}
       {data.dated && <Spread data={data} />}
     </>
@@ -1731,6 +1733,46 @@ function Detections({ data }: { data: Data }) {
         {later ? later + ' later day' + (later > 1 ? 's' : '') + ' appear as the cursor reaches them. ' : ''}First and last detections are timed to the minute; they do not time
         the mapped burn. Peak is the strongest single detection of the day (no time), not total power; 0 MW after rounding can be below 0.5 MW. Sensors differ in resolution and
         sensitivity, and detections of every confidence level, low included, are counted.
+      </p>
+    </Section>
+  )
+}
+
+/** GlobFire: every UTC day of the window as one CSV row, from the burn days and FIRMS days already loaded. */
+function DailySeries({ data }: { data: Data }) {
+  const series = useMemo(() => dailySeries(data.entry), [data.entry])
+  if (!series) return null
+  const zip = workedCase(data.entry)
+  const missing = [!series.cells && 'cell burn days', !series.detections && 'FIRMS days'].filter(Boolean)
+  return (
+    <Section
+      title="Daily series"
+      sub={'(' + n(series.days) + ' UTC day' + (series.days > 1 ? 's' : '') + ')'}
+      act={
+        <button className="btn-sm" aria-label="Download the daily series as CSV" onClick={() => downloadCsv(series.name, series.header, series.rows)}>
+          <Icon name="download" size={11} /> CSV
+        </button>
+      }
+    >
+      <p className="fa-muted">Dated cells, running share and FIRMS detections for every day of the window, empty days included. Blank fields mark missing evidence.</p>
+      {missing.length > 0 && <p className="fa-foot">No {missing.join(' or ')} published for this event: those columns are blank.</p>}
+      <p className="fa-foot">
+        <a href={EDITION_URL} target="_blank" rel="noreferrer">
+          Scientific edition ↗
+        </a>{' '}
+        ·{' '}
+        <a href={METHODS_URL} target="_blank" rel="noreferrer">
+          Methods ↗
+        </a>
+        {zip && (
+          <>
+            {' '}
+            ·{' '}
+            <a href={zip} rel="noreferrer">
+              Worked case ZIP ↗
+            </a>
+          </>
+        )}
       </p>
     </Section>
   )

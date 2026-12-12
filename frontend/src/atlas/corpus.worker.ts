@@ -577,7 +577,8 @@ async function record(id: string, year?: number): Promise<Entry | undefined> {
                   const frp = dv.getUint16(o + 8, true)
                   out.push([signals.bytes[o], signals.bytes[o + 1], dv.getUint16(o + 2, true), dv.getUint16(o + 4, true), dv.getUint16(o + 6, true), frp === 65535 ? null : frp])
                 }
-                if (out.length) row.signals = out
+                // kept when empty: no detection inside the perimeter, unlike a missing file
+                row.signals = out
               }
             }
           } catch {
