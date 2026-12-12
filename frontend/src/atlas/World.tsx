@@ -649,7 +649,7 @@ function Years({ hist, filter, go, gy, layers }: { hist: Hist; filter: CorpusFil
               className={(on ? 'on' : '') + (events && y === gy && !filter.year ? ' gy' : '')}
               onClick={() => go({ year: on ? undefined : String(y), gy: undefined })}
             >
-              {events && hist.event?.[y] ? <s style={{ height: 'calc((100% - 28px) * ' + Math.sqrt((hist.event[y] ?? 0) / ePeak).toFixed(3) + ')' }} /> : null}
+              {events && hist.event?.[y] ? <s style={{ height: 'calc((100% - 38px) * ' + Math.sqrt((hist.event[y] ?? 0) / ePeak).toFixed(3) + ')' }} /> : null}
               <i style={{ height: v ? Math.max(5, 100 * Math.sqrt(v / peak)) + '%' : 0 }} />
               {hist.replay?.[y] ? <u /> : null}
               <span>{y % 5 === 0 || y === LAST_YEAR ? y : ''}</span>
