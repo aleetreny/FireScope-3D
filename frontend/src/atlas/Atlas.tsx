@@ -401,6 +401,7 @@ export function Credits({ phone, extra }: { phone: boolean; extra?: string[] }) 
   )
 }
 
+const TRY = ['Larouco', 'Monchique', 'Pedrógão Grande', 'EMSR656']
 function Search({ go, open, engine, phone }: { go: Go; open: (p: Pick) => void; engine: Engine; phone: boolean }) {
   const [text, setText] = useState(() => new URLSearchParams(location.search).get('q') ?? '')
   const [hits, setHits] = useState<ListRow[]>([])
@@ -478,6 +479,18 @@ function Search({ go, open, engine, phone }: { go: Go; open: (p: Pick) => void; 
           }
         }}
       />
+      {shown && !text.trim() && (
+        <div className="fa-hints">
+          <p>Names, places, provinces and official IDs: EFFIS, GlobFire, ICNF, MTBS, NFDB, CEMS…</p>
+          <div>
+            {TRY.map((t) => (
+              <button key={t} type="button" onClick={() => setText(t)}>
+                {t}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
       {shown && text.trim().length >= 2 && (
         <div className="fa-hits" role="listbox" aria-label="Search results">
           {!hits.length && <p>No match in the loaded registers yet.</p>}
@@ -487,7 +500,7 @@ function Search({ go, open, engine, phone }: { go: Go; open: (p: Pick) => void; 
               <span>
                 <b>{r.name}</b>
                 <small>
-                  {!Number.isFinite(r.lon) || !Number.isFinite(r.lat) ? 'Record only' : r.incident ? '3D reconstruction' : r.collection === 'gofer' ? 'Hourly reconstruction' : r.steps > 1 ? r.steps + ' dated maps' : r.steps || r.collection === 'world' ? 'Perimeter' : 'Location'} · {r.country ? country(r.country) + ' · ' : ''}
+                  {!Number.isFinite(r.lon) || !Number.isFinite(r.lat) ? 'Record only' : r.incident ? '3D reconstruction' : r.collection === 'gofer' ? 'Hourly reconstruction' : r.steps > 1 ? r.steps + ' dated maps' : r.steps || r.collection === 'world' ? 'Perimeter' : 'Location'} · {r.incident ? '' : r.collection === 'world' ? 'GlobFire · ' : r.source ? r.source.split(' · ')[0] + ' · ' : ''}{r.country ? country(r.country) + ' · ' : ''}
                   {r.start.slice(0, 4) || 'Undated'}
                 </small>
               </span>

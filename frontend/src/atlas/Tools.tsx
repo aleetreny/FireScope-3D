@@ -3,6 +3,7 @@ import { Component, Suspense, lazy, useCallback, useMemo, type ComponentType, ty
 import type { CaseToolsProps, Locale, ToolId } from '../contracts/atlasV2'
 import { assetUrl } from '../lib/edition'
 import { useDossier } from '../modules/dossier/record'
+import { Icon } from '../components/Icon'
 import './tools.css'
 
 const labels: Record<ToolId, [string, string, string]> = {
@@ -14,6 +15,17 @@ const labels: Record<ToolId, [string, string, string]> = {
   proTools: ['Field notes & exports', 'Notas y exportación', 'Notas e exportação'],
   vision: ['Drone vision', 'Visión con drones', 'Visão com drones'],
   lab: ['Prediction lab', 'Laboratorio de predicción', 'Laboratório de previsão'],
+}
+// the shelf names each tool in a word and an icon; the full name stays in its tooltip and accessible name
+const shelf: Record<ToolId, [string, string, string, string]> = {
+  dossier: ['db', 'File', 'Expediente', 'Dossiê'],
+  twoClocks: ['calendar', 'Copernicus', 'Copernicus', 'Copernicus'],
+  compare: ['compare', 'Similar', 'Similares', 'Similares'],
+  twin3d: ['layers', 'Terrain', 'Relieve', 'Terreno'],
+  analyst: ['search', 'Analyst', 'Analista', 'Analista'],
+  proTools: ['download', 'Export', 'Exportar', 'Exportar'],
+  vision: ['drone', 'Drones', 'Drones', 'Drones'],
+  lab: ['spark', 'Prediction', 'Predicción', 'Previsão'],
 }
 const dictionary = {
   en: ['Research tools', 'Return to details', 'Loading…', 'This tool could not load.', 'Reload', 'Tool language'],
@@ -41,21 +53,37 @@ type Nav = Pick<CaseToolsProps, 'go' | 'locale'> & { tool?: ToolId; choose: (too
 export function ToolBar({ tool, locale, go, choose }: Nav) {
   const idx = locale === 'es' ? 1 : locale === 'pt' ? 2 : 0
   const copy = dictionary[locale]
+  const language = (
+    <select value={locale} aria-label={copy[5]} onChange={e => go({lang:e.target.value}, true)}>
+      <option value="en">EN</option><option value="es">ES</option><option value="pt">PT</option>
+    </select>
+  )
+  // nothing open: every tool is in sight at once, two rows of four, instead of hidden in a menu
+  if (!tool) return (
+    <div className="fa-tool-bar shelf" lang={locale}>
+      <span className="fa-shelf-h">{copy[0]} · {available.size}</span>
+      {language}
+      <div className="fa-shelf" role="group" aria-label={copy[0]}>
+        {[...available.keys()].map(id => (
+          <button key={id} type="button" title={labels[id][idx]} aria-label={labels[id][idx]} onClick={() => choose(id)}>
+            <Icon name={shelf[id][0]} size={15} />
+            <span aria-hidden="true">{shelf[id][idx + 1]}</span>
+          </button>
+        ))}
+      </div>
+    </div>
+  )
   return (
     <div className="fa-tool-bar" lang={locale}>
       {/* with a tool open the way back is a compact arrow, so the tool's own name is never cut */}
-      <button type="button" aria-pressed={tool === 'dossier'} title={tool ? copy[1] : labels.dossier[idx]}
-        aria-label={tool ? copy[1] : undefined} className={tool ? 'back' : undefined}
-        onClick={() => choose(tool ? undefined : 'dossier')}>
-        {tool ? <span aria-hidden="true">←</span> : labels.dossier[idx]}
+      <button type="button" title={copy[1]} aria-label={copy[1]} className="back" onClick={() => choose(undefined)}>
+        <span aria-hidden="true">←</span>
       </button>
-      <select value={tool ?? ''} aria-label={copy[0]} onChange={e => choose((e.target.value || undefined) as ToolId | undefined)}>
-        <option value="">{tool ? copy[1] : copy[0]}</option>
+      <select value={tool} aria-label={copy[0]} onChange={e => choose((e.target.value || undefined) as ToolId | undefined)}>
+        <option value="">{copy[1]}</option>
         {[...available.keys()].map(id => <option key={id} value={id}>{labels[id][idx]}</option>)}
       </select>
-      <select value={locale} aria-label={copy[5]} onChange={e => go({lang:e.target.value}, true)}>
-        <option value="en">EN</option><option value="es">ES</option><option value="pt">PT</option>
-      </select>
+      {language}
     </div>
   )
 }

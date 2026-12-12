@@ -880,6 +880,8 @@ function Stage({ engine }: { engine: Engine }) {
         ...(images.land ? ['ESA WorldCover 2021 (CC BY 4.0)'] : []),
       ]
     : []
+  // the scene pill adds a second row to the banner; the illustration note then sits below it
+  const sceneShown = !!((surfaceOn && images.surface && scene?.date) || (afterOn && images.after && after?.date))
   return (
     <>
       {!data && (
@@ -904,7 +906,7 @@ function Stage({ engine }: { engine: Engine }) {
           ) : (
             <span className="pill">{data.steps.length ? 'One mapped perimeter · ' + range(data.entry) : 'Location only · no outline published'}</span>
           )}
-          {(surfaceOn && images.surface && scene?.date) || (afterOn && images.after && after?.date) ? (
+          {sceneShown ? (
             <span className="pill fa-scene-date" title={visibleScene?.products?.join(', ')}>
               {satellite(visibleScene)}{!(afterOn && after?.date) && (scene?.dates?.length ?? 0) > 1 ? ' composite · to ' : ' · '}
               {when(visibleScene!.date!)} · {afterOn && after?.date ? 'after' : scene?.relation === 'reference' ? 'reference scene' : 'before the fire'}
@@ -913,10 +915,19 @@ function Stage({ engine }: { engine: Engine }) {
         </div>
       )}
       {data && fxOn && data.steps.length > 0 && (
-        <div className="fa-fx-note" role="note" title={FX_NOTE(data)}>
+        <div className={'fa-fx-note' + (phone ? ' compact' : '') + (sceneShown ? ' below-scene' : '')} role="note" title={FX_NOTE(data)}>
           <Icon name="flame" size={11} />
+          {/* on a phone the label stays on one line beside the banner, so it never covers the fire it describes */}
           <span>
-            <b>Illustration</b> of {data.dated ? "this step's mapped extent" : 'the mapped perimeter'} · not observed fire behaviour
+            {phone ? (
+              <>
+                <b>Illustration</b> · not observed behaviour
+              </>
+            ) : (
+              <>
+                <b>Illustration</b> of {data.dated ? "this step's mapped extent" : 'the mapped perimeter'} · not observed fire behaviour
+              </>
+            )}
           </span>
           <button aria-label="Turn off the illustrated fire" onClick={() => setLayer('fx', { on: false })}>
             <Icon name="x" size={11} />
@@ -1319,7 +1330,7 @@ function Timeline({ data, compact }: { data: Data; compact?: boolean }) {
                 </button>
               </span>
             )}
-            <small className="fa-tl-sub">
+            <small className="fa-tl-sub" title={data.unit === 'hour' ? 'Each hour as reconstructed' : data.unit === 'day' ? 'MODIS dates, no time of day' : 'Nothing is drawn between maps'}>
               {day(data.start)} – {day(data.end)}, {new Date(data.end).getUTCFullYear()} ·{' '}
               {data.unit === 'hour'
                 ? n(data.steps.length) + ' hourly extents over ' + duration(span0) + ' · each hour as reconstructed'

@@ -1,4 +1,4 @@
-.fa-tool-bar { display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 5px; padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
+.fa-tool-bar { --sans: 'Inter Variable', Inter, system-ui, sans-serif; display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 5px; padding: 8px 10px; border-bottom: 1px solid var(--line); background: var(--panel); }
 .fa-tool-bar > button, .fa-tool-bar > select { background: var(--card); color: var(--ink-2); border-radius: 5px; border: 1px solid var(--line); min-width: 0; padding: 5px 7px; height: 30px; font: 550 12px var(--sans,inherit); font-size: 12px; text-overflow: ellipsis; }
 .fa-tool-bar > button { font-weight: 620; color: var(--red); white-space: nowrap; }
 /* compact way back: a square arrow, the select keeps the room for the tool's full name in every language */
@@ -26,3 +26,40 @@
 .fa-psheet.tool-map .fa-psheet-h b { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .fa-tool-bar, .fa-psheet-h { flex:none; }
 .fa-tool-body { flex:none; }
+
+/* ---- tool shelf: with nothing open the eight tools are in sight, two rows of four ---- */
+.fa-tool-bar.shelf { grid-template-columns: minmax(0,1fr) auto; row-gap: 7px; padding: 8px 10px 10px; }
+.fa-shelf-h { font: 650 10.5px/1 var(--sans,inherit); letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
+.fa-tool-bar.shelf > select { height: 24px; width: 52px; padding-block: 0; font: 500 11px var(--mono); }
+.fa-shelf { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(4, minmax(0,1fr)); gap: 4px; }
+.fa-shelf button { min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 7px 0 6px;
+  border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--ink-2); font: 560 10px/1.15 var(--sans,inherit); letter-spacing: -.02em; cursor: pointer; }
+.fa-shelf button span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fa-shelf button svg { color: var(--muted); }
+.fa-shelf button:first-child { color: var(--red); font-weight: 620; }
+.fa-shelf button:first-child svg { color: var(--red); }
+.fa-shelf button:hover { border-color: var(--muted-2); color: var(--ink); }
+.fa-shelf button:hover svg { color: var(--red); }
+.fa-shelf button:focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
+@media (max-width: 640px) {
+ .fa-tool-bar.shelf > select { height: 28px; }
+ .fa-shelf button { padding-block: 6px 5px; }
+}
+
+/* ---- case map: the illustration label never sits under the legend, nor over the fire on a phone ---- */
+/* desktop: centred in the room left of the legend (capped at 228 px), clear of the compass */
+.fa .fa-legend { max-width: 228px; }
+.fa .fa-fx-note:not(.compact) { left: 60px; right: 252px; transform: none; width: fit-content; max-width: none; margin-inline: auto; }
+.fa .fa-fx-note.below-scene:not(.compact) { top: 72px; }
+.fa .fa-fx-note.below-scene:not(.compact) ~ .fa-cmp-pill { top: 106px; }
+/* phone: one compact line directly under the banner, the full explanation stays in its tooltip */
+.fa .fa-fx-note.compact { top: 82px; max-width: calc(100% - 20px); padding: 2px 3px 2px 8px; gap: 5px; font-size: 10.5px; white-space: nowrap; }
+.fa .fa-fx-note.compact span { overflow: hidden; text-overflow: ellipsis; }
+.fa .fa-fx-note.compact button { width: 20px; height: 20px; }
+.fa .fa-fx-note.compact.below-scene { top: 106px; }
+.fa .fa-fx-note.compact ~ .fa-cmp-pill { top: 110px; }
+.fa .fa-fx-note.compact.below-scene ~ .fa-cmp-pill { top: 134px; }
+
+/* ---- timeline: the summary line is cut with an ellipsis before it runs under the key events ---- */
+.fa .tl > .fa-tl { min-width: 0; }
+.fa .fa-tl .tl-head { min-width: 0; max-width: 100%; overflow: hidden; }

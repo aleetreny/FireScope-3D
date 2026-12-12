@@ -7,11 +7,17 @@ import { EXPANDED_SOURCES } from './expanded'
 import type { Engine, Hover } from './map/engine'
 import type { Go } from './Atlas'
 
-const LAYERS: { id: LayerId; label: string; hint: string }[] = [
-  { id: 'replay', label: 'Dated replays', hint: 'Fires with dated maps you can play on 3D terrain' },
-  { id: 'scar', label: 'Burn scars', hint: 'EFFIS, Spanish archives and single research perimeters' },
-  { id: 'event', label: 'Satellite events', hint: 'GlobFire: every MODIS burned-area event of one year, worldwide' },
-  { id: 'expanded', label: 'Regional archives', hint: 'ICNF, Canada, Australia, MTBS, NIFC, FEDS, NBAC, CEMS and ICS-209 (loaded on demand)' },
+const LAYERS: { id: LayerId; label: string; sub: string; hint: string }[] = [
+  { id: 'replay', label: 'Dated replays', sub: 'Research sequences · hourly · 3D', hint: 'Fires with dated maps you can play on 3D terrain' },
+  { id: 'scar', label: 'Burn scars', sub: 'EFFIS · Spanish archives', hint: 'EFFIS, Spanish archives and single research perimeters' },
+  { id: 'event', label: 'Satellite events', sub: 'GlobFire MODIS · 24 years, 2002–2025', hint: 'GlobFire: every MODIS burned-area event of one year, worldwide' },
+  { id: 'expanded', label: 'Regional archives', sub: '9 sources · on demand', hint: 'ICNF, Canada, Australia, MTBS, NIFC, FEDS, NBAC, CEMS and ICS-209 (loaded on demand)' },
+]
+// One worked case carries every research tool: the Copernicus EMS deliveries over Ourense and Larouco (EMSR837).
+const BENCH: { tool: string; label: string; sub: string; icon: string; hint: string }[] = [
+  { tool: 'twoClocks', label: 'Copernicus', sub: 'timeline', icon: 'calendar', hint: 'Copernicus EMS maps by capture and delivery time' },
+  { tool: 'compare', label: 'Similar', sub: 'fires', icon: 'compare', hint: 'Analogue fires ranked by shape, size and season' },
+  { tool: 'lab', label: 'Prediction', sub: 'lab', icon: 'spark', hint: 'Spread models scored against the observed maps' },
 ]
 const VALID_EXPANDED_SOURCES = new Set<string>(EXPANDED_SOURCES.map((s) => s.id))
 export const FIRST_YEAR = 2000,
@@ -100,7 +106,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
 
   // the floating cards cover part of the map: camera moves keep targets clear of them
   useEffect(() => {
-    engine.setInsets(phone ? { top: 0, right: 0, bottom: 150, left: 0 } : { top: 0, right: 0, bottom: 100, left: layout === 'tablet' ? 312 : 352 })
+    engine.setInsets(phone ? { top: 0, right: 0, bottom: 150, left: 0 } : { top: 0, right: 0, bottom: 108, left: layout === 'tablet' ? 312 : 352 })
   }, [engine, phone, layout])
 
   // load the registers each visible layer needs
@@ -299,11 +305,14 @@ export default function World({ engine, q, go, open, ready }: Props) {
           const total = totalOf(l.id)
           return (
             <button key={l.id} className={'fa-chip ' + l.id + (on ? ' on' : '')} aria-pressed={on} title={l.hint} onClick={() => toggle(l.id)}>
-              <i style={l.id === 'expanded' && on ? { background: '#38aec9', boxShadow: '0 0 0 1px #1e788e' } : undefined} />
+              <i />
               <span>
-                {l.label}
-                {l.id === 'event' && <em> · {gy}</em>}
-                {l.id === 'expanded' && on && activeSources.length > 0 && <em> · {activeSources.length}/{EXPANDED_SOURCES.length}</em>}
+                <span className="fa-chip-t">
+                  {l.label}
+                  {l.id === 'event' && <em> · {gy}</em>}
+                  {l.id === 'expanded' && on && activeSources.length > 0 && <em> · {activeSources.length}/{EXPANDED_SOURCES.length}</em>}
+                </span>
+                <small>{l.sub}</small>
               </span>
               <b>{on && view.counts[l.id] != null ? short(view.counts[l.id]!) : total != null ? short(total) : l.id === 'expanded' && !on ? 'Off' : '…'}</b>
             </button>
@@ -311,17 +320,8 @@ export default function World({ engine, q, go, open, ready }: Props) {
         })}
       </section>
       {expandedOn && (
-        <div
-          role="group"
-          aria-label="Regional archive sources"
-          style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: '2px 12px 6px' }}
-        >
-          <button
-            className="fa-pill"
-            aria-pressed={activeSources.length === 0}
-            style={activeSources.length === 0 ? { background: '#2d9ab8', color: '#fff' } : undefined}
-            onClick={() => go({ sources: undefined }, true)}
-          >
+        <div role="group" aria-label="Regional archive sources" className="fa-sources">
+          <button className="fa-pill" aria-pressed={activeSources.length === 0} onClick={() => go({ sources: undefined }, true)}>
             All 9
           </button>
           {EXPANDED_SOURCES.map((s) => {
@@ -333,7 +333,6 @@ export default function World({ engine, q, go, open, ready }: Props) {
                 className="fa-pill"
                 aria-pressed={picked}
                 title={s.region + ' · ' + s.label + (cnt != null ? ' (' + n(cnt) + ' records)' : '')}
-                style={picked ? { background: '#2d9ab8', color: '#fff' } : undefined}
                 onClick={() => toggleSource(s.id)}
               >
                 {s.label}
@@ -344,7 +343,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
       )}
       <div className="fa-filters">
         <span className="fa-inview" aria-live="polite">
-          {n(Object.entries(view.counts).reduce((a, [, v]) => a + (v ?? 0), 0))} records in view
+          <b>{n(Object.entries(view.counts).reduce((a, [, v]) => a + (v ?? 0), 0))}</b> in view
         </span>
         {(codes.length > 0 || filter.country) && (
           <select aria-label="Country" className="fa-country" title={filter.country ? country(filter.country) : 'Any country'}
@@ -377,6 +376,8 @@ export default function World({ engine, q, go, open, ready }: Props) {
     </>
   )
 
+  const bench = <Bench go={go} />
+
   return (
     <>
       {(busyText.length > 0 || failed.length > 0) && (
@@ -399,7 +400,10 @@ export default function World({ engine, q, go, open, ready }: Props) {
             <small>{n(Object.entries(view.counts).reduce((a, [, v]) => a + (v ?? 0), 0))} in view</small>
           </button>
           <Years hist={hist} filter={filter} go={go} gy={gy} layers={layers} />
-          <div className="fa-sheet-body">{panel}</div>
+          <div className="fa-sheet-body">
+            {!selected && bench}
+            {panel}
+          </div>
         </div>
       ) : (
         <>
@@ -407,10 +411,10 @@ export default function World({ engine, q, go, open, ready }: Props) {
             <header>
               <h1>Fire history, mapped</h1>
               <p>
-                {totals ? n(totals.research - 1) : '258'} dated research sequences, {totals?.hourly ? totals.hourly + ' hourly California reconstructions, ' : ''}
-                {totals?.effis ? n(totals.effis) : '109,675'} EFFIS burn scars, {totals?.spain ? n(totals.spain) : '10,956'} Spanish records and 12.6M GlobFire perimeters. Pan the globe or
-                search; open a red marker to replay it in 3D.
+                {totals ? n(totals.research - 1) : '258'} dated studies{totals?.hourly ? ', ' + totals.hourly + ' hourly reconstructions' : ''}, {totals?.effis ? n(totals.effis) : '109,675'} EFFIS records,{' '}
+                {totals?.spain ? n(totals.spain) : '10,956'} Spanish records, 12.6M GlobFire perimeters and nine regional archives. Open a red marker to replay it in 3D.
               </p>
+              {bench}
             </header>
             {panel}
           </aside>
@@ -418,6 +422,37 @@ export default function World({ engine, q, go, open, ready }: Props) {
         </>
       )}
     </>
+  )
+}
+
+function Bench({ go }: { go: Go }) {
+  return (
+    <nav className="fa-bench" aria-label="Research bench">
+      <div className="fa-bench-h">
+        <b>Research bench</b>
+        <small>Ourense 2025 · Copernicus EMSR837</small>
+      </div>
+      <div className="fa-bench-g">
+        {BENCH.map((b) => (
+          <a
+            key={b.tool}
+            href={'?case=ourense&tool=' + b.tool}
+            title={b.hint}
+            onClick={(event) => {
+              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+              event.preventDefault()
+              go({ case: 'ourense', tool: b.tool, pick: undefined, gy: undefined })
+            }}
+          >
+            <Icon name={b.icon} size={15} />
+            <span>
+              {b.label}
+              <small>{b.sub}</small>
+            </span>
+          </a>
+        ))}
+      </div>
+    </nav>
   )
 }
 
@@ -435,7 +470,7 @@ function Row({ r, onOpen, engine }: { r: ListRow; onOpen: (r: ListRow) => void; 
       onBlur={() => engine.highlight(null)}
       title={replay ? 'Open the 3D replay' : 'Show this record'}
     >
-      <i className="fa-dot" style={r.layer === 'expanded' ? { background: '#45c0de' } : undefined} />
+      <i className="fa-dot" />
       <span className="fa-row-main">
         <b>{r.name}</b>
         <small>
@@ -443,7 +478,7 @@ function Row({ r, onOpen, engine }: { r: ListRow; onOpen: (r: ListRow) => void; 
           {range(r as unknown as Entry)}
         </small>
         <small className="fa-src">
-          {r.incident ? '3D reconstruction · ' + r.source.split(' · ')[0] : r.collection === 'gofer' ? n(r.steps) + ' hourly extents · ' + r.source : r.source.split(' · ')[0]}
+          {r.incident ? '3D reconstruction · ' + r.source.split(' · ')[0] : r.collection === 'gofer' ? n(r.steps) + ' hourly extents · ' + r.source : r.collection === 'world' ? r.source : r.source.split(' · ')[0]}
           {r.report ? ' · official report' : r.sequence ? ' · has a replay' : ''}
         </small>
       </span>
@@ -566,7 +601,15 @@ function Years({ hist, filter, go, gy, layers }: { hist: Hist; filter: CorpusFil
     <nav className="fa-years" aria-label="Year">
       <div className="fa-years-h">
         <b>{label}</b>
-        <small>{filter.year ? n(total(filter.year)) + ' records' + (events && hist.event?.[filter.year] ? ' · ' + short(hist.event[filter.year]) + ' satellite events' : '') : events ? 'Satellite events: ' + gy : 'Pick a year'}</small>
+        <small>{filter.year ? n(total(filter.year)) + ' records' + (events && hist.event?.[filter.year] ? ' · ' + short(hist.event[filter.year]) + ' GlobFire events' : '') : events ? 'GlobFire ' + gy + ' on the globe' : 'Pick a year'}</small>
+        {events && !filter.year && (
+          <span className="fa-years-key" aria-hidden="true">
+            <i className="r" />
+            Records
+            <i className="g" />
+            GlobFire
+          </span>
+        )}
         {filter.year != null && (
           <button
             className="fa-pill"
@@ -582,6 +625,15 @@ function Years({ hist, filter, go, gy, layers }: { hist: Hist; filter: CorpusFil
         )}
       </div>
       <div className="fa-bars">
+        {events && (
+          <em
+            className="fa-gf"
+            aria-hidden="true"
+            style={{ left: (100 * (WORLD_YEARS[0] - FIRST_YEAR)) / years.length + '%', width: (100 * (WORLD_YEARS[1] - WORLD_YEARS[0] + 1)) / years.length + '%' }}
+          >
+            <span>GlobFire · {WORLD_YEARS[1] - WORLD_YEARS[0] + 1} years</span>
+          </em>
+        )}
         {years.map((y) => {
           const v = total(y),
             on = filter.year === y
@@ -594,7 +646,7 @@ function Years({ hist, filter, go, gy, layers }: { hist: Hist; filter: CorpusFil
               className={(on ? 'on' : '') + (events && y === gy && !filter.year ? ' gy' : '')}
               onClick={() => go({ year: on ? undefined : String(y), gy: undefined })}
             >
-              {events && hist.event?.[y] ? <s style={{ height: (100 * Math.sqrt((hist.event[y] ?? 0) / ePeak)) * 0.9 + '%' }} /> : null}
+              {events && hist.event?.[y] ? <s style={{ height: 'calc((100% - 28px) * ' + Math.sqrt((hist.event[y] ?? 0) / ePeak).toFixed(3) + ')' }} /> : null}
               <i style={{ height: v ? Math.max(5, 100 * Math.sqrt(v / peak)) + '%' : 0 }} />
               {hist.replay?.[y] ? <u /> : null}
               <span>{y % 5 === 0 || y === LAST_YEAR ? y : ''}</span>
