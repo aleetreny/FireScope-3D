@@ -1,0 +1,149 @@
+.an-v2 {
+  min-width: 0;
+  font-size: 13px;
+  color: var(--ink);
+  line-height: 1.45;
+  padding: 4px 2px 14px;
+  overflow-wrap: anywhere;
+}
+.an-v2 :is(button, select, input[type='number']) {
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+  color: inherit;
+  background: var(--card);
+  padding: 6px 9px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  min-height: 36px;
+}
+.an-v2 :is(select, input[type='number']) {
+  width: 100%;
+  display: block;
+  margin: 5px 0;
+  text-overflow: ellipsis;
+}
+.an-v2 :is(button, select):hover {
+  border-color: var(--ink);
+}
+.an-v2 button[aria-pressed='true'] {
+  background: var(--ink);
+  color: var(--card);
+}
+.an-v2 :focus-visible {
+  outline: 2px solid #176767;
+  outline-offset: 1px;
+}
+.an-v2 p {
+  color: #5e574e;
+  font-size: 12px;
+  margin: 7px 0 11px;
+}
+.an-v2 details,
+.an-v2 .an-sync {
+  padding: 6px 0;
+  border-block: 1px solid var(--line);
+  margin: 12px 0;
+}
+.an-v2 summary {
+  cursor: pointer;
+  padding: 5px 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+.an-v2 .an-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 2px 7px;
+  margin: 8px 0 12px;
+}
+.an-v2 .an-grid label {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px;
+  min-height: 32px;
+  font-size: 12px;
+}
+.an-v2 input {
+  accent-color: #176767;
+}
+.an-v2 input[type='range'] {
+  width: 100%;
+  margin: 0;
+  min-height: 28px;
+}
+.an-v2 input[type='checkbox'] {
+  width: 16px;
+  height: 16px;
+  flex: none;
+  margin: 0;
+}
+.an-v2 .an-edge {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  margin: 6px 0;
+  font-size: 12px;
+}
+.an-v2 .an-edge span {
+  color: #625a51;
+  font: 11px var(--mono);
+}
+.an-v2 svg {
+  width: 100%;
+  display: block;
+}
+.an-v2 table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+  margin: 7px 0;
+  text-align: right;
+  font: 11px var(--mono);
+}
+.an-v2 :is(th, td) {
+  border-bottom: 1px solid var(--line-2);
+  padding: 5px 1px;
+  vertical-align: middle;
+}
+.an-v2 th {
+  font:
+    600 11px 'Inter Variable',
+    sans-serif;
+}
+.an-v2 th:first-child {
+  text-align: left;
+  width: 29%;
+}
+.an-v2 th span {
+  display: block;
+}
+.an-v2 .an-teal {
+  color: #115655;
+}
+.an-v2 .an-grey {
+  color: #625a51;
+}
+.an-v2 .an-red {
+  color: #a63121;
+}
+@media (pointer: coarse) {
+  .an-v2 :is(select, button, summary, .an-grid label) {
+    min-height: 44px;
+  }
+}
+.an-v2 .an-year {
+  display: grid;
+  grid-template-columns: auto 1fr 7ch 6ch;
+  align-items: center;
+  gap: 7px;
+  font: 11px/1.75 var(--mono);
+  text-align: right;
+}
+.an-v2 .an-year i {
+  background: #176767;
+  height: 9px;
+}
