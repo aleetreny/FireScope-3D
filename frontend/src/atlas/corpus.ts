@@ -54,7 +54,7 @@ export interface Totals {
   expandedBySource?: Record<string, number>
 }
 export type Request =
-  | { type: 'init'; id: number; base: string }
+  | { type: 'init'; id: number; base?: string }
   | { type: 'load'; id: number; name: 'research' | 'effis' | 'spain' | 'world' | 'expanded'; year?: number; sources?: string[] }
   | { type: 'filter'; id: number; filter: CorpusFilter }
   | { type: 'view'; id: number; bbox: [number, number, number, number]; zoom: number; layers: LayerId[]; limit: number }
@@ -101,24 +101,64 @@ function boot() {
     else p[0](m.value)
   }
   worker.onerror = (e) => {
+    worker?.terminate()
+    worker = undefined
+    ready = undefined
+    lastRecord = undefined
     for (const [, [, reject]] of pending) reject(new Error(e.message || 'The corpus worker stopped.'))
     pending.clear()
   }
   return worker
 }
 function ask<T>(body: Body<Request>): Promise<T> {
+  // The first message can be a deep link, before the explorer calls init().
+  const base = worker ? undefined : new URL(assetUrl('atlas/'), location.href).href
   const w = boot()
   const id = ++seq
   return new Promise<T>((resolve, reject) => {
     pending.set(id, [resolve as (v: unknown) => void, reject])
-    w.postMessage({ ...body, id })
+    w.postMessage({ ...body, id, base })
   })
 }
 let ready: Promise<boolean> | undefined
+function init() {
+  if (!ready) {
+    const job = ask<boolean>({ type: 'init' })
+    ready = job
+    job.catch(() => {
+      if (ready === job) ready = undefined
+    })
+  }
+  return ready
+}
+
+// Opening a map selection should reuse the worker reply, including large MODIS cell
+// arrays. Keep only the last selection. A partial result must be retried next time.
+let lastRecord: { key: string; year?: number; job: Promise<Entry | null> } | undefined
+function selectYear(year?: number) {
+  if (lastRecord && /^\d+$/.test(lastRecord.key) && lastRecord.year !== year) lastRecord = undefined
+}
+function record(key: string, year?: number) {
+  if (!/^\d+$/.test(key)) year = undefined
+  if (lastRecord?.key === key && lastRecord.year === year) return lastRecord.job
+  const job = ask<Entry | null>({ type: 'record', key, year })
+  lastRecord = { key, year, job }
+  const forget = () => {
+    if (lastRecord?.job === job) lastRecord = undefined
+  }
+  job.then((row) => {
+    if (!row || (row.collection === 'expanded' && !row.rings) ||
+        (row.collection === 'world' && (!year || !row.chronicle || !row.signals || row.dateQA === undefined))) forget()
+  }, forget)
+  return job
+}
+
 export const corpus = {
-  init: () => (ready ??= ask<boolean>({ type: 'init', base: new URL(assetUrl('atlas/'), location.href).href })),
-  load: (name: 'effis' | 'spain' | 'world' | 'expanded', year?: number, sources?: string[]) =>
-    ask<Totals>({ type: 'load', name, year, sources }),
+  init,
+  load: (name: 'effis' | 'spain' | 'world' | 'expanded', year?: number, sources?: string[]) => {
+    if (name === 'world') selectYear(year)
+    return ask<Totals>({ type: 'load', name, year, sources })
+  },
   filter: (filter: CorpusFilter) => ask<{ hist: Hist; totals: Totals }>({ type: 'filter', filter }),
   view: (bbox: [number, number, number, number], zoom: number, layers: LayerId[], limit = 60) =>
     ask<ViewResult>({ type: 'view', bbox, zoom, layers, limit }),
@@ -126,8 +166,11 @@ export const corpus = {
   leaves: (layer: LayerId, cluster: number) => ask<[number, number, number, number] | null>({ type: 'leaves', layer, cluster }),
   search: (q: string) => ask<ListRow[]>({ type: 'search', q }),
   entry: (ref: number) => ask<Entry | null>({ type: 'entry', ref }),
-  record: (key: string, year?: number) => ask<Entry | null>({ type: 'record', key, year }),
-  cell: (year: number, cell: number) => ask<[number, number, number] | null>({ type: 'cell', year, cell }),
+  record,
+  cell: (year: number, cell: number) => {
+    selectYear(year)
+    return ask<[number, number, number] | null>({ type: 'cell', year, cell })
+  },
   extent: (layers: LayerId[]) => ask<[number, number, number, number] | null>({ type: 'extent', layers }),
   research: () => ask<Entry[]>({ type: 'related' }),
   on(f: (p: Progress) => void) {

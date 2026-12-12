@@ -5,11 +5,13 @@ import Supercluster from 'supercluster'
 import { inside } from './map/geo'
 import {
   effisEntry,
+  europeanIndex,
   folders,
   gofer,
   goferEntry,
   incidents,
   json,
+  ourense,
   plain,
   research,
   setBase,
@@ -20,7 +22,7 @@ import {
   type World,
 } from './data'
 import type { CorpusFilter, Hist, LayerId, ListRow, Request, Response, ViewResult } from './corpus'
-import { CompactClusterIndex, expandedStore, type ExpandedSearchHit } from './expanded'
+import { CompactClusterIndex, expandedStore, looksLikeExpandedId, type ExpandedSearchHit } from './expanded'
 
 declare const self: DedicatedWorkerGlobalScope
 const post = (m: Response) => self.postMessage(m)
@@ -146,7 +148,14 @@ const indexes: Partial<Record<LayerId, Supercluster | CompactClusterIndex>> = {}
 const kept: Partial<Record<LayerId, Uint32Array>> = {}
 let filter: CorpusFilter = { year: null, minHa: 0, country: '' }
 
-function rebuildTables() {
+// Tables support counts, progress and filters. Building a spatial index can take
+// much longer than looking up a record, so leave it until a map query needs it.
+function invalidate(id: LayerId) {
+  delete indexes[id]
+  delete kept[id]
+}
+
+function rebuildReplays() {
   // Dated sequences first: they lead the map and the list.
   const replay = table(researchRows.length + incidentRows.length + goferRows.length)
   researchRows.forEach((r, i) => {
@@ -155,6 +164,10 @@ function rebuildTables() {
   incidentRows.forEach((r, i) => push(replay, ref(SRC.incident, i), r.lon, r.lat, r.ha, +r.start.slice(0, 4), 2e12 + r.ha, r.country))
   goferRows.forEach((r, i) => push(replay, ref(SRC.gofer, i), r.lon, r.lat, r.ha, +r.start.slice(0, 4), 1.5e12 + r.ha, r.country))
   tables.replay = replay
+  invalidate('replay')
+}
+
+function rebuildScars() {
   const scar = table(researchRows.length + effisRows.length + spainRows.length)
   researchRows.forEach((r, i) => {
     if (r.steps <= 1) push(scar, ref(SRC.research, i), r.lon, r.lat, r.ha, +r.start.slice(0, 4), r.ha, r.country)
@@ -162,21 +175,21 @@ function rebuildTables() {
   effisRows.forEach((r, i) => push(scar, ref(SRC.effis, i), r[7], r[8], r[6], +r[4].slice(0, 4), r[6], r[1]))
   spainRows.forEach((r, i) => push(scar, ref(SRC.spain, i), r.lon, r.lat, r.ha, +r.start.slice(0, 4) || 0, r.ha + (r.report ? 1e9 : 0), 'ES'))
   tables.scar = scar
-  if (world) {
-    const w = world,
-      ev = table(w.ids.length)
-    for (let i = 0; i < w.ids.length; i++) push(ev, ref(SRC.world, i), w.lon[i], w.lat[i], w.ha[i], w.year, w.ha[i], w.codes[w.cc[i]])
-    tables.event = ev
-  }
+  invalidate('scar')
+}
+
+function rebuildEvents(w: Register) {
+  const ev = table(w.ids.length)
+  for (let i = 0; i < w.ids.length; i++) push(ev, ref(SRC.world, i), w.lon[i], w.lat[i], w.ha[i], w.year, w.ha[i], w.codes[w.cc[i]])
+  tables.event = ev
 }
 
 function rebuildExpandedTable() {
+  invalidate('expanded')
   const manifest = expandedStore.getManifest()
   if (!manifest || !expandedStore.hasAnyPoints()) {
     expandedSlots = []
     delete tables.expanded
-    delete indexes.expanded
-    delete kept.expanded
     return
   }
   const allow = filter.expandedSources?.length ? new Set(filter.expandedSources) : null
@@ -209,10 +222,11 @@ function rebuildExpandedTable() {
 const keep = (id: LayerId, t: Table, k: number) =>
   t.ha[k] >= filter.minHa && (!filter.country || t.cc[k] === filter.country) && (id === 'event' || filter.year == null || t.year[k] === filter.year)
 
-function reindex(layers: LayerId[]) {
+function ensureIndexes(layers: LayerId[]) {
   for (const id of layers) {
+    if (id === 'event' && world && !tables.event) rebuildEvents(world)
     const t = tables[id]
-    if (!t) continue
+    if (!t || indexes[id]) continue
     if (id === 'expanded') {
       // Zero-GC typed-array spatial grid for 684k+ regional archive points (~2.7 MB RAM vs >300 MB for GeoJSON Supercluster).
       const ids: number[] = []
@@ -269,6 +283,7 @@ function inBox(lon: number, lat: number, [w, s, e, n]: number[]) {
 }
 
 function view(bbox: [number, number, number, number], zoom: number, layers: LayerId[], limit: number): ViewResult {
+  ensureIndexes(layers)
   const z = Math.max(0, Math.floor(zoom))
   const out: ViewResult = { clusters: {}, counts: {}, list: [] }
   const rows: { r: number; rank: number; layer: LayerId }[] = []
@@ -390,6 +405,14 @@ async function search(q: string, limit = 28): Promise<ListRow[]> {
 
 // ---- loading ----
 let base = ''
+let studies: Promise<Entry[]> | undefined
+function readStudies() {
+  if (!studies) {
+    studies = research()
+    studies.catch(() => { studies = undefined })
+  }
+  return studies
+}
 const loaded = new Set<string>()
 const loading = new Map<string, Promise<void>>()
 function load(name: 'research' | 'effis' | 'spain' | 'world' | 'expanded', year?: number, sources?: string[]): Promise<void> {
@@ -402,10 +425,7 @@ function load(name: 'research' | 'effis' | 'spain' | 'world' | 'expanded', year?
       loaded.has('expanded:all') ||
       (wanted.length > 0 && !!manifest && wanted.every((s) => !!expandedStore.getLoadedSource(s)))
     if (alreadyLoaded) {
-      if (!tables.expanded) {
-        rebuildExpandedTable()
-        reindex(['expanded'])
-      }
+      if (!tables.expanded) rebuildExpandedTable()
       return Promise.resolve()
     }
     if (!loading.has(key)) {
@@ -414,7 +434,6 @@ function load(name: 'research' | 'effis' | 'spain' | 'world' | 'expanded', year?
         await expandedStore.loadPoints(wanted.length ? wanted : undefined)
         loaded.add(key)
         rebuildExpandedTable()
-        reindex(['expanded'])
         post({ type: 'progress', name: 'expanded', state: 'ready', hist: histogram(), totals: totals() })
       })()
       loading.set(key, task)
@@ -435,12 +454,13 @@ function load(name: 'research' | 'effis' | 'spain' | 'world' | 'expanded', year?
     const task = (async () => {
       post({ type: 'progress', name, year, state: 'loading' })
       if (name === 'research') {
-        const [rows, hourly] = await Promise.all([research(), gofer().catch(() => [])])
+        const [rows, hourly] = await Promise.all([readStudies(), gofer().catch(() => [])])
         researchRows = rows
         goferRows = hourly.map(goferEntry)
+        rebuildReplays()
       }
       if (name === 'effis') {
-        const [rows, europe] = await Promise.all([json<Scar[]>('effis/index.json'), json<Entry[]>('euro-atlas/index.json')])
+        const [rows, europe] = await Promise.all([json<Scar[]>('effis/index.json'), europeanIndex()])
         effisLinks = new Map(europe.filter((r) => r.effisId).map((r) => [r.effisId!, r.id]))
         effisRows = rows
       }
@@ -448,18 +468,16 @@ function load(name: 'research' | 'effis' | 'spain' | 'world' | 'expanded', year?
         const rows = await json<Entry[]>('spain-atlas/index.json')
         spainRows = rows.map((r) => ({ ...r, collection: 'spain', file: r.file ? folders.spain + r.file : '' }))
       }
-      loaded.add(key)
       // EFFIS rows in the Spanish register duplicate the EFFIS points: they stay reachable by ID only.
       if (name === 'spain') spainMap()
-      rebuildTables()
-      reindex(name === 'research' ? ['replay', 'scar'] : ['scar'])
+      rebuildScars()
+      loaded.add(key)
       post({ type: 'progress', name, year, state: 'ready', hist: histogram(), totals: totals() })
     })()
     loading.set(key, task)
     task.catch((e) => {
-      loading.delete(key)
       post({ type: 'progress', name, year, state: 'error', message: String(e?.message ?? e) })
-    })
+    }).finally(() => loading.delete(key))
   }
   return loading.get(key)!
 }
@@ -511,8 +529,9 @@ async function register(year: number): Promise<Register> {
     const data = await task
     if (requestedYear === year) {
       world = data
-      rebuildTables()
-      reindex(['event'])
+      // The register alone is sufficient for direct lookups and cell hints.
+      delete tables.event
+      invalidate('event')
       post({ type: 'progress', name: 'world', year, state: 'ready', hist: histogram(), totals: totals() })
     }
     return data
@@ -524,14 +543,19 @@ async function register(year: number): Promise<Register> {
   }
 }
 
+let worldCatalog: Promise<[World, string[]]> | undefined
 async function loadWorld(year: number): Promise<Register> {
-  worldIndex ??= await json<World>('global-atlas/index.json')
-  const [data, points, geocodes, codes] = await Promise.all([
+  if (!worldCatalog) {
+    worldCatalog = Promise.all([json<World>('global-atlas/index.json'), json<string[]>('geography/countries.json')])
+    worldCatalog.catch(() => { worldCatalog = undefined })
+  }
+  const [[index, codes], data, points, geocodes] = await Promise.all([
+    worldCatalog,
     json<{ grid: [number, number, number][]; events: { id: string; rings: Point[][] }[] }>('global-atlas/' + year + '.json'),
     binary('points/' + year + '.bin'),
     binary('countries/' + year + '.bin'),
-    json<string[]>('geography/countries.json'),
   ])
+  worldIndex = index
   const info = worldIndex.years.find((y) => y.year === year)
   const n = points.byteLength / 16
   if (!info || n !== info.count || geocodes.byteLength !== n) throw Error('The annual event register and map do not match.')
@@ -565,105 +589,100 @@ async function loadWorld(year: number): Promise<Register> {
   return w
 }
 
+// A → B → A may revisit a file while its first request is still in flight.
+// Keep one decoded year per product. A late response serves its caller but
+// must not evict the active year's bytes, or be reused after an error.
+function annualFile<T>(read: (year: number) => Promise<T>) {
+  const pending = new Map<number, Promise<T>>()
+  let current: { year: number; value: T } | undefined
+  return (year: number) => {
+    if (current?.year === year) return Promise.resolve(current.value)
+    let job = pending.get(year)
+    if (!job) {
+      job = read(year).then((value) => {
+        if (requestedYear === year) current = { year, value }
+        return value
+      }).finally(() => pending.delete(year))
+      pending.set(year, job)
+    }
+    return job
+  }
+}
+
+type Annual = { bytes: Uint8Array; offsets: Uint32Array }
 // ---- full GlobFire perimeters: atlas/shapes/{year}.bin, fetched only when one record is opened ----
-let shapes: { year: number; bytes: Uint8Array; offsets: Uint32Array } | undefined
-let shapesJob: { year: number; job: Promise<NonNullable<typeof shapes>> } | undefined
-async function loadShapes(year: number) {
-  if (shapes?.year === year) return shapes
-  if (shapesJob?.year === year) return shapesJob.job
-  const job = (async () => {
-    const r = await fetch(base + 'shapes/' + year + '.bin')
-    if (!r.ok) throw Error('No perimeter file for ' + year)
-    const bytes = new Uint8Array(await unzip(await r.arrayBuffer()))
-    if (String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== 'FLA1') throw Error('Unknown perimeter format')
-    const count = new DataView(bytes.buffer, bytes.byteOffset, 8).getUint32(4, true)
-    const offsets = new Uint32Array(count)
+const loadShapes = annualFile(async (year) => {
+  const r = await fetch(base + 'shapes/' + year + '.bin')
+  if (!r.ok) throw Error('No perimeter file for ' + year)
+  const bytes = new Uint8Array(await unzip(await r.arrayBuffer()))
+  if (String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== 'FLA1') throw Error('Unknown perimeter format')
+  const count = new DataView(bytes.buffer, bytes.byteOffset, 8).getUint32(4, true)
+  const offsets = new Uint32Array(count)
+  let p = 8
+  const varint = () => {
+    let v = 0,
+      scale = 1,
+      b = 0
+    do {
+      b = bytes[p++]
+      v += (b & 127) * scale
+      scale *= 128
+    } while (b & 128 && p < bytes.length)
+    return v
+  }
+  for (let i = 0; i < count; i++) {
+    offsets[i] = p
+    const rings = varint()
+    if (!rings) {
+      // read the length first: `p += varint()` would lose the bytes the varint itself advanced
+      const skip = varint()
+      p += skip
+      continue
+    }
+    for (let k = 0; k < rings; k++) {
+      varint()
+      varint()
+      const h = varint()
+      p += Math.ceil((h - (h % 2) + 4) / 4)
+    }
+  }
+  if (p > bytes.length) throw Error('Truncated perimeter file')
+  return { bytes, offsets }
+})
+
+// ---- cell burn dates (FLC1) and FIRMS days (FLH1), fetched only when one record is opened ----
+const loadDays = annualFile(year => readAnnual('days', year))
+const loadSignals = annualFile(year => readAnnual('signals', year))
+async function readAnnual(kind: 'days' | 'signals', year: number): Promise<Annual> {
+  const r = await fetch(base + kind + '/' + year + '.bin')
+  if (!r.ok) throw Error('No ' + kind + ' file for ' + year)
+  const bytes = new Uint8Array(await unzip(await r.arrayBuffer()))
+  const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3])
+  if (magic !== (kind === 'days' ? 'FLC1' : 'FLH1')) throw Error('Unknown ' + kind + ' format')
+  const count = new DataView(bytes.buffer, bytes.byteOffset, 8).getUint32(4, true)
+  const offsets = new Uint32Array(count + 1)
+  if (kind === 'days') {
+    // one varuint size per event, then the day bytes of every event in register order
     let p = 8
-    const varint = () => {
-      let v = 0,
-        scale = 1,
-        b = 0
+    const sizes = new Uint32Array(count)
+    for (let i = 0; i < count; i++) {
+      let v = 0, scale = 1, b = 0
       do {
         b = bytes[p++]
         v += (b & 127) * scale
         scale *= 128
-      } while (b & 128 && p < bytes.length)
-      return v
+      } while (b & 128)
+      sizes[i] = v
     }
-    for (let i = 0; i < count; i++) {
-      offsets[i] = p
-      const rings = varint()
-      if (!rings) {
-        // read the length first: `p += varint()` would lose the bytes the varint itself advanced
-        const skip = varint()
-        p += skip
-        continue
-      }
-      for (let k = 0; k < rings; k++) {
-        varint()
-        varint()
-        const h = varint()
-        p += Math.ceil((h - (h % 2) + 4) / 4)
-      }
-    }
-    if (p > bytes.length) throw Error('Truncated perimeter file')
-    shapes = { year, bytes, offsets }
-    return shapes
-  })()
-  shapesJob = { year, job }
-  try {
-    return await job
-  } finally {
-    if (shapesJob?.job === job) shapesJob = undefined
+    offsets[0] = p
+    for (let i = 0; i < count; i++) offsets[i + 1] = offsets[i] + sizes[i]
+  } else {
+    // one row count per event, then 10-byte rows in register order
+    offsets[0] = 8 + count
+    for (let i = 0; i < count; i++) offsets[i + 1] = offsets[i] + bytes[8 + i] * 10
   }
-}
-// ---- cell burn dates (FLC1) and FIRMS days (FLH1), fetched only when one record is opened ----
-type Annual = { year: number; bytes: Uint8Array; offsets: Uint32Array }
-const annual: Record<string, Annual | undefined> = {}
-const annualJobs: Record<string, { year: number; job: Promise<Annual> } | undefined> = {}
-function loadAnnual(kind: 'days' | 'signals', year: number): Promise<Annual> {
-  const have = annual[kind]
-  if (have?.year === year) return Promise.resolve(have)
-  const running = annualJobs[kind]
-  if (running?.year === year) return running.job
-  const job = (async () => {
-    const r = await fetch(base + kind + '/' + year + '.bin')
-    if (!r.ok) throw Error('No ' + kind + ' file for ' + year)
-    const bytes = new Uint8Array(await unzip(await r.arrayBuffer()))
-    const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3])
-    if (magic !== (kind === 'days' ? 'FLC1' : 'FLH1')) throw Error('Unknown ' + kind + ' format')
-    const count = new DataView(bytes.buffer, bytes.byteOffset, 8).getUint32(4, true)
-    const offsets = new Uint32Array(count + 1)
-    if (kind === 'days') {
-      // one varuint size per event, then the day bytes of every event in register order
-      let p = 8
-      const sizes = new Uint32Array(count)
-      for (let i = 0; i < count; i++) {
-        let v = 0, scale = 1, b = 0
-        do {
-          b = bytes[p++]
-          v += (b & 127) * scale
-          scale *= 128
-        } while (b & 128)
-        sizes[i] = v
-      }
-      offsets[0] = p
-      for (let i = 0; i < count; i++) offsets[i + 1] = offsets[i] + sizes[i]
-    } else {
-      // one row count per event, then 10-byte rows in register order
-      offsets[0] = 8 + count
-      for (let i = 0; i < count; i++) offsets[i + 1] = offsets[i] + bytes[8 + i] * 10
-    }
-    if (offsets[count] > bytes.length) throw Error('Truncated ' + kind + ' file')
-    const out = { year, bytes, offsets }
-    annual[kind] = out
-    return out
-  })()
-  annualJobs[kind] = { year, job }
-  job.finally(() => {
-    if (annualJobs[kind]?.job === job) annualJobs[kind] = undefined
-  }).catch(() => {})
-  return job
+  if (offsets[count] > bytes.length) throw Error('Truncated ' + kind + ' file')
+  return { bytes, offsets }
 }
 /** Cells of a decoded outline, south to north then west to east, from its vertical edge crossings. */
 function scanCells(rows: Map<number, number[]>) {
@@ -702,7 +721,7 @@ function seamCells(rings: Point[][], anchor: number) {
 
 /** Decode one record's MODIS cell boundary: chain codes on the sinusoidal 1/240° grid, corners only.
  * With `rows`, every vertical unit edge is also saved by its lower row, for the cell scan. */
-function shapeAt(s: NonNullable<typeof shapes>, i: number, rows?: Map<number, number[]>): Point[][] | undefined {
+function shapeAt(s: Annual, i: number, rows?: Map<number, number[]>): Point[][] | undefined {
   const bytes = s.bytes
   let p = s.offsets[i]
   const varint = () => {
@@ -758,22 +777,14 @@ function shapeAt(s: NonNullable<typeof shapes>, i: number, rows?: Map<number, nu
 }
 
 // date uncertainty of every event of a year (FEQ1, see atlas/event-quality/README.txt)
-const quality = new Map<number, Promise<{ n: number; v: DataView }>>()
-function loadQuality(year: number) {
-  let p = quality.get(year)
-  if (!p) {
-    p = binary('event-quality/' + year + '.bin').then((buf) => {
-      const v = new DataView(buf)
-      if (String.fromCharCode(v.getUint8(0), v.getUint8(1), v.getUint8(2), v.getUint8(3)) !== 'FEQ1') throw Error('Unknown date-quality format')
-      const n = v.getUint32(4, true)
-      if (buf.byteLength < 8 + 7 * n) throw Error('Truncated date-quality file')
-      return { n, v }
-    })
-    quality.set(year, p)
-    p.catch(() => quality.delete(year))
-  }
-  return p
-}
+const loadQuality = annualFile(async (year) => {
+  const buf = await binary('event-quality/' + year + '.bin')
+  const v = new DataView(buf)
+  if (String.fromCharCode(v.getUint8(0), v.getUint8(1), v.getUint8(2), v.getUint8(3)) !== 'FEQ1') throw Error('Unknown date-quality format')
+  const n = v.getUint32(4, true)
+  if (buf.byteLength < 8 + 7 * n) throw Error('Truncated date-quality file')
+  return { n, v }
+})
 function qualityAt({ n, v }: { n: number; v: DataView }, i: number): Entry['dateQA'] {
   const median = v.getUint8(8 + i)
   if (median === 255) return null
@@ -787,6 +798,11 @@ function qualityAt({ n, v }: { n: number; v: DataView }, i: number): Entry['date
 async function record(id: string, year?: number): Promise<Entry | undefined> {
   const hit = researchRows.find((r) => r.id === id) ?? incidentRows.find((r) => r.id === id) ?? goferRows.find((r) => r.id === id)
   if (hit) return hit
+  if (id === ourense.id) return ourense
+  if (id.startsWith('gofer-')) {
+    const row = (await gofer()).find((r) => r.id === id)
+    return row && goferEntry(row)
+  }
   if (id.startsWith('effis-')) {
     await load('effis')
     const key = id.slice(6)
@@ -806,7 +822,14 @@ async function record(id: string, year?: number): Promise<Entry | undefined> {
         if (data.ids[i] === key) {
           const row = worldEntry(i, data)
           try {
-            const s = await loadShapes(y)
+            // Only a confirmed ID needs these annual files. None depends on
+            // decoding the others. Keep the simplified fallback if geometry fails.
+            const [s, days, signals, qa] = await Promise.all([
+              loadShapes(y),
+              loadDays(y).catch(() => undefined),
+              loadSignals(y).catch(() => undefined),
+              loadQuality(y).catch(() => undefined),
+            ])
             if (s.offsets.length !== data.ids.length) throw Error('Perimeter file does not match the register')
             const rows = new Map<number, number[]>()
             const native = shapeAt(s, i, rows)
@@ -816,7 +839,6 @@ async function record(id: string, year?: number): Promise<Entry | undefined> {
               row.steps = 1
               row.notes = 'Satellite-derived event. MODIS 500 m burned cells as mapped, holes and separate parts included. Country estimated from a representative point.'
               // optional: the burn date of every cell, and FIRMS detections inside the perimeter by day
-              const [days, signals, qa] = await Promise.all([loadAnnual('days', y).catch(() => undefined), loadAnnual('signals', y).catch(() => undefined), loadQuality(y).catch(() => undefined)])
               if (qa && qa.n === data.ids.length) row.dateQA = qualityAt(qa, i)
               if (days && days.offsets.length === data.ids.length + 1) {
                 const d = days.bytes.slice(days.offsets[i], days.offsets[i + 1])
@@ -840,6 +862,13 @@ async function record(id: string, year?: number): Promise<Entry | undefined> {
           return row
         }
     }
+    return undefined
+  }
+  // Canonical regional IDs resolve directly from their shard, even when
+  // the research catalogue is absent or the explorer hasn't been opened.
+  if (!looksLikeExpandedId(id)) {
+    const study = (await readStudies()).find(r => r.id === id)
+    if (study) return study
   }
   // On-demand direct ID lookup in the 9 expanded registers (works even when expanded layer is OFF)
   try {
@@ -851,33 +880,43 @@ async function record(id: string, year?: number): Promise<Entry | undefined> {
   }
 }
 
-self.onmessage = async (ev: MessageEvent<Request>) => {
+self.onmessage = async (ev: MessageEvent<Request & { base?: string }>) => {
   const m = ev.data
   try {
-    if (m.type === 'init') {
+    if (m.base) {
       base = m.base
       setBase(m.base)
       // Production workers live in assets/, one level below the site root.
       // The geometry supplement ships with the app even with a remote atlas.
       const site = import.meta.env.BASE_URL === './' ? '../' : import.meta.env.BASE_URL
       expandedStore.setBase(m.base, new URL(site + 'corrections/', self.location.href).href)
+    }
+    if (m.type === 'init') {
       await load('research')
       post({ type: 'reply', id: m.id, value: true })
     } else if (m.type === 'load') {
       await load(m.name, m.year, m.sources)
       post({ type: 'reply', id: m.id, value: totals() })
     } else if (m.type === 'filter') {
+      const prev = filter
       filter = m.filter
-      rebuildTables()
-      rebuildExpandedTable()
-      reindex(['replay', 'scar', 'event', 'expanded'])
+      const changed = prev.country !== filter.country || prev.minHa !== filter.minHa
+      if (changed) invalidate('event')
+      if (changed || prev.year !== filter.year) {
+        invalidate('replay')
+        invalidate('scar')
+        invalidate('expanded')
+      }
+      if (prev.expandedSources?.join() !== filter.expandedSources?.join()) rebuildExpandedTable()
       post({ type: 'reply', id: m.id, value: { hist: histogram(), totals: totals() } })
     } else if (m.type === 'view') {
       post({ type: 'reply', id: m.id, value: view(m.bbox, m.zoom, m.layers, m.limit) })
     } else if (m.type === 'expand') {
+      ensureIndexes([m.layer])
       const index = indexes[m.layer]
       post({ type: 'reply', id: m.id, value: index ? index.getClusterExpansionZoom(m.cluster) : null })
     } else if (m.type === 'leaves') {
+      ensureIndexes([m.layer])
       const index = indexes[m.layer],
         t = tables[m.layer]
       const leaves = index && t ? index.getLeaves(m.cluster, 400) : []
@@ -897,6 +936,7 @@ self.onmessage = async (ev: MessageEvent<Request>) => {
       const data = await register(m.year)
       post({ type: 'reply', id: m.id, value: data.grid[m.cell] ?? null })
     } else if (m.type === 'extent') {
+      ensureIndexes(m.layers)
       let w = 180, s = 90, e = -180, n = -90, count = 0
       for (const id of m.layers) {
         const t = tables[id], ids = kept[id]
@@ -909,7 +949,7 @@ self.onmessage = async (ev: MessageEvent<Request>) => {
       post({ type: 'reply', id: m.id, value: count ? [w, s, e, n] : null })
     } else if (m.type === 'related') {
       // research records for similarity and comparison
-      post({ type: 'reply', id: m.id, value: researchRows })
+      post({ type: 'reply', id: m.id, value: await readStudies() })
     }
   } catch (e) {
     post({ type: 'reply', id: m.id, error: String((e as Error)?.message ?? e) })

@@ -57,6 +57,8 @@ export interface Entry {
   profile?: { png: string; trend: Point[] }
   features?: Extras
   collection: Collection
+  /** Published hourly metadata already read by the worker. */
+  gofer?: GoferRecord
   rings?: Point[][]
   /** original replay path (?incident=…) */
   incident?: string
@@ -317,6 +319,7 @@ export function gofer(): Promise<GoferRecord[]> {
 }
 export const goferEntry = (r: GoferRecord): Entry => ({
   collection: 'gofer',
+  gofer: r,
   id: r.id,
   name: r.name + (/(fires?|complex)$/i.test(r.name) ? '' : / and /.test(r.name) ? ' Fires' : ' Fire'),
   country: r.country,
@@ -403,10 +406,19 @@ export const kindOf = (r: Entry): Kind => (r.incident || r.steps > 1 ? 'replay' 
 export const year = (r: Entry) => Number(r.start.slice(0, 4))
 
 export const folders = { europe: 'euro-atlas/', spain: 'spain-atlas/', world: 'global-atlas/' }
+// The study catalogue also supplies the EFFIS sequence links.
+let europe: Promise<Entry[]> | undefined
+export function europeanIndex() {
+  if (!europe) {
+    europe = json<Entry[]>('euro-atlas/index.json')
+    europe.catch(() => { europe = undefined })
+  }
+  return europe
+}
 /** The 258 research records and the Ourense EMS series. */
 export async function research(signal?: AbortSignal) {
   const [list, extras, profiles] = await Promise.all([
-    json<Entry[]>('euro-atlas/index.json', signal),
+    signal ? json<Entry[]>('euro-atlas/index.json', signal) : europeanIndex(),
     json<Record<string, Extras>>('context/index.json', signal),
     optional<Record<string, Entry['profile']>>('context/profiles.json', signal),
   ])
@@ -421,7 +433,7 @@ export async function research(signal?: AbortSignal) {
   return rows
 }
 
-export async function getStudy(row: Entry, signal: AbortSignal): Promise<Study> {
+async function readStudy(row: Entry, signal: AbortSignal): Promise<Study> {
   if (row.collection === 'effis' && row.steps) {
     const batch = await json<Record<string, Point[][]>>(row.file, signal)
     const rings = batch[String(row.effisId)]
@@ -440,6 +452,47 @@ export async function getStudy(row: Entry, signal: AbortSignal): Promise<Study> 
   }
   return { ...study, context }
 }
+
+// World cancels its selection as Case mounts. Give the next subscriber a chance
+// to take over the same file without sharing either caller's cancellation signal.
+function sharedStudy(row: Entry) {
+  const controller = new AbortController()
+  let readers = 0
+  let settled = false
+  const job = readStudy(row, controller.signal).finally(() => { settled = true })
+  job.catch(() => {
+    if (lastStudy?.job === job) lastStudy = undefined
+  })
+  async function subscribe(signal: AbortSignal) {
+    readers++
+    let abort: () => void
+    const cancelled = new Promise<never>((_, reject) => {
+      abort = () => reject(signal.reason)
+      signal.addEventListener('abort', abort, { once: true })
+    })
+    try {
+      return await Promise.race([job, cancelled])
+    } finally {
+      readers--
+      signal.removeEventListener('abort', abort!)
+      if (!readers && !settled) setTimeout(() => {
+        if (!readers && !settled) controller.abort()
+      }, 500)
+    }
+  }
+  return { id: row.id, file: row.file, job, subscribe, controller }
+}
+let lastStudy: ReturnType<typeof sharedStudy> | undefined
+export async function getStudy(row: Entry, signal: AbortSignal): Promise<Study> {
+  signal.throwIfAborted()
+  // Inline geometries may change when a correction or a new year arrives.
+  if (!row.file) return readStudy(row, signal)
+  if (lastStudy?.id !== row.id || lastStudy.file !== row.file || lastStudy.controller.signal.aborted) {
+    lastStudy = sharedStudy(row)
+  }
+  return lastStudy.subscribe(signal)
+}
+
 export function extent(steps: Step[], loc: Entry): Box {
   let w = Infinity,
     s = Infinity,
@@ -665,14 +718,17 @@ const profileBatches = new Map<string, Promise<Record<string, EffisProfile>>>()
 export async function effisProfile(e: Entry, signal?: AbortSignal): Promise<EffisProfile | undefined> {
   const n = /effis\/(\d+)\.json$/.exec(e.file)?.[1]
   if (e.collection !== 'effis' || !n) return undefined
+  signal?.throwIfAborted()
   let batch = profileBatches.get(n)
   if (!batch) {
     batch = json<Record<string, EffisProfile>>('effis-profiles/' + n + '.json')
+    if (profileBatches.size >= 4) profileBatches.delete(profileBatches.keys().next().value!)
     profileBatches.set(n, batch)
-    batch.catch(() => profileBatches.delete(n))
+    batch.catch(() => { if (profileBatches.get(n) === batch) profileBatches.delete(n) })
   }
-  if (signal?.aborted) throw new DOMException('aborted', 'AbortError')
-  return (await batch)[String(e.effisId)]
+  const rows = await batch
+  signal?.throwIfAborted()
+  return rows[String(e.effisId)]
 }
 export interface SceneImage {
   time: string
@@ -690,11 +746,33 @@ export interface EffisScene {
   before?: SceneImage
   after?: SceneImage
 }
+let scenes: Promise<string[]> | undefined
 /** A prepared before/after Sentinel-2 pair (and 24 h of ERA5), when one exists for this record. */
 export async function effisScene(id: number, signal?: AbortSignal) {
-  const prepared = await optional<string[]>('effis-scenes/index.json', signal)
-  if (!prepared?.includes(String(id))) return undefined
+  signal?.throwIfAborted()
+  scenes ??= optionalStatus<string[]>('effis-scenes/index.json').then(({ value, transient }) => {
+    if (transient) scenes = undefined
+    return Array.isArray(value) ? value : []
+  })
+  const prepared = await scenes
+  signal?.throwIfAborted()
+  if (!prepared.includes(String(id))) return undefined
   return optional<EffisScene>('effis-scenes/' + id + '/index.json', signal)
+}
+
+/** Run alongside getStudy. The lab catalogue covers European studies only.
+ * EFFIS has separate profile batches and a sparse scene catalogue. */
+export async function caseExtras(entry: Entry, signal: AbortSignal) {
+  const study = entry.collection === 'europe'
+  const effis = entry.collection === 'effis' && entry.effisId != null
+  const [index, an, sp, profile, scene] = await Promise.all([
+    study ? lab() : undefined,
+    study ? analysis(entry.id, signal).catch(() => undefined) : undefined,
+    study ? spectral(entry.id, signal).catch(() => undefined) : undefined,
+    effis ? effisProfile(entry, signal).catch(() => undefined) : undefined,
+    effis ? effisScene(entry.effisId!, signal).catch(() => undefined) : undefined,
+  ])
+  return { flags: index?.[entry.id] ?? {}, analysis: an, spectral: sp, profile, scene }
 }
 export const effisSceneUrl = (id: number, file: string) => base + 'effis-scenes/' + id + '/' + file
 /** Decoded satellite codes of a FIRMS day (N Suomi NPP, N20/1 NOAA-20, N21 NOAA-21, A Aqua, T Terra). */
