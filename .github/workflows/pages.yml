@@ -35,7 +35,7 @@ jobs:
                                                  # relative base ('./'): the site works under any repository name
       - name: Validate all published event registers
         run: |
-          python3 -m pip install numpy
+          python3 -m pip install numpy pillow
           cd ..
           python3 -m pipeline.atlas.validate
       - name: Run atlas workflows in Chrome

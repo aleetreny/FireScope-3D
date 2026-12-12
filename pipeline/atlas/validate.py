@@ -3,6 +3,7 @@ import json
 from pathlib import Path
 
 import numpy as np
+from pipeline.lab.validate import validate
 
 SITE = Path(__file__).resolve().parents[2] / "frontend/public/atlas"
 
@@ -49,6 +50,7 @@ def main():
         rings = batch[row[0]]
         assert bool(rings) == bool(row[6]) and row[4] <= row[5]
         assert all(len(r) >= 4 and r[0] == r[-1] for r in rings)
+    validate(SITE/"lab",SITE/"euro-atlas")
     print(f"Verified {n:,} global records and {len(rows):,} EFFIS records")
 
 
