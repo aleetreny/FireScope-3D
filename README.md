@@ -1,25 +1,29 @@
 # Fireline Atlas
 
-**How did a fire grow, what did each sensor see, and which past fires are worth comparing?**
+**How did a fire grow, what did each sensor see and when did that information become available?**
 
-[Open Fireline Atlas](https://aleetreny.github.io/fireline-atlas/) · [Methods and sources](https://aleetreny.github.io/fireline-atlas/methods.html#atlas) · [Download data release 1](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-data-v1)
+[Open the atlas](https://aleetreny.github.io/fireline-atlas/) · [Larouco 3D](https://aleetreny.github.io/fireline-atlas/?incident=larouco-2025-08) · [Pinhão UAV](https://aleetreny.github.io/fireline-atlas/?incident=pinhao-2019-03-01) · [Download for QGIS](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-gis-v1)
 
-Fireline Atlas helps wildfire behaviour analysts, researchers and instructors reconstruct past events. Start with [Covilhã](https://aleetreny.github.io/fireline-atlas/?atlas=europe&case=pt-081), select an interval on the map timeline and compare it with another fire at the same elapsed time and scale. Switch to the Sentinel-2 divider to examine changes in the imagery.
+Fireline Atlas helps wildfire analysts, researchers and instructors study historical incidents. Start with [Covilhã](https://aleetreny.github.io/fireline-atlas/?atlas=europe&case=pt-081), follow the dated perimeters and compare them with terrain, satellite imagery and hourly weather. The two detailed incident dashboards below add a satellite reconstruction and a drone computer vision study.
 
-![First mapped dates and measured intervals in Covilhã](docs/img/atlas-covilha.jpg)
+## Evidence available for analysis
 
-| Workspace | What you can inspect | Coverage |
+| Source | Coverage in the releases | What it can establish |
 |---|---|---|
-| [Case library](https://aleetreny.github.io/fireline-atlas/) | Dated outlines on terrain, hourly ERA5 context, area changes, comparisons and 18 Sentinel-2 pairs | 258 research records, 1,348 dated maps, 238 multi-map sequences |
-| [Ourense](https://aleetreny.github.io/fireline-atlas/?atlas=europe&case=ourense) | Image dates, delivery order and unanalysed areas | Ten EMS products across a multi-fire window |
-| [Spain](https://aleetreny.github.io/fireline-atlas/?atlas=spain) | Bombers, MITECO / EGIF and Spanish EFFIS records, 151 links to 148 reports | 10,654 perimeters and 302 approximate historical points |
-| [EFFIS](https://aleetreny.github.io/fireline-atlas/?atlas=effis) | European and neighbouring burn scars, cover classes and linked research cases | 109,675 records, February 2016 to 11 December 2026 |
-| [World](https://aleetreny.github.io/fireline-atlas/?atlas=world) | Select a 1° cell, filter by country, year or area and inspect source IDs | 12,567,011 GlobFire events from 2002–2025. 26,583 have simplified outlines here |
-| [Larouco](https://aleetreny.github.io/fireline-atlas/?incident=larouco-2025-08) and [Pinhão](https://aleetreny.github.io/fireline-atlas/?incident=pinhao-2019-03-01) | Two detailed dashboards for satellite reconstruction and drone computer vision | One regional wildfire and one prescribed burn |
+| [GlobFire](docs/GLOBAL_GEOMETRY.md) | 12,567,011 event records with final perimeters, 2002–2025 | Final mapped extent at roughly 463 m resolution. There are no intermediate maps in this source. |
+| [EFFIS](docs/ATLAS_DATA.md) | 109,675 records, February 2016 to 11 December 2026 | Dated satellite products, cover classes and source identifiers. Two degenerate records have locations only. |
+| [Spain](docs/SPAIN_ATLAS.md) | 10,654 perimeters, 302 approximate historical points and 151 links to 148 reports | Bombers, MITECO / EGIF and Spanish EFFIS evidence. The 9,557 Spanish EFFIS records also appear in EFFIS. |
+| [European and Mediterranean studies](docs/EURO_ATLAS.md) | 258 records, 1,348 dated maps, 238 multi-map sequences | Terrain, 258 pairs of dated satellite images, weather and 256 cloud-screened spectral comparisons. |
+| [GOFER-Combined](docs/ATLAS_LAB.md#california) | 20,302 hourly estimates for 28 California fires | Satellite-derived progressions for retrospective playback. |
+| [Copernicus emergency mapping](docs/ATLAS_LAB.md#versioned-emergency-mapping) | 480 first-version deliveries for 152 areas in 94 activations | Acquisition, delivery and spatial support for historical model evaluation. |
 
-**Research and training only.** The atlas does not supply operational warnings or forecasts. It cannot enumerate every fire. The collections overlap, including 9,557 Spanish EFFIS records visible in both workspaces. Satellite products can miss small fires or merge burns. Mapping times, acquisition times and delivery times answer different questions. A rise in mapped hectares per hour can reflect additional coverage or a revision.
+**Research and training only.** These are overlapping source records. Adding their counts or hectares can double-count incidents. Small fires can be missed, nearby events can merge and mapped changes can reflect new coverage or revisions. The research downloads contain additional layers beyond what the web interface displays.
 
-[Data formats and attribution](docs/ATLAS_DATA.md) · [GlobFire](docs/GLOBAL_ATLAS.md) · [European studies](docs/EURO_ATLAS.md) · [Spain](docs/SPAIN_ATLAS.md) · [Phase 1 engineering decisions](docs/ATLAS_ENGINEERING.md)
+## What did the delivery-time experiment find?
+
+At 12 hours, a simple distance-based probability model reduced average Brier loss by 8.2% relative to holding the last map unchanged across 13 held-out activations. The three models had the same mean total-mask IoU at a 0.5 threshold. For the eight activations where a six-hour delay left a usable older map, timely persistence beat delayed trees in all eight activation averages. The nominal 80% envelope covered only seven of 13 activations. The experiment measures mapped change within a fixed domain. It cannot support operational forecasts.
+
+[Protocol and limitations](docs/LAB_PROTOCOL.md) · [Methods and results](docs/ATLAS_LAB.md) · [Portable GIS layers](docs/GIS.md) · [Research archive](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-lab-v2) · [Global geometry](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-shapes-v1) · [Base catalogue](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-data-v1)
 
 ## Detailed incident dashboards
 
