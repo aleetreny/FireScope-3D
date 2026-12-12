@@ -1,0 +1,215 @@
+{
+  "id": "281119",
+  "bbox": [
+    -3.6336315742750886,
+    38.26898815608611,
+    -3.6043358608508993,
+    38.29198492216588
+  ],
+  "credit": "Contains modified Copernicus Sentinel data. Sentinel-2 L2A via Earth Search.",
+  "weather": {
+    "start": "2025-09-10T00:00Z",
+    "lat": 38.25,
+    "lon": -3.5,
+    "fields": [
+      "temperature_2m",
+      "relative_humidity_2m",
+      "wind_speed_10m",
+      "wind_direction_10m",
+      "precipitation"
+    ],
+    "rows": [
+      [
+        19.3,
+        35,
+        5.6,
+        239,
+        0.0
+      ],
+      [
+        18.3,
+        39,
+        5.3,
+        242,
+        0.0
+      ],
+      [
+        17.5,
+        40,
+        4.8,
+        248,
+        0.0
+      ],
+      [
+        16.7,
+        43,
+        4.8,
+        243,
+        0.0
+      ],
+      [
+        16.0,
+        46,
+        5.3,
+        252,
+        0.0
+      ],
+      [
+        15.1,
+        48,
+        6.2,
+        237,
+        0.0
+      ],
+      [
+        14.7,
+        51,
+        5.0,
+        235,
+        0.0
+      ],
+      [
+        16.5,
+        47,
+        6.2,
+        240,
+        0.0
+      ],
+      [
+        18.9,
+        45,
+        7.4,
+        247,
+        0.0
+      ],
+      [
+        21.1,
+        42,
+        8.2,
+        248,
+        0.0
+      ],
+      [
+        23.0,
+        40,
+        8.3,
+        250,
+        0.0
+      ],
+      [
+        24.9,
+        37,
+        8.5,
+        253,
+        0.0
+      ],
+      [
+        26.3,
+        35,
+        10.4,
+        256,
+        0.0
+      ],
+      [
+        27.6,
+        33,
+        12.3,
+        262,
+        0.0
+      ],
+      [
+        28.8,
+        30,
+        13.4,
+        285,
+        0.0
+      ],
+      [
+        29.8,
+        28,
+        13.1,
+        293,
+        0.0
+      ],
+      [
+        29.9,
+        28,
+        13.2,
+        284,
+        0.0
+      ],
+      [
+        29.6,
+        30,
+        13.5,
+        283,
+        0.0
+      ],
+      [
+        28.4,
+        32,
+        12.9,
+        285,
+        0.0
+      ],
+      [
+        27.2,
+        35,
+        11.5,
+        281,
+        0.0
+      ],
+      [
+        26.1,
+        39,
+        9.8,
+        275,
+        0.0
+      ],
+      [
+        24.9,
+        44,
+        9.4,
+        271,
+        0.0
+      ],
+      [
+        23.8,
+        48,
+        9.5,
+        272,
+        0.0
+      ],
+      [
+        23.2,
+        51,
+        9.0,
+        276,
+        0.0
+      ]
+    ],
+    "url": "https://archive-api.open-meteo.com/v1/archive?latitude=38.2805&longitude=-3.619&start_date=2025-09-10&end_date=2025-09-10&hourly=temperature_2m%2Crelative_humidity_2m%2Cwind_speed_10m%2Cwind_direction_10m%2Cprecipitation&models=era5&timezone=GMT&wind_speed_unit=kmh"
+  },
+  "before": {
+    "time": "2025-09-06T11:10:49.178000Z",
+    "item": "S2A_30SVH_20250906_0_L2A",
+    "assets": [
+      "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/30/S/VH/2025/9/S2A_30SVH_20250906_0_L2A/SCL.tif",
+      "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/30/S/VH/2025/9/S2A_30SVH_20250906_0_L2A/TCI.tif"
+    ],
+    "usableShare": 1.0,
+    "image": "before.png",
+    "sha256": "34332cd6ad94636195778a5d8e546dd2a3419f084e593679779b2e4d9781b4ab"
+  },
+  "after": {
+    "time": "2025-09-14T11:10:49.471000Z",
+    "item": "S2C_30SVH_20250914_0_L2A",
+    "assets": [
+      "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/30/S/VH/2025/9/S2C_30SVH_20250914_0_L2A/SCL.tif",
+      "https://sentinel-cogs.s3.us-west-2.amazonaws.com/sentinel-s2-l2a-cogs/30/S/VH/2025/9/S2C_30SVH_20250914_0_L2A/TCI.tif"
+    ],
+    "usableShare": 1.0,
+    "image": "after.png",
+    "sha256": "227ee9d715771edb7bc1dbac5451e2d97316ff93fd1f94312b4993026c992a24"
+  }
+}

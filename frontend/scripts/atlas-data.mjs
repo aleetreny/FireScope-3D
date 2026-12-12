@@ -10,6 +10,8 @@ const data = fileURLToPath(new URL('../../data/', import.meta.url))
 const dest = fileURLToPath(new URL('../public/atlas/', import.meta.url))
 const release = 'https://github.com/aleetreny/fireline-atlas/releases/download/'
 const assets = [
+  ['effis-profiles/effis-profiles.zip', 'effis-profiles', '78f7cef719efc3eacd65f53d75dd2c18f0a662524bb55d6dd1d54f503eae2683', 'atlas-records-v1'],
+  ['chronicle/event-quality/event-quality.zip', 'event-quality', '94b05247171188b4f21f7836637523c88558ebc853a0f0e9d64a622e39a8ac57', 'atlas-records-v1'],
   ['chronicle/native/days.zip', 'days', '6eb51e3aec6346040e5fcff56a786f93e3382ac89556e34358be7c8570c6b50f', 'atlas-chronicle-v2'],
   ['chronicle/signals.zip', 'signals', '241650f3b7c825c334c36161d691a0286371dd508dad44cea8de2756986775a2', 'atlas-chronicle-v1'],
   ['global-geometry/shapes.zip', 'shapes', 'ef580472b608e9c62e9ddb4faa8a89fb14a1de5b637f9446b630ba46fe6df022', 'atlas-shapes-v1'],
@@ -35,11 +37,15 @@ for (const [name, folder, checksum, tag = 'atlas-data-v1'] of assets) {
   unpack(path, join(dest, folder))
   console.log('Verified ' + name)
 }
-for (const name of ['euro-atlas', 'global-atlas', 'geography', 'context']) {
+for (const name of ['euro-atlas', 'global-atlas', 'geography', 'context', 'effis-scenes']) {
   const target = join(dest, name)
   rmSync(target, { force: true, recursive: true })
   cpSync(join(data, 'processed', name), target, { recursive: true })
 }
+// A static directory index keeps the other EFFIS cases from requesting absent pairs.
+const sceneDir = join(dest, 'effis-scenes')
+const prepared = readdirSync(sceneDir).filter(id => /^\d+$/.test(id) && existsSync(join(sceneDir, id, 'index.json'))).sort()
+writeFileSync(join(sceneDir, 'index.json'), JSON.stringify(prepared))
 // Add the independent source checks after copying. The original research
 // distributions and their dates remain reproducible without the crosswalk.
 const notes = JSON.parse(readFileSync(join(data, 'processed/portugal-evidence/notes.json'), 'utf8'))

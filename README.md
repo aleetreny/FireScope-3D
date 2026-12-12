@@ -12,7 +12,11 @@ Fireline Atlas helps wildfire analysts, researchers and instructors study histor
 |---|---|---|
 | [GlobFire](docs/GLOBAL_GEOMETRY.md) | 12,567,011 event records with final perimeters, 2002–2025 | Final mapped extent at roughly 463 m resolution. There are no intermediate maps in this source. |
 | [Daily estimates and thermal evidence](docs/CHRONICLE.md) | 10,607,050 multi-date GlobFire records, 143,384,347 FIRMS links | Retrospective MODIS burned cells, coverage gaps, thermal acquisition times and confidence. [Open an example in Ourense](https://aleetreny.github.io/fireline-atlas/?case=21391187&gy=2025) or [inspect its GIS files](https://github.com/aleetreny/fireline-atlas/releases/download/atlas-chronicle-v2/event-2025-21391187.zip). |
-| [EFFIS](docs/ATLAS_DATA.md) | 109,675 records, February 2016 to 11 December 2026 | Dated satellite products, cover classes and source identifiers. Two degenerate records have locations only. |
+| [Date uncertainty](docs/EVENT_QUALITY.md) | 12,567,007 summaries and four records with no unambiguous date | Compare median, 95th percentile and maximum uncertainty across dated cells. |
+| [Global MODIS audit](docs/NATIVE_MODIS_STUDY.md) | 77,184 granules and 21,332,437 positive location-days outside the event crosswalk | Inspect original QA, granule hashes and observations retained separately. |
+| [EFFIS](docs/EFFIS_PROFILES.md) | 109,675 records, February 2016 to 11 December 2026 | Dated satellite products, cover classes and source identifiers. Two degenerate records have locations only. |
+| [EFFIS and thermal detections](docs/EFFIS_PROFILES.md) | 89,485 searchable windows through 2025 | Separate 631,365 matches on mapping dates from 25,448 during the preceding week. |
+| [La Carolina](https://aleetreny.github.io/fireline-atlas/?case=effis-281119) | 9 municipal records with 18 dated Sentinel-2 scenes | Check each footprint and 24 hours of ERA5 weather against a detailed orthophoto. |
 | [Mainland Portugal](docs/PORTUGAL_OFFICIAL.md) | 68,435 ICNF perimeters, 1975–2025 | Annual mapping and, where linked from 2014, official incident codes, reports of cause and timings. [Download the GIS archive](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-portugal-v1). |
 | [Portugal, map by map](docs/PORTUGAL_LINKS.md) | [1,028 dated steps](data/processed/portugal-evidence/steps.csv) across 155 studies | Contrast mapped area, ERA5, nearby thermal detections and independent ICNF chronology. |
 | [Spain](docs/SPAIN_ATLAS.md) | 10,654 perimeters, 302 approximate historical points and 151 links to 148 reports | Bombers, MITECO / EGIF and Spanish EFFIS evidence. The 9,557 Spanish EFFIS records also appear in EFFIS. |
@@ -20,6 +24,7 @@ Fireline Atlas helps wildfire analysts, researchers and instructors study histor
 | [GOFER-Combined](docs/ATLAS_LAB.md#california) | 20,302 hourly estimates for 28 California fires | Satellite-derived progressions for retrospective playback. |
 | [US situation reports](docs/US_REPORTS.md) | 182,826 reports on 34,622 records from the 1999–2020 ICS-209-PLUS wildfire archive | Downloadable report chronology and 17 candidate links to California reconstructions, including four requiring review. |
 | [Reconstruction audit](docs/EVIDENCE_AUDIT.md) | 286 dossiers covering 21,650 steps | Trace coverage gaps and review discrepancies for any research record. [Get the reports](https://github.com/aleetreny/fireline-atlas/releases/download/atlas-evidence-v1/reconstruction-audit.zip). |
+| [Source reconciliation](docs/SOURCE_RECONCILIATION.md) | 48 signals across 33 records | Trace map, date and area differences back to primary files. |
 | [Copernicus changes](docs/CEMS_CHANGES.md) | 328 pairwise change maps | Compare equal-area cells, revisions and changes in the observed footprint at each delivery. [Download all GeoTIFFs](https://github.com/aleetreny/fireline-atlas/releases/download/atlas-evidence-v1/cems-changes.zip). |
 | [Copernicus emergency mapping](docs/ATLAS_LAB.md#versioned-emergency-mapping) | 480 first-version deliveries for 152 areas in 94 activations | Acquisition, delivery and spatial support for historical model evaluation. |
 
