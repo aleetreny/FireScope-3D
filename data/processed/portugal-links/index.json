@@ -1,0 +1,602 @@
+{
+  "dataset": "pt-firesprd-icnf-conservative-links",
+  "title": "PT-FireSprd v2 ↔ ICNF Áreas Ardidas Conservative Cross-Reference (155 Reconstructions)",
+  "generated_date": "2026-12-12",
+  "equal_area_crs": "EPSG:3035",
+  "pt_geometry_source": "zenodo_l2_native_epsg32629",
+  "non_identity_transparency": {
+    "independent_catalogues": true,
+    "is_identity_claim": false,
+    "statement": "Candidate cross-reference only. PT-FireSprd v2 (fire-spread progression reconstructions) and ICNF Áreas Ardidas (official national burned-area perimeters) are strictly independent catalogues with distinct protocols, mapping thresholds, and timestamp definitions. Never pool, sum, deduplicate, or treat a candidate link as ground-truth event identity."
+  },
+  "attribution": {
+    "icnf": {
+      "provider": "ICNF, I. P. (Instituto da Conservação da Natureza e das Florestas)",
+      "dataset": "ICNF, Áreas ardidas (desde 1975)",
+      "wfs_endpoint": "https://si.icnf.pt/wfs/areas_ardidas",
+      "downloaded_date": "2026-12-12",
+      "terms_url": "https://geocatalogo.icnf.pt/dados/condicoes_utilizacao.pdf",
+      "credit_line": "ICNF, Áreas ardidas (desde 1975), WFS https://si.icnf.pt/wfs/areas_ardidas, downloaded 2026-12-12. Use the layer name and full GetFeature URL alongside this date when reusing. Terms: https://geocatalogo.icnf.pt/dados/condicoes_utilizacao.pdf.",
+      "referenced_layers": [
+        {
+          "type_name": "BDG:ardida_2015",
+          "wfs_getfeature_url": "https://si.icnf.pt/wfs/areas_ardidas?service=WFS&version=2.0.0&request=GetFeature&typeNames=BDG%3Aardida_2015&outputFormat=application%2Fjson",
+          "downloaded_date": "2026-12-12",
+          "terms_url": "https://geocatalogo.icnf.pt/dados/condicoes_utilizacao.pdf",
+          "provider": "ICNF, I. P. (Instituto da Conservação da Natureza e das Florestas)"
+        },
+        {
+          "type_name": "BDG:ardida_2016",
+          "wfs_getfeature_url": "https://si.icnf.pt/wfs/areas_ardidas?service=WFS&version=2.0.0&request=GetFeature&typeNames=BDG%3Aardida_2016&outputFormat=application%2Fjson",
+          "downloaded_date": "2026-12-12",
+          "terms_url": "https://geocatalogo.icnf.pt/dados/condicoes_utilizacao.pdf",
+          "provider": "ICNF, I. P. (Instituto da Conservação da Natureza e das Florestas)"
+        },
+        {
+          "type_name": "BDG:ardida_2017",
+          "wfs_getfeature_url": "https://si.icnf.pt/wfs/areas_ardidas?service=WFS&version=2.0.0&request=GetFeature&typeNames=BDG%3Aardida_2017&outputFormat=application%2Fjson",
+          "downloaded_date": "2026-12-12",
+          "terms_url": "https://geocatalogo.icnf.pt/dados/condicoes_utilizacao.pdf",
+          "provider": "ICNF, I. P. (Instituto da Conservação da Natureza e das Florestas)"
+        },
+        {
+          "type_name": "BDG:ardida_2018",
+          "wfs_getfeature_url": "https://si.icnf.pt/wfs/areas_ardidas?service=WFS&version=2.0.0&request=GetFeature&typeNames=BDG%3Aardida_2018&outputFormat=application%2Fjson",
+          "downloaded_date": "2026-12-12",
+          "terms_url": "https://geocatalogo.icnf.pt/dados/condicoes_utilizacao.pdf",
+          "provider": "ICNF, I. P. (Instituto da Conservação da Natureza e das Florestas)"
+        },
+        {
+          "type_name": "BDG:ardida_2019",
+          "wfs_getfeature_url": "https://si.icnf.pt/wfs/areas_ardidas?service=WFS&version=2.0.0&request=GetFeature&typeNames=BDG%3Aardida_2019&outputFormat=application%2Fjson",
+          "downloaded_date": "2026-12-12",
+          "terms_url": "https://geocatalogo.icnf.pt/dados/condicoes_utilizacao.pdf",
+          "provider": "ICNF, I. P. (Instituto da Conservação da Natureza e das Florestas)"
+        },
+        {
+          "type_name": "BDG:ardida_2020",
+          "wfs_getfeature_url": "https://si.icnf.pt/wfs/areas_ardidas?service=WFS&version=2.0.0&request=GetFeature&typeNames=BDG%3Aardida_2020&outputFormat=application%2Fjson",
+          "downloaded_date": "2026-12-12",
+          "terms_url": "https://geocatalogo.icnf.pt/dados/condicoes_utilizacao.pdf",
+          "provider": "ICNF, I. P. (Instituto da Conservação da Natureza e das Florestas)"
+        },
+        {
+          "type_name": "BDG:ardida_2021",
+          "wfs_getfeature_url": "https://si.icnf.pt/wfs/areas_ardidas?service=WFS&version=2.0.0&request=GetFeature&typeNames=BDG%3Aardida_2021&outputFormat=application%2Fjson",
+          "downloaded_date": "2026-12-12",
+          "terms_url": "https://geocatalogo.icnf.pt/dados/condicoes_utilizacao.pdf",
+          "provider": "ICNF, I. P. (Instituto da Conservação da Natureza e das Florestas)"
+        },
+        {
+          "type_name": "BDG:ardida_2022",
+          "wfs_getfeature_url": "https://si.icnf.pt/wfs/areas_ardidas?service=WFS&version=2.0.0&request=GetFeature&typeNames=BDG%3Aardida_2022&outputFormat=application%2Fjson",
+          "downloaded_date": "2026-12-12",
+          "terms_url": "https://geocatalogo.icnf.pt/dados/condicoes_utilizacao.pdf",
+          "provider": "ICNF, I. P. (Instituto da Conservação da Natureza e das Florestas)"
+        },
+        {
+          "type_name": "BDG:ardida_2023",
+          "wfs_getfeature_url": "https://si.icnf.pt/wfs/areas_ardidas?service=WFS&version=2.0.0&request=GetFeature&typeNames=BDG%3Aardida_2023&outputFormat=application%2Fjson",
+          "downloaded_date": "2026-12-12",
+          "terms_url": "https://geocatalogo.icnf.pt/dados/condicoes_utilizacao.pdf",
+          "provider": "ICNF, I. P. (Instituto da Conservação da Natureza e das Florestas)"
+        },
+        {
+          "type_name": "BDG:ardida_2024",
+          "wfs_getfeature_url": "https://si.icnf.pt/wfs/areas_ardidas?service=WFS&version=2.0.0&request=GetFeature&typeNames=BDG%3Aardida_2024&outputFormat=application%2Fjson",
+          "downloaded_date": "2026-12-12",
+          "terms_url": "https://geocatalogo.icnf.pt/dados/condicoes_utilizacao.pdf",
+          "provider": "ICNF, I. P. (Instituto da Conservação da Natureza e das Florestas)"
+        }
+      ]
+    },
+    "pt_firesprd": {
+      "dataset": "PT-FireSprd v2",
+      "credit": "Benali et al. (2025)",
+      "url": "https://zenodo.org/records/16279793",
+      "license": "CC BY 4.0",
+      "credit_line": "PT-FireSprd v2 — Benali et al. (2025), https://zenodo.org/records/16279793 (CC BY 4.0)."
+    }
+  },
+  "privacy": {
+    "contains_personal_data": false,
+    "excluded_fields": [
+      "PI_Local"
+    ],
+    "pii_screen_matches": 0,
+    "note": "Zero personal fields. PI_Local is excluded upstream and absent from all outputs; only official administrative units (district, municipality, civil parish) and non-personal incident/spatial metrics are retained."
+  },
+  "thresholds": {
+    "equal_area_crs": "EPSG:3035",
+    "high_iou_threshold": 0.7,
+    "moderate_iou_threshold": 0.5,
+    "split_min_cov_pt": 0.05,
+    "split_min_cov_icnf": 0.25,
+    "shared_peer_min_cov_pt": 0.15,
+    "contemporaneous_window_days": 7,
+    "candidate_pair_filters": {
+      "min_cov_pt": 0.005,
+      "min_cov_icnf": 0.05,
+      "min_iou": 0.005,
+      "always_include_id_matches": true
+    }
+  },
+  "counts": {
+    "pt_reconstructions": 155,
+    "candidate_pairs": 253,
+    "distinct_icnf_records_in_candidates": 238,
+    "id_matched_pt_reconstructions": 145,
+    "no_id_match_pt_reconstructions": 10,
+    "split_record_pt_reconstructions": 16,
+    "shared_icnf_perimeter_pt_reconstructions": 8,
+    "date_discrepancy_pt_reconstructions": 26
+  },
+  "link_class_counts": {
+    "complex_shared_or_conflicting_perimeter": 7,
+    "id_and_geometry_1to1": 130,
+    "id_and_geometry_partial_1to1": 2,
+    "id_and_geometry_split_1toN": 8,
+    "spatial_only_id_or_date_conflict": 1,
+    "spatial_only_unlinked_icnf": 7
+  },
+  "cardinality_counts": {
+    "1:1": 137,
+    "1:1_partial_extent": 2,
+    "1:N_split_icnf": 9,
+    "M:N_complex": 4,
+    "N:1_shared_icnf": 3
+  },
+  "id_link_status_counts": {
+    "all_ids_matched": 144,
+    "no_id_in_icnf_conflicting_id": 2,
+    "no_id_in_icnf_unlinked_polygon": 7,
+    "partial_ids_matched": 1,
+    "pt_missing_incident_id": 1
+  },
+  "date_discrepancy_flag_counts": {
+    "icnf_end_before_pt_end": 7,
+    "icnf_end_much_later_than_pt": 6,
+    "icnf_missing_dates": 7,
+    "pt_cat_vs_icnf_start_offset": 7,
+    "pt_catalogue_dates_reversed": 1,
+    "pt_step_vs_icnf_start_offset": 3,
+    "pt_zone_vs_icnf_start_offset": 5,
+    "spatial_candidate_date_conflict": 2
+  },
+  "iou_quantiles": {
+    "id_union_epsg3035": {
+      "min": 0.00634,
+      "p10": 0.759598,
+      "p25": 0.877298,
+      "median": 0.938781,
+      "p75": 0.988454,
+      "p90": 0.999829,
+      "max": 1.0
+    },
+    "combined_union_epsg3035": {
+      "min": 0.057759,
+      "p10": 0.789089,
+      "p25": 0.876853,
+      "median": 0.936636,
+      "p75": 0.984534,
+      "p90": 0.999788,
+      "max": 1.0
+    }
+  },
+  "exceptions": {
+    "split_1toN": [
+      "pt-007",
+      "pt-016",
+      "pt-038",
+      "pt-039",
+      "pt-041",
+      "pt-048",
+      "pt-084",
+      "pt-155"
+    ],
+    "partial_1to1": [
+      "pt-035",
+      "pt-044"
+    ],
+    "complex_shared_or_conflicting": [
+      "pt-031",
+      "pt-045",
+      "pt-046",
+      "pt-140",
+      "pt-143",
+      "pt-144",
+      "pt-145"
+    ],
+    "spatial_only_unlinked_icnf": [
+      "pt-001",
+      "pt-006",
+      "pt-008",
+      "pt-011",
+      "pt-012",
+      "pt-013",
+      "pt-027"
+    ],
+    "spatial_only_id_or_date_conflict": [
+      "pt-014"
+    ],
+    "unmatched_or_weak_spatial": [],
+    "date_discrepancies": [
+      {
+        "pt_id": "pt-005",
+        "pt_source_name": "Anadia_10082016",
+        "best_icnf_record_id": "pt-icnf-ardida_2016-69184",
+        "flags": [
+          "icnf_end_much_later_than_pt"
+        ],
+        "start_diff_days_icnf_minus_pt_cat": 0,
+        "start_diff_days_icnf_minus_pt_step": 0,
+        "start_diff_days_icnf_minus_pt_zone": 0,
+        "end_diff_days_icnf_minus_pt_step": 7
+      },
+      {
+        "pt_id": "pt-014",
+        "pt_source_name": "Moncao_06092016",
+        "best_icnf_record_id": "pt-icnf-ardida_2016-71944",
+        "flags": [
+          "pt_cat_vs_icnf_start_offset",
+          "pt_step_vs_icnf_start_offset",
+          "pt_zone_vs_icnf_start_offset",
+          "icnf_end_before_pt_end",
+          "spatial_candidate_date_conflict"
+        ],
+        "start_diff_days_icnf_minus_pt_cat": -8,
+        "start_diff_days_icnf_minus_pt_step": -9,
+        "start_diff_days_icnf_minus_pt_zone": -8,
+        "end_diff_days_icnf_minus_pt_step": -9
+      },
+      {
+        "pt_id": "pt-016",
+        "pt_source_name": "ParedesdeCoura_07082016",
+        "best_icnf_record_id": "pt-icnf-ardida_2016-71902",
+        "flags": [
+          "pt_cat_vs_icnf_start_offset",
+          "pt_zone_vs_icnf_start_offset"
+        ],
+        "start_diff_days_icnf_minus_pt_cat": 2,
+        "start_diff_days_icnf_minus_pt_step": 1,
+        "start_diff_days_icnf_minus_pt_zone": 2,
+        "end_diff_days_icnf_minus_pt_step": -1
+      },
+      {
+        "pt_id": "pt-018",
+        "pt_source_name": "SeverdoVouga_09082016",
+        "best_icnf_record_id": "pt-icnf-ardida_2016-69182",
+        "flags": [
+          "pt_cat_vs_icnf_start_offset"
+        ],
+        "start_diff_days_icnf_minus_pt_cat": -1,
+        "start_diff_days_icnf_minus_pt_step": -1,
+        "start_diff_days_icnf_minus_pt_zone": -1,
+        "end_diff_days_icnf_minus_pt_step": 1
+      },
+      {
+        "pt_id": "pt-020",
+        "pt_source_name": "Resende_17082017",
+        "best_icnf_record_id": "pt-icnf-ardida_2017-68118",
+        "flags": [
+          "icnf_end_before_pt_end"
+        ],
+        "start_diff_days_icnf_minus_pt_cat": 0,
+        "start_diff_days_icnf_minus_pt_step": 0,
+        "start_diff_days_icnf_minus_pt_zone": 0,
+        "end_diff_days_icnf_minus_pt_step": -3
+      },
+      {
+        "pt_id": "pt-041",
+        "pt_source_name": "Alvaiazere_11082017",
+        "best_icnf_record_id": "pt-icnf-ardida_2017-69732",
+        "flags": [
+          "icnf_end_before_pt_end"
+        ],
+        "start_diff_days_icnf_minus_pt_cat": 0,
+        "start_diff_days_icnf_minus_pt_step": -1,
+        "start_diff_days_icnf_minus_pt_zone": 0,
+        "end_diff_days_icnf_minus_pt_step": -5
+      },
+      {
+        "pt_id": "pt-068",
+        "pt_source_name": "OliveiraFrades_07092020",
+        "best_icnf_record_id": "pt-icnf-ardida_2020-68495",
+        "flags": [
+          "icnf_end_much_later_than_pt"
+        ],
+        "start_diff_days_icnf_minus_pt_cat": 0,
+        "start_diff_days_icnf_minus_pt_step": 0,
+        "start_diff_days_icnf_minus_pt_zone": 0,
+        "end_diff_days_icnf_minus_pt_step": 7
+      },
+      {
+        "pt_id": "pt-081",
+        "pt_source_name": "Covilha_06082022",
+        "best_icnf_record_id": "pt-icnf-ardida_2022-63850",
+        "flags": [
+          "icnf_end_much_later_than_pt"
+        ],
+        "start_diff_days_icnf_minus_pt_cat": 0,
+        "start_diff_days_icnf_minus_pt_step": 0,
+        "start_diff_days_icnf_minus_pt_zone": 0,
+        "end_diff_days_icnf_minus_pt_step": 9
+      },
+      {
+        "pt_id": "pt-082",
+        "pt_source_name": "Silves_25072022",
+        "best_icnf_record_id": "pt-icnf-ardida_2022-63943",
+        "flags": [
+          "pt_cat_vs_icnf_start_offset"
+        ],
+        "start_diff_days_icnf_minus_pt_cat": 3,
+        "start_diff_days_icnf_minus_pt_step": 0,
+        "start_diff_days_icnf_minus_pt_zone": 0,
+        "end_diff_days_icnf_minus_pt_step": 1
+      },
+      {
+        "pt_id": "pt-092",
+        "pt_source_name": "Fundao_25082023",
+        "best_icnf_record_id": "pt-icnf-ardida_2023-93105",
+        "flags": [
+          "icnf_end_much_later_than_pt"
+        ],
+        "start_diff_days_icnf_minus_pt_cat": 0,
+        "start_diff_days_icnf_minus_pt_step": 0,
+        "start_diff_days_icnf_minus_pt_zone": 0,
+        "end_diff_days_icnf_minus_pt_step": 7
+      },
+      {
+        "pt_id": "pt-118",
+        "pt_source_name": "CeloricoBeira_16082024",
+        "best_icnf_record_id": "pt-icnf-ardida_2024-93407",
+        "flags": [
+          "pt_zone_vs_icnf_start_offset"
+        ],
+        "start_diff_days_icnf_minus_pt_cat": 0,
+        "start_diff_days_icnf_minus_pt_step": 0,
+        "start_diff_days_icnf_minus_pt_zone": 2922,
+        "end_diff_days_icnf_minus_pt_step": 2
+      },
+      {
+        "pt_id": "pt-127",
+        "pt_source_name": "Pinhel_06082024",
+        "best_icnf_record_id": "pt-icnf-ardida_2024-93367",
+        "flags": [
+          "pt_step_vs_icnf_start_offset",
+          "pt_zone_vs_icnf_start_offset",
+          "icnf_end_much_later_than_pt"
+        ],
+        "start_diff_days_icnf_minus_pt_cat": 0,
+        "start_diff_days_icnf_minus_pt_step": 59,
+        "start_diff_days_icnf_minus_pt_zone": 59,
+        "end_diff_days_icnf_minus_pt_step": 59
+      },
+      {
+        "pt_id": "pt-138",
+        "pt_source_name": "PenalvadoCastelo_15092024",
+        "best_icnf_record_id": "pt-icnf-ardida_2024-93796",
+        "flags": [
+          "icnf_end_before_pt_end"
+        ],
+        "start_diff_days_icnf_minus_pt_cat": 0,
+        "start_diff_days_icnf_minus_pt_step": 0,
+        "start_diff_days_icnf_minus_pt_zone": 0,
+        "end_diff_days_icnf_minus_pt_step": -2
+      },
+      {
+        "pt_id": "pt-140",
+        "pt_source_name": "OliveiradeAzemeis_14092024",
+        "best_icnf_record_id": "pt-icnf-ardida_2024-93605",
+        "flags": [
+          "icnf_end_before_pt_end"
+        ],
+        "start_diff_days_icnf_minus_pt_cat": 0,
+        "start_diff_days_icnf_minus_pt_step": 0,
+        "start_diff_days_icnf_minus_pt_zone": 0,
+        "end_diff_days_icnf_minus_pt_step": -4
+      },
+      {
+        "pt_id": "pt-144",
+        "pt_source_name": "SeverdoVouga_15092024_2",
+        "best_icnf_record_id": "pt-icnf-ardida_2024-93632",
+        "flags": [
+          "icnf_end_before_pt_end"
+        ],
+        "start_diff_days_icnf_minus_pt_cat": 0,
+        "start_diff_days_icnf_minus_pt_step": 0,
+        "start_diff_days_icnf_minus_pt_zone": 0,
+        "end_diff_days_icnf_minus_pt_step": -2
+      },
+      {
+        "pt_id": "pt-145",
+        "pt_source_name": "SeverdoVouga_17092024",
+        "best_icnf_record_id": "pt-icnf-ardida_2024-93604",
+        "flags": [
+          "pt_cat_vs_icnf_start_offset",
+          "pt_step_vs_icnf_start_offset",
+          "pt_zone_vs_icnf_start_offset",
+          "icnf_end_before_pt_end",
+          "spatial_candidate_date_conflict"
+        ],
+        "start_diff_days_icnf_minus_pt_cat": -2,
+        "start_diff_days_icnf_minus_pt_step": -2,
+        "start_diff_days_icnf_minus_pt_zone": -2,
+        "end_diff_days_icnf_minus_pt_step": -4
+      },
+      {
+        "pt_id": "pt-151",
+        "pt_source_name": "Baiao_16092024",
+        "best_icnf_record_id": "pt-icnf-ardida_2024-93662",
+        "flags": [
+          "icnf_end_much_later_than_pt"
+        ],
+        "start_diff_days_icnf_minus_pt_cat": 0,
+        "start_diff_days_icnf_minus_pt_step": 0,
+        "start_diff_days_icnf_minus_pt_zone": 0,
+        "end_diff_days_icnf_minus_pt_step": 69
+      },
+      {
+        "pt_id": "pt-152",
+        "pt_source_name": "Paredes_17092024",
+        "best_icnf_record_id": "pt-icnf-ardida_2024-93608",
+        "flags": [
+          "pt_catalogue_dates_reversed",
+          "pt_cat_vs_icnf_start_offset"
+        ],
+        "start_diff_days_icnf_minus_pt_cat": -1,
+        "start_diff_days_icnf_minus_pt_step": 0,
+        "start_diff_days_icnf_minus_pt_zone": 0,
+        "end_diff_days_icnf_minus_pt_step": 0
+      },
+      {
+        "pt_id": "pt-155",
+        "pt_source_name": "VilaNovaPaiva_16092024",
+        "best_icnf_record_id": "pt-icnf-ardida_2024-93980",
+        "flags": [
+          "pt_cat_vs_icnf_start_offset"
+        ],
+        "start_diff_days_icnf_minus_pt_cat": 0,
+        "start_diff_days_icnf_minus_pt_step": -1,
+        "start_diff_days_icnf_minus_pt_zone": 0,
+        "end_diff_days_icnf_minus_pt_step": 1
+      }
+    ]
+  },
+  "inputs": {
+    "icnf_parquet": {
+      "path": "portugal_icnf_areas_ardidas_1975_2025.parquet",
+      "bytes": 187950369,
+      "sha256": "9a65de2f3b3295042565ee9dd1dadb3c3238c2af38dbf1bb2b7a2d51cbb66954",
+      "record_count": 68435
+    },
+    "euro_atlas_index": {
+      "path": "index.json",
+      "bytes": 147646,
+      "sha256": "a6f2b131cd4bdd52ae1e0a5c4f7658d7421acddee5ee06e76ef5c22918301613"
+    },
+    "pt_firesprd_zip": {
+      "path": "ZENODO_PT-FireSprd_v2.0.zip",
+      "bytes": 251835010,
+      "sha256": "b346cfc1871cfaf230e2dfd124f802e40c8498f2894ab1b70039d8c5f47a2045"
+    }
+  },
+  "artifacts": {
+    "pt_firesprd_icnf_summary.csv": {
+      "bytes": 116538,
+      "sha256": "4c4c638ac4b79ce3b3f985c027aa76aa6bd9b9cee3c76039aef2f4dd6b32be92",
+      "rows": 155,
+      "columns": [
+        "pt_id",
+        "pt_source_name",
+        "pt_name",
+        "pt_year",
+        "pt_confidence",
+        "pt_reported_ha",
+        "pt_footprint_ha_epsg3035",
+        "pt_catalogue_start",
+        "pt_catalogue_end",
+        "pt_zone_start_utc",
+        "pt_step_start_utc",
+        "pt_step_end_utc",
+        "pt_incident_ids",
+        "pt_incident_id_count",
+        "is_identity_claim",
+        "link_class",
+        "cardinality_type",
+        "id_link_status",
+        "split_record_flag",
+        "date_discrepancy_flag",
+        "date_discrepancy_flags",
+        "best_icnf_record_id",
+        "best_icnf_source_layer",
+        "best_icnf_wfs_url",
+        "best_icnf_cod_sgif",
+        "best_icnf_cod_anepc",
+        "best_icnf_start_utc",
+        "best_icnf_end_utc",
+        "best_icnf_area_ha_epsg3035",
+        "best_icnf_area_ha_sig",
+        "best_icnf_area_ha_sgif",
+        "best_icnf_cause_type",
+        "best_icnf_district",
+        "best_icnf_municipality",
+        "best_iou_epsg3035",
+        "best_cov_pt",
+        "best_cov_icnf",
+        "id_matched_icnf_count",
+        "id_matched_icnf_ids",
+        "id_union_area_ha_epsg3035",
+        "id_union_intersection_ha_epsg3035",
+        "id_union_iou_epsg3035",
+        "id_union_cov_pt",
+        "id_union_cov_icnf",
+        "same_year_intersecting_count",
+        "split_component_count",
+        "combined_candidate_icnf_ids",
+        "combined_union_area_ha_epsg3035",
+        "combined_union_intersection_ha_epsg3035",
+        "combined_union_iou_epsg3035",
+        "combined_union_cov_pt",
+        "combined_union_cov_icnf",
+        "shared_icnf_peer_pt_ids",
+        "start_diff_days_icnf_minus_pt_cat",
+        "start_diff_days_icnf_minus_pt_step",
+        "start_diff_days_icnf_minus_pt_zone",
+        "end_diff_days_icnf_minus_pt_step",
+        "review_notes"
+      ]
+    },
+    "pt_firesprd_icnf_candidates.csv": {
+      "bytes": 139158,
+      "sha256": "0cdc8a61f9908c1795340d80eebbc5e7ebed12dd5850d198f92a7953281c5dce",
+      "rows": 253,
+      "columns": [
+        "pt_id",
+        "pt_source_name",
+        "pt_year",
+        "pt_footprint_ha_epsg3035",
+        "pt_catalogue_start",
+        "pt_catalogue_end",
+        "pt_incident_ids",
+        "icnf_record_id",
+        "icnf_source_layer",
+        "icnf_wfs_url",
+        "icnf_year",
+        "icnf_cod_sgif",
+        "icnf_cod_anepc",
+        "icnf_start_utc",
+        "icnf_end_utc",
+        "icnf_area_ha_epsg3035",
+        "icnf_area_ha_sig",
+        "icnf_area_ha_sgif",
+        "icnf_district",
+        "icnf_municipality",
+        "icnf_parish",
+        "icnf_cause_type",
+        "icnf_quality_flags",
+        "is_identity_claim",
+        "id_match_type",
+        "matched_incident_id",
+        "intersection_ha_epsg3035",
+        "union_ha_epsg3035",
+        "iou_epsg3035",
+        "cov_pt",
+        "cov_icnf",
+        "area_ratio_icnf_to_pt",
+        "temporal_relation",
+        "start_diff_days_icnf_minus_pt_cat",
+        "start_diff_days_icnf_minus_pt_step",
+        "start_diff_days_icnf_minus_pt_zone",
+        "end_diff_days_icnf_minus_pt_step",
+        "candidate_role",
+        "rank_by_intersection"
+      ]
+    }
+  },
+  "artifact_size_bytes": {
+    "pt_firesprd_icnf_summary.csv": 116538,
+    "pt_firesprd_icnf_candidates.csv": 139158,
+    "budget_bytes": 3000000
+  }
+}

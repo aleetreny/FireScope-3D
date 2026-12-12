@@ -40,6 +40,22 @@ for (const name of ['euro-atlas', 'global-atlas', 'geography', 'context']) {
   rmSync(target, { force: true, recursive: true })
   cpSync(join(data, 'processed', name), target, { recursive: true })
 }
+// Add the independent source checks after copying. The original research
+// distributions and their dates remain reproducible without the crosswalk.
+const notes = JSON.parse(readFileSync(join(data, 'processed/portugal-evidence/notes.json'), 'utf8'))
+const studiesPath = join(dest, 'euro-atlas/index.json')
+const studies = JSON.parse(readFileSync(studiesPath, 'utf8'))
+const pending = new Set(Object.keys(notes))
+for (const study of studies) {
+  if (!pending.delete(study.id)) continue
+  const path = join(dest, 'euro-atlas', study.file)
+  const original = JSON.parse(readFileSync(path, 'utf8'))
+  if (original.notes !== study.notes) throw Error('Inconsistent note ' + study.id)
+  study.notes = [notes[study.id], study.notes].filter(Boolean).join(' ')
+  writeFileSync(path, JSON.stringify({ ...original, notes: study.notes }))
+}
+if (pending.size || studies.some(s => s.id.startsWith('pt-') && !notes[s.id])) throw Error('Unmatched study note')
+writeFileSync(studiesPath, JSON.stringify(studies))
 const spain = join(data, 'processed/spain-atlas')
 unpack(join(spain, 'cases.zip'), join(dest, 'spain-atlas'))
 cpSync(join(spain, 'index.json'), join(dest, 'spain-atlas/index.json'))
