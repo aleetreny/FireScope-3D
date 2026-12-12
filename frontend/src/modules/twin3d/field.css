@@ -1,0 +1,173 @@
+.ft {
+  line-height: 1.45;
+  --sea: #185c59;
+}
+.ft-block {
+  padding: 13px 14px;
+  border-bottom: 1px solid var(--line);
+}
+.ft h3 {
+  margin: 0 0 9px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+  font-weight: 670;
+  letter-spacing: -0.015em;
+}
+.ft p {
+  color: var(--ink-2);
+  margin: 7px 0;
+}
+.ft small {
+  display: block;
+  color: var(--muted);
+  font-size: 11px;
+  font-weight: 450;
+}
+.ft button,
+.ft select,
+.ft textarea,
+.ft input:not([type='range'], [type='checkbox']) {
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid #cdc5b9;
+  border-radius: 6px;
+  padding: 7px 9px;
+  background: #fffcf8;
+  color: var(--ink);
+  font: inherit;
+}
+.ft button {
+  min-height: 33px;
+  font-weight: 580;
+}
+.ft button:enabled:hover {
+  border-color: var(--sea);
+}
+.ft button.ft-main,
+.ft button[aria-pressed='true'] {
+  color: white;
+  background: var(--sea);
+  border-color: var(--sea);
+}
+.ft button:disabled {
+  opacity: 0.6;
+}
+.ft textarea,
+.ft select {
+  width: 100%;
+  margin: 5px 0;
+}
+.ft textarea {
+  resize: vertical;
+}
+.ft-actions {
+  display: flex;
+  gap: 5px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+.ft input[type='range'],
+.ft input[type='checkbox'] {
+  accent-color: var(--sea);
+  margin: 0;
+}
+.ft-metrics {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin: 10px 0;
+  color: var(--muted);
+  font-size: 11px;
+}
+.ft-metrics b {
+  display: block;
+  color: var(--ink);
+  font: 600 13px var(--mono);
+}
+.ft-chart {
+  display: block;
+  width: 100%;
+  overflow: visible;
+  cursor: crosshair;
+  margin-top: 6px;
+}
+.ft-slider {
+  width: 100%;
+  display: block;
+}
+.ft .ft-readout {
+  font: 500 11px/1.55 var(--mono);
+  color: #a13c22;
+}
+.ft-layer {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  min-height: 36px;
+  gap: 6px;
+  border-bottom: 1px solid var(--line-2);
+}
+.ft-layer:last-of-type {
+  border-bottom: none;
+}
+.ft-layer label {
+  display: flex;
+  flex: 1;
+  gap: 8px;
+  padding: 7px 0;
+  align-items: center;
+  cursor: pointer;
+}
+.ft-layer input[type='range'] {
+  width: 25%;
+  min-width: 0;
+}
+.ft-layer label:has(:disabled) {
+  color: var(--muted);
+  cursor: default;
+}
+.ft-swatch {
+  width: 22px;
+  height: 9px;
+  border-radius: 2px;
+  box-shadow: inset 0 0 0 1px #0002;
+  flex: none;
+}
+@media (max-width: 640px) {
+  .ft button,
+  .ft-layer label,
+  .ft select {
+    min-height: 40px;
+  }
+  .ft input[type='range'] {
+    min-height: 30px;
+  }
+}
+.ft-legend {
+  display: flex;
+  width: 100%;
+  gap: 2px;
+  margin: 0 0 7px;
+}
+.ft-legend small {
+  flex: 1;
+  font: 10px var(--mono);
+}
+.ft-legend i {
+  display: block;
+  height: 6px;
+  margin-bottom: 2px;
+}
+/* The host normally advertises future checkpoints as faded clickable map pins. */
+.fa:has(.fa-tool-body > .ft) .fa-mark.future {
+  display: none;
+}
+.ft summary {
+  color: var(--sea);
+  cursor: pointer;
+  font-weight: 600;
+  padding: 6px 0;
+}

@@ -1,0 +1,333 @@
+import { useMemo, useState } from 'react'
+import type { CaseToolsProps } from '../../contracts/atlasV2'
+import type { Point } from '../../atlas/data'
+import { translate, utc } from '../../i18n/field'
+import { usePick, useSceneClock } from '../twin3d/shared'
+import { useOverlay } from '../twin3d/overlay'
+import { importAreas, key, readLibrary, type Imported, type Library, type Note } from './records'
+import { Teaching } from './Teaching'
+import { Exports } from './Exports'
+import '../twin3d/field.css'
+import './style.css'
+
+export default function ProTools(p: CaseToolsProps) {
+  const {
+    entry,
+    engine: { map },
+    locale,
+    clockMs,
+  } = p
+  useSceneClock(p)
+  const t = translate(locale)
+  const [lib, setLib] = useState<Library | null>(() => {
+    try {
+      return readLibrary()
+    } catch {
+      return null
+    }
+  })
+  const [warning, warn] = useState(false)
+  const [bookName, name] = useState('')
+  const [body, write] = useState('')
+  const [editing, edit] = useState<Note>()
+  const [position, locate] = useState<Point>()
+  const [picking, pick] = useState(false)
+  const [file, load] = useState<Imported>()
+  const [invalid, fail] = useState(false)
+  const [view, show] = useState(0)
+  const [recording, live] = useState(false)
+  const id = [entry.collection, entry.year, entry.id].join('/')
+  // Keep large imported polygons out of MapLibre's worker queue on each clock tick.
+  const byTime = useMemo(() => [...(lib?.notes[id] ?? [])].sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '')), [lib, id])
+  const hidden = byTime.findIndex((n) => n.at && Date.parse(n.at) > clockMs)
+  const notes = useMemo(() => byTime.slice(0, hidden === -1 ? byTime.length : hidden).reverse(), [byTime, hidden])
+  const features = useMemo(() => {
+    const points: GeoJSON.Feature[] = notes.map((n) => ({
+      type: 'Feature',
+      properties: {},
+      geometry: { type: 'Point', coordinates: n.point },
+    }))
+    if (position)
+      points.push({ type: 'Feature', properties: { cursor: true }, geometry: { type: 'Point', coordinates: position } })
+    file?.areas.forEach((geometry) => points.push({ type: 'Feature', geometry, properties: {} }))
+    return points
+  }, [notes, position, file])
+  useOverlay(map, 'field-data', features)
+  usePick(p, picking && !view, (point) => {
+    locate(point)
+    pick(false)
+  })
+  function save(update: (current: Library) => Library) {
+    try {
+      const next = update(readLibrary())
+      localStorage.setItem(key, JSON.stringify(next))
+      setLib(next)
+      warn(false)
+      return true
+    } catch {
+      warn(true)
+      return false
+    }
+  }
+  function reset() {
+    write('')
+    locate(undefined)
+    pick(false)
+    edit(undefined)
+  }
+  function add() {
+    if (!body.trim() || !position) return
+    const now = new Date().toISOString()
+    const n: Note = {
+      body: body.trim(),
+      point: position,
+      id: editing?.id ?? now,
+      created: editing?.created ?? now,
+      at: editing ? editing.at : Number.isFinite(clockMs) ? new Date(clockMs).toISOString() : null,
+    }
+    if (
+      save((current) => ({
+        ...current,
+        notes: { ...current.notes, [id]: [n, ...(current.notes[id] ?? []).filter((old) => old.id !== n.id)] },
+      }))
+    )
+      reset()
+  }
+  function toggle(book: string, remove?: string) {
+    const href =
+      '?' +
+      new URLSearchParams({
+        case: entry.id,
+        tool: 'proTools',
+        lang: locale,
+        ...(entry.year ? { gy: String(entry.year) } : {}),
+      })
+    save((current) => ({
+      ...current,
+      books: current.books.map((b) =>
+        b.name === book
+          ? {
+              ...b,
+              items: remove
+                ? b.items.filter((item) => item.id !== remove)
+                : [...b.items.filter((item) => item.id !== id), { id, title: entry.name, href }],
+            }
+          : b,
+      ),
+    }))
+  }
+  const buttons = [
+    t('Cuaderno', 'Notebook', 'Caderno'),
+    t('Exportar', 'Export', 'Exportar'),
+    t('Clase y vídeo', 'Class & video', 'Aula e vídeo'),
+  ]
+  const remove = t('Eliminar', 'Delete', 'Remover')
+  return (
+    <section className="ft">
+      <div className="ft-nav">
+        {buttons.map((label, i) => (
+          <button
+            key={i}
+            aria-pressed={view === i}
+            onClick={() => {
+              show(i)
+              pick(false)
+            }}
+          >
+            {label}
+            {recording && i === 2 ? ' ● REC' : ''}
+          </button>
+        ))}
+      </div>
+      <div hidden={view !== 0}>
+        <div className="ft-block">
+          <h3>
+            {t('Notas de campo', 'Field notes', 'Notas de campo')}
+            <small>{utc(clockMs)}</small>
+          </h3>
+          <small>
+            {t(
+              'Solo en este navegador. Las notas reaparecen al llegar a su hora.',
+              'Stored in this browser. Notes appear at their recorded time.',
+              'Guardadas neste navegador. As notas aparecem à hora registada.',
+            )}
+          </small>
+          {(!lib || warning) && (
+            <p role="alert">
+              {t(
+                'No se puede guardar en este navegador.',
+                'Local storage unavailable.',
+                'Não é possível guardar neste navegador.',
+              )}
+            </p>
+          )}
+          <textarea
+            aria-label={buttons[0]}
+            value={body}
+            onChange={(e) => write(e.target.value)}
+            maxLength={2000}
+            rows={3}
+            placeholder={t(
+              'Qué observas y por qué importa',
+              'What do you see and why does it matter?',
+              'O que observa e porquê?',
+            )}
+          />
+          <div className="ft-actions">
+            <button aria-pressed={picking} onClick={() => pick(!picking)}>
+              {picking ? t('Toca el mapa', 'Tap map', 'Toque no mapa') : t('Marcar punto', 'Pick point', 'Marcar ponto')}
+            </button>
+            <button
+              onClick={() => {
+                locate(map.getCenter().wrap().toArray())
+                pick(false)
+              }}
+            >
+              {t('Centro', 'Centre', 'Centro')}
+            </button>
+            <button className="ft-main" disabled={!position || !body.trim() || !lib} onClick={add}>
+              {t('Guardar', 'Save', 'Guardar')}
+            </button>
+            {(editing || position) && <button onClick={reset}>{t('Cancelar', 'Cancel', 'Cancelar')}</button>}
+          </div>
+          {position && <small>{position.map((n) => n.toFixed(5)).join(', ')}</small>}
+          {notes.map((note) => (
+            <div className="ft-note" key={note.id}>
+              <small>
+                {utc(note.at ?? '')} · {note.point.map((n) => n.toFixed(5)).join(', ')}
+              </small>
+              <p>{note.body}</p>
+              <div className="ft-actions">
+                <button onClick={() => map.easeTo({ center: note.point })}>{t('Localizar', 'Locate', 'Localizar')}</button>
+                <button
+                  onClick={() => {
+                    edit(note)
+                    write(note.body)
+                    locate(note.point)
+                  }}
+                >
+                  {t('Editar', 'Edit', 'Editar')}
+                </button>
+                <button
+                  onClick={() => {
+                    if (
+                      window.confirm(remove + '?') &&
+                      save((current) => ({
+                        ...current,
+                        notes: { ...current.notes, [id]: current.notes[id].filter((n) => n.id !== note.id) },
+                      })) &&
+                      editing === note
+                    )
+                      reset()
+                  }}
+                >
+                  {remove}
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+        <div className="ft-block">
+          <h3>{t('Perímetro propio', 'Your perimeter', 'Perímetro próprio')}</h3>
+          <small>
+            {t('Solo en memoria. Sin subida.', 'Memory only. No upload.', 'Só em memória. Sem envio.')} GeoJSON · Polygon /
+            MultiPolygon · WGS 84 · 2D · ≤5 MB
+          </small>
+          <input
+            className="ft-file"
+            type="file"
+            accept=".geojson,.json"
+            aria-label={t('Importar perímetro', 'Import perimeter', 'Importar perímetro')}
+            onChange={async (e) => {
+              const f = e.target.files?.[0]
+              e.target.value = ''
+              if (!f) return
+              try {
+                if (f.size > 5000000) throw Error('Size')
+                load(importAreas(f.name, await f.text()))
+                fail(false)
+              } catch {
+                fail(true)
+              }
+            }}
+          />
+          {invalid && (
+            <p role="alert">
+              {t(
+                'Revisa el formato, tamaño y cierre de los anillos. Máximo 100 000 vértices.',
+                'Check format, size and ring closure. Limit 100,000 vertices.',
+                'Verifique o formato, tamanho e fecho dos anéis. Máximo de 100 000 vértices.',
+              )}
+            </p>
+          )}
+          {file && (
+            <>
+              <p>
+                {file.name} · {file.areas.length}
+              </p>
+              <div className="ft-actions">
+                <button onClick={() => map.fitBounds(file.box, { padding: 40, maxZoom: 17 })}>
+                  {t('Encuadrar', 'Fit', 'Enquadrar')}
+                </button>
+                <button onClick={() => load(undefined)}>{remove}</button>
+              </div>
+            </>
+          )}
+        </div>
+        <div className="ft-block">
+          <h3>{t('Colecciones locales', 'Local collections', 'Coleções locais')}</h3>
+          <form
+            className="ft-actions"
+            onSubmit={(e) => {
+              e.preventDefault()
+              if (save((current) => ({ ...current, books: [...current.books, { name: bookName.trim(), items: [] }] })))
+                name('')
+            }}
+          >
+            <input
+              aria-label={t('Nombre de colección', 'Collection name', 'Nome da coleção')}
+              maxLength={60}
+              placeholder={t('Nombre de colección', 'Collection name', 'Nome da coleção')}
+              value={bookName}
+              onChange={(e) => name(e.target.value)}
+            />
+            <button disabled={!lib || !bookName.trim() || lib.books.some((b) => b.name === bookName.trim())}>
+              {t('Crear', 'Create', 'Criar')}
+            </button>
+          </form>
+          {lib?.books.map((b) => (
+            <div key={b.name} className="ft-note">
+              <b>
+                {b.name} · {b.items.length}
+              </b>
+              {!b.items.some((item) => item.id === id) && (
+                <button onClick={() => toggle(b.name)}>{t('+ Este caso', '+ This case', '+ Este caso')}</button>
+              )}
+              {!b.items.length && (
+                <button
+                  onClick={() =>
+                    save((current) => ({ ...current, books: current.books.filter((book) => book.name !== b.name) }))
+                  }
+                >
+                  {remove}
+                </button>
+              )}
+              {b.items.map((item) => (
+                <div className="ft-actions" key={item.id}>
+                  <a href={item.href}>{item.title}</a>
+                  <button onClick={() => toggle(b.name, item.id)}>{remove}</button>
+                </div>
+              ))}
+            </div>
+          ))}
+        </div>
+      </div>
+      <div hidden={view !== 1}>
+        <Exports key={file?.name} p={p} notes={notes} file={file} />
+      </div>
+      <div hidden={view !== 2}>
+        <Teaching p={p} recording={recording} set={live} />
+      </div>
+    </section>
+  )
+}
