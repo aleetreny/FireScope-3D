@@ -1,0 +1,133 @@
+.fa-vision {
+  padding: 14px;
+  color: #28372e;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.fa-vision p {
+  margin: 9px 0;
+}
+.fv-switch,
+.fv-check,
+.fv-play,
+.fv-quality {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 8px 0;
+}
+.fa-vision button,
+.fv-switch label,
+.fa-vision select {
+  font: inherit;
+  color: inherit;
+  background: #fffcf4;
+  border: 1px solid #cbc7b9;
+  border-radius: 7px;
+  padding: 7px;
+  cursor: pointer;
+}
+.fv-switch > * {
+  flex: 1 0 auto;
+  text-align: center;
+}
+.fa-vision button[aria-pressed='true'],
+.fv-switch .fv-active {
+  color: #fff;
+  background: #254e44;
+}
+.fa-vision button:disabled {
+  opacity: 0.55;
+  cursor: default;
+}
+.fv-switch label {
+  position: relative;
+  overflow: hidden;
+}
+.fv-switch input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+.fv-switch label:focus-within {
+  outline: 2px solid #825120;
+}
+.fa-vision select,
+.fa-vision canvas {
+  display: block;
+  width: 100%;
+  margin: 8px 0;
+}
+.fa-vision video[hidden] {
+  display: none;
+}
+.fa-vision canvas {
+  background: #232e29;
+  border-radius: 8px;
+  max-height: 320px;
+  object-fit: contain;
+}
+.fa-vision input {
+  accent-color: #245c4b;
+}
+.fv-play input {
+  width: 0;
+  flex: 1;
+}
+.fv-play span,
+.fv-quality b,
+.fv-score {
+  font-variant-numeric: tabular-nums;
+}
+.fv-play span {
+  min-width: 47px;
+  text-align: right;
+}
+.fv-check {
+  flex-wrap: wrap;
+  justify-content: space-between;
+}
+.fv-check label {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+  cursor: pointer;
+}
+.fv-quality {
+  background: #ebe7da;
+  border-radius: 7px;
+  padding: 8px;
+  font-size: 12px;
+}
+.fv-quality div {
+  flex: 1;
+  text-align: center;
+}
+.fv-quality b {
+  display: block;
+  font-size: 15px;
+}
+.fv-score b {
+  font-size: 18px;
+}
+.fv-warn {
+  color: #8b341b;
+  border-left: 3px solid #ae4924;
+  padding-left: 10px;
+}
+.fa-vision summary,
+.fa-vision a,
+.fa-vision small {
+  display: block;
+  margin-top: 8px;
+  font-size: 12px;
+}
+.fa-vision a,
+.fa-vision summary {
+  color: #215847;
+  text-decoration: underline;
+  cursor: pointer;
+}
