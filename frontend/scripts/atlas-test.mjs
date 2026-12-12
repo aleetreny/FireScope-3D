@@ -542,7 +542,7 @@ try {
       assert.equal(await page.evaluate(() => !!window.__atlas.map.getLayer('case-after') && window.__atlas.map.getLayoutProperty('case-after', 'visibility') === 'visible'), false)
       await scene.getByRole('button', { name: /^After/ }).click()
       await page.waitForFunction(() => window.__atlas.map.getLayer('case-after') && window.__atlas.map.getLayoutProperty('case-after', 'visibility') === 'visible')
-      await page.locator('.fa-banner .fa-scene-date', { hasText: '14 Sep 2025' }).waitFor()
+      await page.locator('.fa-banner .fa-scene-date', { hasText: /14 Sept? 2025/ }).waitFor()
       const coords = await page.evaluate(() => window.__atlas.map.getSource('case-after').coordinates)
       const [w, s, e, n] = carolina.scene.bbox
       assert.deepEqual(coords, [[w, n], [e, n], [e, s], [w, s]])
