@@ -1,19 +1,25 @@
+// Records, studies and the optional scientific layer of Fireline Atlas.
+// Everything here is static: files under atlas/ produced by the pipelines (see docs/ATLAS_DATA.md).
 export type Point = [number, number]
 export type Box = [number, number, number, number]
-export type Region = 'europe' | 'spain' | 'effis' | 'world'
-export type Layer = 'terrain' | 'before' | 'after'
+/** Source collection of a record. `incident` marks the two original replays (Larouco, Pinhão);
+ * `gofer` the hourly California reconstructions of GOFER-Combined. */
+export type Collection = 'europe' | 'spain' | 'effis' | 'world' | 'incident' | 'gofer'
+/** How much a record can show: a dated sequence, one outline, or only a location. */
+export type Kind = 'replay' | 'perimeter' | 'point'
 export interface Step {
   time: string
   ha: number
   rings: Point[][]
   quality?: string
   source?: string
-  clouds?: boolean
+  clouds?: boolean | number
   smoke?: number
   info?: string
   missing?: Point[][]
   seen?: number
   delivered?: string
+  reportedHa?: number
 }
 export interface Extras {
   terrain?: boolean
@@ -49,8 +55,19 @@ export interface Entry {
   sequence?: string
   profile?: { png: string; trend: Point[] }
   features?: Extras
-  collection: Region
+  collection: Collection
   rings?: Point[][]
+  /** original replay path (?incident=…) */
+  incident?: string
+  /** GlobFire year of a world record */
+  year?: number
+  bbox?: Box
+  location?: string
+  /** GlobFire: MODIS sinusoidal cells (x,y pairs, south to north then west to east) and their burn
+   * day code from the recorded start (0–253 days, 254 conflicting, 255 no compatible observation) */
+  chronicle?: { xy: Int32Array; d: Uint8Array }
+  /** GlobFire: FIRMS days inside the perimeter: [day, platforms, first min, last min, count, peak FRP MW | null] */
+  signals?: [number, number, number, number, number, number | null][]
 }
 interface Scene {
   date: string
@@ -60,7 +77,7 @@ interface Scene {
 export interface Context {
   bbox: Box
   terrain?: { minM: number; maxM: number; zoom: number }
-  weather?: { start: string; rows: (number | null)[][]; lat: number; lon: number; url: string }
+  weather?: { start: string; rows: (number | null)[][]; lat: number; lon: number; url: string; fields?: string[] }
   before?: Scene
   after?: Scene
 }
@@ -84,29 +101,248 @@ export interface World {
   years: Year[]
   notes: string
 }
-export interface WorldYear {
-  grid: [number, number, number][]
-  events: Entry[]
+
+// ---------- the scientific layer (atlas/lab, see docs/ATLAS_LAB_CONTRACT.md) ----------
+export interface LabFlags {
+  analysis?: boolean
+  imagery?: boolean
+  after?: boolean
+  land?: boolean
+  thermal?: boolean
+  /** older name, kept for files written before the contract settled */
+  baseline?: boolean
 }
-export interface Geography {
-  countries: [string, number, number, number, Point[][]][]
-  cities: [string, number, number, number][]
+export interface LabScene {
+  date?: string
+  source?: string
+  coverage?: number
+  relation?: 'before' | 'reference' | 'after' | string
+  products?: string[]
+  unclearFraction?: number
+  /** composites: the acquisition date of each tile */
+  dates?: string[]
 }
-export const assets = import.meta.env.BASE_URL + 'atlas/'
+export interface AnalysisStep {
+  time: string
+  ha: number | null
+  deltaHa: number | null
+  intervalH: number | null
+  meanSlopeDeg: number | null
+  meanElevationM: number | null
+  perimeterKm: number | null
+  windKmh: number | null
+  windFromDeg: number | null
+  tempC: number | null
+  rhPct: number | null
+  rainMm: number | null
+  coverPct?: Record<string, number> | null
+  coverSamples?: number
+  totalSamples?: number
+}
+/** FIRMS detection: UTC time, lon, lat, FRP (MW), sensor, satellite, confidence. */
+export type Thermal = [string, number, number, number | null, string, string, string | number]
+export interface Analysis {
+  image?: LabScene
+  after?: LabScene
+  terrain?: { minM: number | null; maxM: number | null; meanM: number | null; meanSlopeDeg: number | null }
+  steps: AnalysisStep[]
+  thermal?: Thermal[]
+  thermalSources?: { url: string; sha256?: string }[]
+  source?: string
+}
+export interface Spectral {
+  source?: string
+  dates?: string[]
+  mappedPixels?: number
+  validPixels?: number
+  medianDNBR?: number | null
+  q10?: number | null
+  q90?: number | null
+  validFraction?: number | null
+}
+export interface BenchScore {
+  brier?: number
+  growthBrier?: number
+  iou?: number
+}
+export interface BenchHorizon {
+  horizon: number
+  candidates?: number
+  trainPairs?: number
+  calibrationPairs?: number
+  testPairs?: number
+  testActivations?: number
+  visible?: number
+  scores?: Record<string, BenchScore>
+  versusPersistence?: Record<string, { observed: number; lower: number; upper: number }>
+  envelopes?: { level: number; status?: string; radiusM?: number; covered?: number; total?: number }[]
+  delay?: Record<string, number>
+}
+export interface Benchmark {
+  status?: string
+  scope?: string
+  protocol?: string
+  summary?: BenchHorizon[]
+  records?: unknown[]
+}
+
+let base = import.meta.env.BASE_URL + 'atlas/'
+export const assets = base
+/** Workers resolve relative URLs against their own script: give them the page's absolute data folder. */
+export function setBase(url: string) {
+  base = url
+}
+export const dataUrl = (path: string) => base + path
+/** Static files may be stored gzip-compressed under their own name (Pages serves them as is):
+ * the gzip magic decides, so compressed and plain copies both work. */
+export async function unzip(buf: ArrayBuffer): Promise<ArrayBuffer> {
+  const head = new Uint8Array(buf, 0, Math.min(2, buf.byteLength))
+  if (head[0] !== 0x1f || head[1] !== 0x8b) return buf
+  return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+}
+const parse = async (r: Response) => JSON.parse(new TextDecoder().decode(await unzip(await r.arrayBuffer())))
 export const json = async <T>(path: string, signal?: AbortSignal): Promise<T> => {
-  const r = await fetch(assets + path, { signal })
+  const r = await fetch(base + path, { signal })
   if (!r.ok) throw new Error('Could not load ' + path + ' (HTTP ' + r.status + ')')
-  return r.json()
+  return parse(r)
 }
+async function optional<T>(path: string, signal?: AbortSignal): Promise<T | undefined> {
+  try {
+    const r = await fetch(base + path, { signal })
+    if (!r.ok || !/json|gzip|octet/.test(r.headers.get('content-type') ?? 'json')) return undefined
+    return (await parse(r)) as T
+  } catch (e) {
+    if (signal?.aborted) throw e
+    return undefined
+  }
+}
+let labIndex: Promise<Record<string, LabFlags>> | undefined
+/** Flags per record for the optional scientific layer. Absent file means no flags. */
+export function lab(): Promise<Record<string, LabFlags>> {
+  labIndex ??= optional<Record<string, LabFlags>>('lab/index.json').then((v) => (v && typeof v === 'object' ? v : {}))
+  return labIndex
+}
+export async function analysis(id: string, signal?: AbortSignal): Promise<Analysis | undefined> {
+  const flags = (await lab())[id]
+  if (!flags?.analysis) return
+  const a = await optional<Analysis>('lab/' + id + '/analysis.json', signal)
+  return a && Array.isArray(a.steps) ? a : undefined
+}
+export const spectral = (id: string, signal?: AbortSignal) => optional<Spectral>('lab/' + id + '/spectral.json', signal)
+export const labUrl = (id: string, file: string) => base + 'lab/' + id + '/' + file
+let bench: Promise<Benchmark | undefined> | undefined
+export function benchmark() {
+  bench ??= optional<Benchmark>('lab/benchmark.json').then((b) => (b && Array.isArray(b.summary) ? b : undefined))
+  return bench
+}
+
+// ---- GOFER-Combined: hourly California reconstructions (lab/gofer) ----
+export interface GoferRecord {
+  id: string
+  name: string
+  country: string
+  lat: number
+  lon: number
+  bbox: Box
+  width: number
+  start: string
+  end: string
+  ha: number
+  steps: number
+  source: string
+  url: string
+  credit?: string
+  license?: string
+  weather?: boolean
+  imagery?: boolean
+}
+export interface GoferStep {
+  time: string
+  ha: number
+  perimeterKm?: number
+  /** indices toggled at this hour, consumed in order from changes.bin */
+  count: number
+  /** mapped cells after the toggles: the decoding check */
+  cells: number
+  departed?: number
+}
+let goferIndex: Promise<GoferRecord[]> | undefined
+/** The California reconstructions, or none when the companion product is not published. */
+export function gofer(): Promise<GoferRecord[]> {
+  goferIndex ??= optional<{ records?: GoferRecord[] }>('lab/gofer/index.json').then((v) =>
+    Array.isArray(v?.records) ? v.records.filter((r) => r && r.id && Array.isArray(r.bbox) && r.width > 0 && r.steps > 1) : [],
+  )
+  return goferIndex
+}
+export const goferEntry = (r: GoferRecord): Entry => ({
+  collection: 'gofer',
+  id: r.id,
+  name: r.name + (/(fires?|complex)$/i.test(r.name) ? '' : / and /.test(r.name) ? ' Fires' : ' Fire'),
+  country: r.country,
+  location: 'California',
+  lat: r.lat,
+  lon: r.lon,
+  start: r.start,
+  end: r.end,
+  ha: r.ha,
+  source: r.source || 'GOFER-Combined',
+  url: r.url,
+  credit: r.credit,
+  license: r.license,
+  steps: r.steps,
+  file: '',
+  bbox: r.bbox,
+  tags: ['California', 'hourly', 'GOES'],
+  notes:
+    'Hourly extent reconstructed from geostationary GOES-16/17 fire detections (GOFER-Combined). Each hour is an estimate of the mapped extent, not a ground survey; cells can leave the extent when the reconstruction revises it.',
+})
+export const goferUrl = (id: string, file: string) => base + 'lab/gofer/' + id + '/' + file
+/** Bytes of a file that may be stored gzip-compressed (Pages serves .gz as is). */
+export async function gunzipped(path: string, signal?: AbortSignal): Promise<ArrayBuffer> {
+  const r = await fetch(base + path, { signal })
+  if (!r.ok) throw new Error('Could not load ' + path + ' (HTTP ' + r.status + ')')
+  return unzip(await r.arrayBuffer())
+}
+export async function goferStudy(r: GoferRecord, signal?: AbortSignal) {
+  const dir = 'lab/gofer/' + r.id + '/'
+  const [steps, changes, weather, before, terrain] = await Promise.all([
+    json<GoferStep[]>(dir + 'steps.json', signal),
+    fetch(base + dir + 'changes.bin', { signal }).then((x) => {
+      if (!x.ok) throw new Error('Could not load the hourly changes (HTTP ' + x.status + ')')
+      return x.arrayBuffer()
+    }),
+    r.weather ? optional<NonNullable<Context['weather']>>(dir + 'weather.json', signal) : undefined,
+    r.imagery ? optional<LabScene>(dir + 'before.json', signal) : undefined,
+    optional<{ zoom: number; minM: number; maxM: number }>(dir + 'terrain.json', signal),
+  ])
+  return { steps, changes: new Uint32Array(changes, 0, changes.byteLength >> 2), weather, before, terrain }
+}
+/** FIRMS detections around a reconstruction, loaded after the replay opens. */
+export async function goferThermal(id: string, signal?: AbortSignal): Promise<{ thermal: Thermal[]; sources?: { url: string; sha256?: string }[] } | undefined> {
+  try {
+    const buf = await gunzipped('lab/gofer/' + id + '/thermal.json.gz', signal)
+    const v = JSON.parse(new TextDecoder().decode(buf))
+    return Array.isArray(v?.thermal) ? v : undefined
+  } catch (e) {
+    if (signal?.aborted) throw e
+    return undefined
+  }
+}
+
 export const n = (value: number) => Math.round(value).toLocaleString('en-US')
 export const area = (ha: number) =>
   !ha ? 'Area unavailable' : (ha < 0.01 ? '<0.01' : ha < 1 ? ha.toFixed(2) : n(ha)) + ' ha'
+/** Short hectares for chips and labels: 1.2k ha, 3.1M ha. */
+export const haShort = (ha: number) =>
+  ha >= 1e6 ? (ha / 1e6).toFixed(ha >= 1e7 ? 0 : 1) + 'M ha' : ha >= 1e4 ? Math.round(ha / 1e3) + 'k ha' : ha >= 1000 ? (ha / 1e3).toFixed(1) + 'k ha' : area(ha)
+export const short = (v: number) =>
+  v >= 1e6 ? (v / 1e6).toFixed(v >= 1e7 ? 0 : 1) + 'M' : v >= 1e4 ? Math.round(v / 1e3) + 'k' : v >= 1000 ? (v / 1e3).toFixed(1) + 'k' : String(Math.round(v))
 const names = new Intl.DisplayNames('en', { type: 'region' })
-export const country = (c: string) => (/^[A-Z]{2}$/.test(c) ? (names.of(c) ?? c) : c)
+export const country = (c: string) => (/^[A-Z]{2}$/.test(c) && c !== 'ZZ' ? (names.of(c) ?? c) : c === 'ZZ' ? 'Unassigned' : c)
 export const plain = (s: string) =>
   s
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
 export function when(s: string) {
   if (!s || s.length < 10 || !Number.isFinite(Date.parse(s))) return s || 'Undated'
@@ -122,22 +358,28 @@ export const range = (r: Entry) =>
   !r.end || r.start.slice(0, 10) === r.end.slice(0, 10)
     ? when(r.start.slice(0, 10))
     : when(r.start.slice(0, 10)) + ' – ' + when(r.end.slice(0, 10))
-const folders = { europe: 'euro-atlas/', spain: 'spain-atlas/', world: 'global-atlas/' }
-export async function records(collection: 'spain' | 'europe', signal: AbortSignal) {
-  const list = await json<Entry[]>(folders[collection] + 'index.json', signal)
-  const extras = collection === 'europe' ? await json<Record<string, Extras>>('context/index.json', signal) : {}
-  const profiles =
-    collection === 'europe' ? await json<Record<string, Entry['profile']>>('context/profiles.json', signal) : {}
-  const enriched: Entry[] = list.map((row) => ({
+export const kindOf = (r: Entry): Kind => (r.incident || r.steps > 1 ? 'replay' : r.steps ? 'perimeter' : 'point')
+export const year = (r: Entry) => Number(r.start.slice(0, 4))
+
+export const folders = { europe: 'euro-atlas/', spain: 'spain-atlas/', world: 'global-atlas/' }
+/** The 258 research records and the Ourense EMS series. */
+export async function research(signal?: AbortSignal) {
+  const [list, extras, profiles] = await Promise.all([
+    json<Entry[]>('euro-atlas/index.json', signal),
+    json<Record<string, Extras>>('context/index.json', signal),
+    optional<Record<string, Entry['profile']>>('context/profiles.json', signal),
+  ])
+  const rows: Entry[] = list.map((row) => ({
     ...row,
-    collection,
-    profile: profiles[row.id],
+    collection: 'europe',
+    profile: profiles?.[row.id],
     features: extras[row.id],
-    file: row.file ? folders[collection] + row.file : '',
+    file: row.file ? folders.europe + row.file : '',
   }))
-  if (collection === 'europe') enriched.push(ourense)
-  return enriched
+  rows.push(ourense)
+  return rows
 }
+
 export async function getStudy(row: Entry, signal: AbortSignal): Promise<Study> {
   if (row.collection === 'effis' && row.steps) {
     const batch = await json<Record<string, Point[][]>>(row.file, signal)
@@ -176,7 +418,23 @@ export function extent(steps: Step[], loc: Entry): Box {
   const half = Math.max((e - w) * cos, n - s, 0.02) * 0.62
   return [x - half / cos, y - half, x + half / cos, y + half]
 }
-export function km(a: Entry, b: Entry) {
+/** Tight bounds of the mapped outlines, or undefined without any. */
+export function bounds(steps: Step[]): Box | undefined {
+  let w = Infinity,
+    s = Infinity,
+    e = -Infinity,
+    n = -Infinity
+  for (const step of steps)
+    for (const ring of step.rings)
+      for (const [x, y] of ring) {
+        if (x < w) w = x
+        if (x > e) e = x
+        if (y < s) s = y
+        if (y > n) n = y
+      }
+  return Number.isFinite(w) ? [w, s, e, n] : undefined
+}
+export function km(a: { lat: number; lon: number }, b: { lat: number; lon: number }) {
   const u = Math.PI / 180
   const h =
     Math.sin(((a.lat - b.lat) * u) / 2) ** 2 +
@@ -207,6 +465,7 @@ export function neighbours(ref: Entry, all: Entry[]) {
     if (
       row.id === 'ourense' ||
       !row.steps ||
+      row.incident ||
       row.id === ref.id ||
       row.related?.includes(ref.id) ||
       ref.related?.includes(row.id)
@@ -241,14 +500,64 @@ export const ourense: Entry = {
   notes:
     'Several fires in a fixed study window. The area varies with image coverage. Delivery is the timestamp of this map version. Earlier versions may have existed.',
 }
+/** The two original replays, reached through ?incident=…. */
+export const incidents: Entry[] = [
+  {
+    id: 'larouco-2025-08',
+    incident: 'larouco-2025-08',
+    name: 'Larouco wildfire',
+    location: 'Ourense, Galicia',
+    collection: 'incident',
+    country: 'ES',
+    lon: -7.05356,
+    lat: 42.44171,
+    bbox: [-7.30984, 42.23138, -6.78709, 42.60866],
+    start: '2025-08-13T20:00:00Z',
+    end: '2025-08-27T12:00:00Z',
+    ha: 33132,
+    steps: 2,
+    file: '',
+    source: 'Copernicus EMS · NASA FIRMS · Meteosat · Sentinel-2',
+    url: 'https://mapping.emergency.copernicus.eu/activations/EMSR837/',
+    notes: 'Full 3D reconstruction from open satellite data: hourly arrival times, satellite detections, fire power and dated EMS perimeters.',
+  },
+  {
+    id: 'pinhao-2019-03-01',
+    incident: 'pinhao-2019-03-01',
+    name: 'Pinhão cell burn',
+    location: 'Torre do Pinhão, Vila Real',
+    collection: 'incident',
+    country: 'PT',
+    lon: -7.614828,
+    lat: 41.393844,
+    start: '2019-03-01T12:33:00Z',
+    end: '2019-03-01T12:48:00Z',
+    ha: 0.2272,
+    steps: 2,
+    file: '',
+    source: 'BurnedAreaUAV v1.1 · drone video',
+    url: 'https://zenodo.org/records/7944963',
+    notes: 'Prescribed burn filmed by a drone for 15 minutes. The replay segments flames and burned ground frame by frame.',
+  },
+]
+
+export function series(steps: Step[], delivery = false) {
+  const t = steps.map((s) => Date.parse(delivery ? s.delivered! : s.time))
+  return steps.map((s, i) => {
+    const hours = (t[i] - t[0]) / 3600000
+    const gap = i ? (t[i] - t[i - 1]) / 3600000 : 0
+    const rate = gap > 0 ? (s.ha - steps[i - 1].ha) / gap : 0
+    return { hours, gap, ha: s.ha, rate, time: delivery ? s.delivered! : s.time, t: t[i] }
+  })
+}
+
+// ---------- compact rows of the large registers (decoded in the corpus worker) ----------
 type Scar = [string, string, string, string, string, string, number, number, number, string, number, number, number]
-export async function effis(signal: AbortSignal): Promise<Entry[]> {
-  const [all, studies] = await Promise.all([
-    json<Scar[]>('effis/index.json', signal),
-    json<Entry[]>('euro-atlas/index.json', signal),
-  ])
-  const links = new Map(studies.filter((r) => r.effisId).map((r) => [r.effisId, r.id]))
-  return all.map(([id, cc, town, province, start, end, ha, lon, lat, cover, pct, natura, batch]) => ({
+export function effisEntry(
+  [id, cc, town, province, start, end, ha, lon, lat, cover, pct, natura, batch]: Scar,
+  sequence?: string,
+): Entry {
+  return {
     id: 'effis-' + id,
     effisId: Number(id),
     name: town !== 'N.A.' ? town : province !== 'N.A.' ? province + ' · ' + id : 'EFFIS ' + id,
@@ -264,7 +573,9 @@ export async function effis(signal: AbortSignal): Promise<Entry[]> {
     file: ha ? 'effis/' + batch + '.json' : '',
     steps: ha ? 1 : 0,
     url: 'https://forest-fire.emergency.copernicus.eu/applications/data-and-services',
-    sequence: links.get(Number(id)),
+    sequence,
+    credit: 'EFFIS/WILDFIRE Database © European Union, 1995–2026, European Commission JRC',
+    license: 'CC BY 4.0',
     quality: 'Satellite mapping dates · may include prescribed burns',
     notes: !ha
       ? 'Degenerate source geometry. No usable area or outline.'
@@ -273,111 +584,6 @@ export async function effis(signal: AbortSignal): Promise<Entry[]> {
         (natura > 100 || natura < 0
           ? 'Natura 2000 value outside 0–100% in source.'
           : 'Natura 2000 overlap ' + natura + '%.'),
-  }))
-}
-async function binary(file: string, signal: AbortSignal) {
-  const response = await fetch(assets + file, { signal })
-  if (!response.ok) throw Error('Could not retrieve ' + file)
-  return response.arrayBuffer()
-}
-export async function worldYear(year: number, signal: AbortSignal) {
-  const [index, data, points, geocodes, cc] = await Promise.all([
-    json<World>('global-atlas/index.json', signal),
-    json<WorldYear>('global-atlas/' + year + '.json', signal),
-    binary('points/' + year + '.bin', signal),
-    binary('countries/' + year + '.bin', signal),
-    json<string[]>('geography/countries.json', signal),
-  ])
-  const info = index.years.find((r) => r.year === year)!
-  const buf = new DataView(points),
-    countries = new Uint8Array(geocodes)
-  const byId = new Map(data.events.map((e) => [e.id, e]))
-  const epoch = Date.UTC(year, 0, 1),
-    day = (d: number) => new Date(epoch + 86400000 * d).toISOString().slice(0, 10)
-  const cells = new Uint16Array(info.count)
-  let off = 0
-  data.grid.forEach((c, i) => {
-    cells.fill(i, off, off + c[2])
-    off += c[2]
-  })
-  if (buf.byteLength !== 16 * off || off !== info.count || off !== countries.length || data.grid.length >= 65536)
-    throw Error('The annual event register and map do not match.')
-  const regions = [...new Set(countries)].map((i) => cc[i])
-  function read(i: number): Entry {
-    const p = i * 16,
-      id = String(buf.getUint32(p, true)),
-      [x, y] = data.grid[cells[i]]
-    const outline = byId.get(id)
-    return {
-      collection: 'world',
-      id,
-      name: 'GlobFire #' + id,
-      country: cc[countries[i]],
-      source: 'JRC / GWIS · GlobFire',
-      url: index.url,
-      ha: buf.getUint32(p + 4, true),
-      start: day(buf.getUint16(p + 8, true)),
-      end: day(buf.getUint16(p + 10, true)),
-      lon: x - 0.5 + buf.getUint16(p + 12, true) / 65535,
-      lat: y - 0.5 + buf.getUint16(p + 14, true) / 65535,
-      file: '',
-      steps: outline ? 1 : 0,
-      rings: outline?.rings,
-      notes:
-        'Satellite-derived event. Country estimated from a representative point. ' +
-        (outline
-          ? 'Simplified exterior rings may omit islands and holes.'
-          : 'Point only. The full perimeter is in the annual source file.'),
-    }
   }
-  const sample: Entry[] = []
-  const pos = new Map<number, number>()
-  for (let i = 0; i < off; i++) {
-    const id = buf.getUint32(i * 16, true)
-    if (byId.has(String(id))) {
-      pos.set(id, i)
-      sample.push(read(i))
-    }
-  }
-  const find = (id: string) => {
-    const key = Number(id)
-    if (!Number.isInteger(key)) return
-    if (pos.has(key)) return read(pos.get(key)!)
-    for (let i = 0; i < off; i++) if (buf.getUint32(i * 16, true) === key) return read(i)
-  }
-  function filter(code: string, min: number, query: string, cell: number, onlyOutlines: boolean, order: string) {
-    const region = cc.indexOf(code),
-      q = query.replace(/^#/, ''),
-      count = new Uint32Array(data.grid.length)
-    const indices = new Uint32Array(off)
-    let length = 0
-    for (let i = 0; i < off; i++) {
-      if ((code && countries[i] !== region) || buf.getUint32(i * 16 + 4, true) < min) continue
-      if (onlyOutlines && !pos.has(buf.getUint32(i * 16, true))) continue
-      if (q && !String(buf.getUint32(i * 16, true)).includes(q)) continue
-      count[cells[i]]++
-      if (cell === -1 || cells[i] === cell) indices[length++] = i
-    }
-    const ids = indices.subarray(0, length)
-    const rank =
-      order === 'date' ? (i: number) => buf.getUint16(i * 16 + 8, true) : (i: number) => buf.getUint32(i * 16 + 4, true)
-    ids.sort((i, j) => rank(j) - rank(i))
-    const grid: WorldYear['grid'] = []
-    data.grid.forEach(([x, y], i) => {
-      if (count[i]) grid.push([x, y, count[i]])
-    })
-    return { grid, length, at: (i: number) => read(ids[i]) }
-  }
-  return { info, years: index.years, grid: data.grid, regions, sample, filter, find }
 }
-export type Registry = Awaited<ReturnType<typeof worldYear>>
-
-export function series(steps: Step[], delivery = false) {
-  const t = steps.map((s) => Date.parse(delivery ? s.delivered! : s.time))
-  return steps.map((s, i) => {
-    const hours = (t[i] - t[0]) / 3600000
-    const gap = i ? (t[i] - t[i - 1]) / 3600000 : 0
-    const rate = gap > 0 ? (s.ha - steps[i - 1].ha) / gap : 0
-    return { hours, gap, ha: s.ha, rate, time: delivery ? s.delivered! : s.time }
-  })
-}
+export type { Scar }

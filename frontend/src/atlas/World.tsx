@@ -1,0 +1,483 @@
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Icon } from '../components/Icon'
+import { useLayout } from '../lib/layout'
+import { corpus, type CorpusFilter, type Hist, type LayerId, type ListRow, type Totals } from './corpus'
+import { area, bounds, country, getStudy, haShort, n, range, short, type Entry } from './data'
+import type { Engine, Hover } from './map/engine'
+import type { Go } from './Atlas'
+
+const LAYERS: { id: LayerId; label: string; hint: string }[] = [
+  { id: 'replay', label: 'Dated replays', hint: 'Fires with dated maps you can play on 3D terrain' },
+  { id: 'scar', label: 'Burn scars', hint: 'EFFIS, Spanish archives and single research perimeters' },
+  { id: 'event', label: 'Satellite events', hint: 'GlobFire: every MODIS burned-area event of one year, worldwide' },
+]
+export const FIRST_YEAR = 2000,
+  LAST_YEAR = 2026,
+  WORLD_YEARS: [number, number] = [2002, 2025]
+
+export function parseLayers(q: URLSearchParams, phone: boolean): LayerId[] {
+  const raw = q.get('layers')
+  if (raw != null) return LAYERS.map((l) => l.id).filter((id) => raw.split(',').includes(id))
+  const legacy = q.get('atlas')
+  if (legacy === 'world') return ['replay', 'scar', 'event']
+  return phone ? ['replay', 'scar'] : ['replay', 'scar', 'event']
+}
+export function parseFilter(q: URLSearchParams): CorpusFilter {
+  const y = Number(q.get('year'))
+  const legacyWorld = q.get('atlas') === 'world'
+  return {
+    year: Number.isInteger(y) && y >= FIRST_YEAR && y <= LAST_YEAR && !legacyWorld ? y : legacyWorld && y ? y : null,
+    minHa: Math.max(0, Number(q.get('min')) || 0),
+    country: /^[A-Z]{2}$/.test(q.get('country') ?? '') ? q.get('country')! : '',
+  }
+}
+/** The GlobFire year on show: the chosen year when it has a register, else the latest. */
+export const worldYear = (f: CorpusFilter, q: URLSearchParams) => {
+  const y = f.year ?? Number(q.get('gy'))
+  return y >= WORLD_YEARS[0] && y <= WORLD_YEARS[1] ? y : WORLD_YEARS[1]
+}
+
+interface Props {
+  engine: Engine
+  q: URLSearchParams
+  go: Go
+  open: (row: Pick) => void
+  ready: boolean
+}
+export interface Pick {
+  id: string
+  incident?: string
+  steps: number
+  year?: number
+  lon?: number
+  lat?: number
+}
+
+export default function World({ engine, q, go, open, ready }: Props) {
+  const layout = useLayout()
+  const phone = layout === 'phone'
+  const layers = useMemo(() => parseLayers(q, phone), [q, phone])
+  const filter = useMemo(() => parseFilter(q), [q])
+  const gy = worldYear(filter, q)
+  const [view, setView] = useState<{ list: ListRow[]; counts: Partial<Record<LayerId, number>> }>({ list: [], counts: {} })
+  const [hist, setHist] = useState<Hist>({})
+  const [totals, setTotals] = useState<Totals>()
+  const [loading, setLoading] = useState<Record<string, string>>({})
+  const [hover, setHover] = useState<Hover | null>(null)
+  const [limit, setLimit] = useState(40)
+  const [sheet, setSheet] = useState(false)
+  const pick = q.get('pick')
+  const [selected, setSelected] = useState<{ id: string; row?: Entry; error?: string }>()
+  const filterKey = JSON.stringify(filter)
+  const moving = useRef(0)
+
+  // the floating cards cover part of the map: camera moves keep targets clear of them
+  useEffect(() => {
+    engine.setInsets(phone ? { top: 0, right: 0, bottom: 150, left: 0 } : { top: 0, right: 0, bottom: 100, left: layout === 'tablet' ? 312 : 352 })
+  }, [engine, phone, layout])
+
+  // load the registers each visible layer needs
+  useEffect(() => {
+    if (!ready) return
+    const off = corpus.on((p) => {
+      const key = p.name === 'world' ? 'event' : p.name
+      setLoading((s) => {
+        const next = { ...s }
+        if (p.state === 'loading') next[key] = p.name === 'world' ? 'GlobFire ' + p.year : p.name === 'effis' ? 'EFFIS burn scars' : p.name === 'spain' ? 'Spanish archives' : 'records'
+        else if (p.state === 'error') next[key] = 'error: ' + p.message
+        else delete next[key]
+        return next
+      })
+      if (p.hist) setHist(p.hist)
+      if (p.totals) setTotals(p.totals)
+      if (p.state === 'ready') refresh()
+    })
+    if (layers.includes('scar')) corpus.load('effis').then(() => corpus.load('spain')).catch(() => {})
+    if (layers.includes('event')) corpus.load('world', gy).catch(() => {})
+    return off
+  }, [ready, layers.join(), gy]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    if (!ready) return
+    corpus.filter(filter).then(({ hist, totals }) => {
+      setHist(hist)
+      setTotals(totals)
+      refresh()
+    })
+  }, [ready, filterKey]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the clustered corpus follows the camera
+  const layersRef = useRef(layers)
+  layersRef.current = layers
+  const limitRef = useRef(limit)
+  limitRef.current = limit
+  const busy = useRef(false)
+  const again = useRef(false)
+  function refresh() {
+    if (busy.current) {
+      again.current = true
+      return
+    }
+    busy.current = true
+    corpus
+      .view(engine.viewBox(), engine.map.getZoom(), layersRef.current, limitRef.current)
+      .then((v) => {
+        engine.setCorpus(v.clusters)
+        setView({ list: v.list, counts: v.counts })
+      })
+      .catch(() => {})
+      .finally(() => {
+        busy.current = false
+        if (again.current) {
+          again.current = false
+          refresh()
+        }
+      })
+  }
+  useEffect(() => {
+    if (!ready) return
+    const map = engine.map
+    let last = 0
+    const onMove = () => {
+      const now = performance.now()
+      if (now - last > 140) {
+        last = now
+        refresh()
+      }
+      clearTimeout(moving.current)
+      moving.current = window.setTimeout(refresh, 160)
+    }
+    map.on('move', onMove)
+    engine.onHover = setHover
+    refresh()
+    return () => {
+      map.off('move', onMove)
+      engine.onHover = undefined
+      clearTimeout(moving.current)
+    }
+  }, [ready, engine, layers.join(), limit]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // clicks on the globe
+  useEffect(() => {
+    engine.onPick = (p) => {
+      if (p.cluster >= 0) {
+        corpus.expand(p.layer, p.cluster).then((z) => {
+          const target = Math.min(16, Math.max(engine.map.getZoom() + 1.2, (z ?? engine.map.getZoom() + 2) + 0.35))
+          engine.map.easeTo({ center: p.lngLat, zoom: target, duration: 900, essential: true })
+        })
+        return
+      }
+      corpus.entry(p.ref).then((row) => {
+        if (!row) return
+        if (row.incident || row.steps > 1) open({ id: row.id, incident: row.incident, steps: row.steps, year: row.year, lon: row.lon, lat: row.lat })
+        else go({ pick: row.id, gy: row.year ? String(row.year) : undefined })
+      })
+    }
+    return () => {
+      engine.onPick = undefined
+    }
+  }, [engine, open, go])
+
+  // the picked record: outline on the globe, card in the panel
+  useEffect(() => {
+    if (!ready) return
+    if (!pick) {
+      setSelected(undefined)
+      engine.select(null)
+      return
+    }
+    const c = new AbortController()
+    setSelected({ id: pick })
+    corpus
+      .record(pick, Number(q.get('gy')) || undefined)
+      .then(async (row) => {
+        if (c.signal.aborted) return
+        if (!row) {
+          setSelected({ id: pick, error: 'This record is absent from the loaded registers.' })
+          return
+        }
+        setSelected({ id: pick, row })
+        let rings = row.rings
+        if (!rings && row.steps && row.file) {
+          try {
+            rings = (await getStudy(row, c.signal)).steps.at(-1)?.rings
+          } catch {
+            /* the card still shows the record */
+          }
+        }
+        if (c.signal.aborted) return
+        engine.select(rings ?? null, [row.lon, row.lat])
+        const b = rings && bounds([{ rings, time: '', ha: 0 }])
+        if (b) engine.flyToBox(b, { maxZoom: 14, pitch: Math.max(engine.map.getPitch(), 35), duration: 2200, extra: 70 })
+        else engine.flyTo([row.lon, row.lat], 11, { pitch: 30 })
+      })
+      .catch((e) => !c.signal.aborted && setSelected({ id: pick, error: e.message }))
+    return () => c.abort()
+  }, [ready, pick]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const toggle = (id: LayerId) => {
+    const next = layers.includes(id) ? layers.filter((l) => l !== id) : [...layers, id]
+    go({ layers: LAYERS.map((l) => l.id).filter((l) => next.includes(l)).join(',') || 'none' }, true)
+  }
+  const openRow = (r: ListRow) => {
+    if (r.incident || r.steps > 1) open({ id: r.id, incident: r.incident, steps: r.steps, year: r.year })
+    else go({ pick: r.id, gy: r.year ? String(r.year) : undefined })
+  }
+  const busyText = Object.values(loading).filter((v) => !v.startsWith('error'))
+  const failed = Object.values(loading).filter((v) => v.startsWith('error'))
+  const totalOf = (id: LayerId) => (id === 'event' ? (totals?.worldYear === gy ? totals.event : undefined) : totals?.[id])
+
+  const panel = (
+    <>
+      {selected && <Selected sel={selected} onClose={() => go({ pick: undefined, gy: q.get('gy') ?? undefined })} onOpen={(r) => open({ id: r.id, steps: r.steps, year: r.year, incident: r.incident })} />}
+      <section className="fa-layers" aria-label="Map layers">
+        {LAYERS.map((l) => {
+          const on = layers.includes(l.id)
+          const total = totalOf(l.id)
+          return (
+            <button key={l.id} className={'fa-chip ' + l.id + (on ? ' on' : '')} aria-pressed={on} title={l.hint} onClick={() => toggle(l.id)}>
+              <i />
+              <span>
+                {l.label}
+                {l.id === 'event' && <em> · {gy}</em>}
+              </span>
+              <b>{on && view.counts[l.id] != null ? short(view.counts[l.id]!) : total != null ? short(total) : '…'}</b>
+            </button>
+          )
+        })}
+      </section>
+      <div className="fa-filters">
+        <span className="fa-inview" aria-live="polite">
+          {n(Object.entries(view.counts).reduce((a, [, v]) => a + (v ?? 0), 0))} records in view
+        </span>
+        {filter.country && (
+          <button className="fa-pill" onClick={() => go({ country: undefined })}>
+            {country(filter.country)} ×
+          </button>
+        )}
+        <select aria-label="Minimum area" value={filter.minHa} onChange={(e) => go({ min: e.target.value === '0' ? undefined : e.target.value })}>
+          <option value="0">Any size</option>
+          {[10, 100, 1000, 10000].map((a) => (
+            <option key={a} value={a}>
+              ≥ {n(a)} ha
+            </option>
+          ))}
+        </select>
+      </div>
+      <div className="fa-list" role="list" aria-label="Records in view">
+        {!view.list.length && <p className="fa-empty">{busyText.length ? 'Loading records…' : 'No records here with these filters. Zoom out or change the year.'}</p>}
+        {view.list.map((r) => (
+          <Row key={r.ref} r={r} onOpen={openRow} engine={engine} />
+        ))}
+        {view.list.length >= limit && (
+          <button className="fa-more" onClick={() => setLimit(limit + 60)}>
+            Show more in view
+          </button>
+        )}
+      </div>
+    </>
+  )
+
+  return (
+    <>
+      {(busyText.length > 0 || failed.length > 0) && (
+        <div className="fa-toast" role="status">
+          {failed.length ? (
+            <>Could not load part of the corpus. <button onClick={() => location.reload()}>Retry</button></>
+          ) : (
+            <>
+              <span className="fa-spin" /> Loading {busyText.join(' · ')}…
+            </>
+          )}
+        </div>
+      )}
+      {hover && !phone && <Tip h={hover} />}
+      {phone ? (
+        <div className={'fa-sheet' + (sheet ? ' open' : '')}>
+          <button className="fa-sheet-h" onClick={() => setSheet(!sheet)} aria-expanded={sheet}>
+            <span className="fa-grip" />
+            <b>{selected?.row ? selected.row.name : 'Explore fires'}</b>
+            <small>{n(Object.entries(view.counts).reduce((a, [, v]) => a + (v ?? 0), 0))} in view</small>
+          </button>
+          <Years hist={hist} filter={filter} go={go} gy={gy} layers={layers} />
+          <div className="fa-sheet-body">{panel}</div>
+        </div>
+      ) : (
+        <>
+          <aside className="fa-panel" aria-label="Explore">
+            <header>
+              <h1>Fire history, mapped</h1>
+              <p>
+                {totals ? n(totals.research - 1) : '258'} dated research sequences, {totals?.hourly ? totals.hourly + ' hourly California reconstructions, ' : ''}
+                {totals?.effis ? n(totals.effis) : '109,675'} EFFIS burn scars, {totals?.spain ? n(totals.spain) : '10,956'} Spanish records and 12.6M GlobFire perimeters. Pan the globe or
+                search; open a red marker to replay it in 3D.
+              </p>
+            </header>
+            {panel}
+          </aside>
+          <Years hist={hist} filter={filter} go={go} gy={gy} layers={layers} />
+        </>
+      )}
+    </>
+  )
+}
+
+function Row({ r, onOpen, engine }: { r: ListRow; onOpen: (r: ListRow) => void; engine: Engine }) {
+  const replay = r.incident || r.steps > 1
+  return (
+    <button
+      className={'fa-row ' + r.layer}
+      role="listitem"
+      onClick={() => onOpen(r)}
+      onMouseEnter={() => engine.highlight([r.lon, r.lat], r.steps > 1 || r.incident ? 9 : 5)}
+      onMouseLeave={() => engine.highlight(null)}
+      onFocus={() => engine.highlight([r.lon, r.lat], 6)}
+      onBlur={() => engine.highlight(null)}
+      title={replay ? 'Open the 3D replay' : 'Show this record'}
+    >
+      <i className="fa-dot" />
+      <span className="fa-row-main">
+        <b>{r.name}</b>
+        <small>
+          {r.collection !== 'spain' && r.country ? country(r.country) + ' · ' : ''}
+          {range(r as unknown as Entry)}
+        </small>
+        <small className="fa-src">
+          {r.incident ? '3D reconstruction · ' + r.source.split(' · ')[0] : r.collection === 'gofer' ? n(r.steps) + ' hourly extents · ' + r.source : r.source.split(' · ')[0]}
+          {r.report ? ' · official report' : r.sequence ? ' · has a replay' : ''}
+        </small>
+      </span>
+      <span className="fa-row-side">
+        <b>{r.ha ? haShort(r.ha) : '—'}</b>
+        <small>{r.incident ? 'Replay' : r.collection === 'gofer' ? 'Hourly' : r.steps > 1 ? r.steps + ' maps' : r.steps ? 'Perimeter' : 'Location'}</small>
+      </span>
+    </button>
+  )
+}
+
+function Tip({ h }: { h: Hover }) {
+  const what = h.layer === 'replay' ? ['dated replay', 'dated replays'] : h.layer === 'scar' ? ['burn scar', 'burn scars'] : ['satellite event', 'satellite events']
+  return (
+    <div className="hovertip fa-tip" style={{ left: h.x, top: h.y }}>
+      {h.n > 1 ? (
+        <>
+          <div>
+            <b>{n(h.n)}</b> {what[1]}
+          </div>
+          <div className="c">{haShort(h.ha)} mapped · click to zoom in</div>
+        </>
+      ) : (
+        <>
+          <div>
+            <b>{h.name}</b>
+          </div>
+          <div className="c">
+            {h.date} · {h.ha ? area(h.ha) : 'area unavailable'} · {what[0]}
+          </div>
+        </>
+      )}
+    </div>
+  )
+}
+
+function Selected({ sel, onClose, onOpen }: { sel: { id: string; row?: Entry; error?: string }; onClose: () => void; onOpen: (r: Entry) => void }) {
+  const r = sel.row
+  return (
+    <section className="fa-selected" aria-label="Selected record">
+      <div className="fa-line">
+        <small>{r ? (r.steps > 1 ? 'Dated sequence' : r.steps ? 'Mapped perimeter' : 'Location only') : 'Record'}</small>
+        <button aria-label="Close record" onClick={onClose}>
+          <Icon name="x" size={12} />
+        </button>
+      </div>
+      {sel.error ? (
+        <p role="alert">{sel.error}</p>
+      ) : !r ? (
+        <p>Reading record…</p>
+      ) : (
+        <>
+          <h2>{r.name}</h2>
+          <p className="fa-meta">
+            {r.collection !== 'spain' ? country(r.country) + ' · ' : ''}
+            {range(r)}
+          </p>
+          <div className="fa-kv">
+            <span>
+              Area<b>{area(r.ha)}</b>
+            </span>
+            <span>
+              Source<b>{r.source.split(' · ')[0]}</b>
+            </span>
+            <span>
+              Position<b>{r.lat.toFixed(3)}°, {r.lon.toFixed(3)}°</b>
+            </span>
+          </div>
+          {r.notes && <p className="fa-note">{r.notes}</p>}
+          <div className="fa-actions">
+            {r.steps > 0 || r.rings ? (
+              <button className="btn-red" onClick={() => onOpen(r)}>
+                <Icon name="layers" size={13} /> Open in 3D
+              </button>
+            ) : null}
+            {r.sequence && (
+              <a className="btn-ghost" href={'?case=' + r.sequence}>
+                Replay the dated sequence →
+              </a>
+            )}
+            {r.report && (
+              <a className="btn-ghost" href={r.report} target="_blank" rel="noreferrer">
+                Official report ↗
+              </a>
+            )}
+            <a className="btn-ghost" href={r.url} target="_blank" rel="noreferrer">
+              Source ↗
+            </a>
+          </div>
+        </>
+      )}
+    </section>
+  )
+}
+
+function Years({ hist, filter, go, gy, layers }: { hist: Hist; filter: CorpusFilter; go: Go; gy: number; layers: LayerId[] }) {
+  const years = useMemo(() => Array.from({ length: LAST_YEAR - FIRST_YEAR + 1 }, (_, i) => FIRST_YEAR + i), [])
+  const total = (y: number) => (hist.scar?.[y] ?? 0) + (hist.replay?.[y] ?? 0)
+  const peak = Math.max(1, ...years.map(total))
+  const events = layers.includes('event')
+  const ePeak = Math.max(1, ...years.map((y) => hist.event?.[y] ?? 0))
+  const label = filter.year ?? 'All years'
+  return (
+    <nav className="fa-years" aria-label="Year">
+      <div className="fa-years-h">
+        <b>{label}</b>
+        <small>{filter.year ? n(total(filter.year)) + ' records' + (events && hist.event?.[filter.year] ? ' · ' + short(hist.event[filter.year]) + ' satellite events' : '') : events ? 'Satellite events: ' + gy : 'Pick a year'}</small>
+        {filter.year != null && (
+          <button className="fa-pill" onClick={() => go({ year: undefined, gy: String(filter.year) })}>
+            All years ×
+          </button>
+        )}
+      </div>
+      <div className="fa-bars">
+        {years.map((y) => {
+          const v = total(y),
+            on = filter.year === y
+          return (
+            <button
+              key={y}
+              aria-pressed={on}
+              aria-label={y + ' · ' + n(v) + ' records'}
+              title={y + ' · ' + n(v) + ' records' + (hist.replay?.[y] ? ' · ' + hist.replay[y] + ' replays' : '') + (hist.event?.[y] ? ' · ' + n(hist.event[y]) + ' satellite events' : '')}
+              className={(on ? 'on' : '') + (events && y === gy && !filter.year ? ' gy' : '')}
+              onClick={() => go({ year: on ? undefined : String(y), gy: undefined })}
+            >
+              {events && hist.event?.[y] ? <s style={{ height: (100 * Math.sqrt((hist.event[y] ?? 0) / ePeak)) * 0.9 + '%' }} /> : null}
+              <i style={{ height: v ? Math.max(5, 100 * Math.sqrt(v / peak)) + '%' : 0 }} />
+              {hist.replay?.[y] ? <u /> : null}
+              <span>{y % 5 === 0 || y === LAST_YEAR ? y : ''}</span>
+            </button>
+          )
+        })}
+      </div>
+    </nav>
+  )
+}

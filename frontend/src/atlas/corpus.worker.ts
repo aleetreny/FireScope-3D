@@ -1,0 +1,650 @@
+/// <reference lib="webworker" />
+// The combined corpus off the main thread: loads each register once, clusters what the map shows
+// and answers list, search and record queries. Every answer refers to records by a numeric ref.
+import Supercluster from 'supercluster'
+import {
+  effisEntry,
+  folders,
+  gofer,
+  goferEntry,
+  incidents,
+  json,
+  plain,
+  research,
+  setBase,
+  unzip,
+  type Entry,
+  type Point,
+  type Scar,
+  type World,
+} from './data'
+import type { CorpusFilter, Hist, LayerId, ListRow, Request, Response, ViewResult } from './corpus'
+
+declare const self: DedicatedWorkerGlobalScope
+const post = (m: Response) => self.postMessage(m)
+
+// ---- sources: 0 research · 1 incidents · 2 EFFIS · 3 Spain · 4 GlobFire (one year) ----
+let researchRows: Entry[] = []
+const incidentRows: Entry[] = incidents
+/** hourly California reconstructions, when published */
+let goferRows: Entry[] = []
+let effisRows: Scar[] = []
+let effisLinks = new Map<number, string>()
+let spainRows: Entry[] = []
+let world: { year: number; grid: [number, number, number][]; ids: Uint32Array; ha: Uint32Array; start: Uint16Array; end: Uint16Array; lon: Float32Array; lat: Float32Array; cc: Uint8Array; codes: string[]; outlines: Map<number, { rings: Point[][] }>; url: string } | undefined
+let worldIndex: World | undefined
+
+const SRC = { research: 0, incident: 1, effis: 2, spain: 3, world: 4, gofer: 5 } as const
+const ref = (src: number, i: number) => src * 1e7 + i
+const unref = (r: number) => [Math.floor(r / 1e7), r % 1e7] as const
+
+function entry(r: number): Entry | undefined {
+  const [src, i] = unref(r)
+  if (src === 0) return researchRows[i]
+  if (src === 1) return incidentRows[i]
+  if (src === 2) return effisRows[i] && effisEntry(effisRows[i], effisLinks.get(Number(effisRows[i][0])))
+  if (src === 3) return spainRows[i]
+  if (src === 4 && world && i < world.ids.length) return worldEntry(i)
+  if (src === 5) return goferRows[i]
+}
+const day = (y: number, d: number) => new Date(Date.UTC(y, 0, 1) + 86400000 * d).toISOString().slice(0, 10)
+function worldEntry(i: number): Entry {
+  const w = world!
+  const id = w.ids[i]
+  const outline = w.outlines.get(id)
+  return {
+    collection: 'world',
+    id: String(id),
+    name: 'GlobFire #' + id,
+    country: w.codes[w.cc[i]] ?? 'ZZ',
+    source: 'JRC / GWIS · GlobFire',
+    url: w.url,
+    ha: w.ha[i],
+    start: day(w.year, w.start[i]),
+    end: day(w.year, w.end[i]),
+    lon: w.lon[i],
+    lat: w.lat[i],
+    year: w.year,
+    file: '',
+    steps: outline ? 1 : 0,
+    rings: outline?.rings,
+    credit: 'European Commission JRC, GWIS · GlobFire (MODIS MCD64A1 C6.1)',
+    notes:
+      'Satellite-derived event. Country estimated from a representative point. ' +
+      (outline
+        ? 'Simplified exterior rings may omit islands and holes.'
+        : 'Point only. The full perimeter is in the annual source file.'),
+  }
+}
+
+// ---- compact point table per layer ----
+interface Table {
+  refs: Float64Array
+  lon: Float32Array
+  lat: Float32Array
+  ha: Float64Array
+  year: Uint16Array
+  rank: Float64Array
+  cc: string[]
+  n: number
+}
+function table(n: number): Table {
+  return { refs: new Float64Array(n), lon: new Float32Array(n), lat: new Float32Array(n), ha: new Float64Array(n), year: new Uint16Array(n), rank: new Float64Array(n), cc: new Array(n), n: 0 }
+}
+function push(t: Table, r: number, lon: number, lat: number, ha: number, yr: number, rank: number, cc: string) {
+  const k = t.n++
+  t.refs[k] = r
+  t.lon[k] = lon
+  t.lat[k] = lat
+  t.ha[k] = ha
+  t.year[k] = yr
+  t.rank[k] = rank
+  t.cc[k] = cc
+}
+const tables: Partial<Record<LayerId, Table>> = {}
+const indexes: Partial<Record<LayerId, Supercluster>> = {}
+const kept: Partial<Record<LayerId, Uint32Array>> = {}
+let filter: CorpusFilter = { year: null, minHa: 0, country: '' }
+
+function rebuildTables() {
+  // Dated sequences first: they lead the map and the list.
+  const replay = table(researchRows.length + incidentRows.length + goferRows.length)
+  researchRows.forEach((r, i) => {
+    if (r.steps > 1) push(replay, ref(SRC.research, i), r.lon, r.lat, r.ha, +r.start.slice(0, 4), 1e12 + r.steps * 1e9 + r.ha, r.country)
+  })
+  incidentRows.forEach((r, i) => push(replay, ref(SRC.incident, i), r.lon, r.lat, r.ha, +r.start.slice(0, 4), 2e12 + r.ha, r.country))
+  goferRows.forEach((r, i) => push(replay, ref(SRC.gofer, i), r.lon, r.lat, r.ha, +r.start.slice(0, 4), 1.5e12 + r.ha, r.country))
+  tables.replay = replay
+  const scar = table(researchRows.length + effisRows.length + spainRows.length)
+  researchRows.forEach((r, i) => {
+    if (r.steps <= 1) push(scar, ref(SRC.research, i), r.lon, r.lat, r.ha, +r.start.slice(0, 4), r.ha, r.country)
+  })
+  effisRows.forEach((r, i) => push(scar, ref(SRC.effis, i), r[7], r[8], r[6], +r[4].slice(0, 4), r[6], r[1]))
+  spainRows.forEach((r, i) => push(scar, ref(SRC.spain, i), r.lon, r.lat, r.ha, +r.start.slice(0, 4) || 0, r.ha + (r.report ? 1e9 : 0), 'ES'))
+  tables.scar = scar
+  if (world) {
+    const w = world,
+      ev = table(w.ids.length)
+    for (let i = 0; i < w.ids.length; i++) push(ev, ref(SRC.world, i), w.lon[i], w.lat[i], w.ha[i], w.year, w.ha[i], w.codes[w.cc[i]])
+    tables.event = ev
+  }
+}
+
+// GlobFire holds one year at a time: the year filter picks which file is loaded, not which rows stay.
+const keep = (id: LayerId, t: Table, k: number) =>
+  t.ha[k] >= filter.minHa && (!filter.country || t.cc[k] === filter.country) && (id === 'event' || filter.year == null || t.year[k] === filter.year)
+
+function reindex(layers: LayerId[]) {
+  for (const id of layers) {
+    const t = tables[id]
+    if (!t) continue
+    const ids: number[] = []
+    const pts: GeoJSON.Feature<GeoJSON.Point, { k: number; ha: number }>[] = []
+    for (let k = 0; k < t.n; k++) {
+      if (!keep(id, t, k) || !Number.isFinite(t.lon[k]) || !Number.isFinite(t.lat[k])) continue
+      ids.push(k)
+      pts.push({ type: 'Feature', properties: { k, ha: t.ha[k] }, geometry: { type: 'Point', coordinates: [t.lon[k], t.lat[k]] } })
+    }
+    const index = new Supercluster<{ k: number; ha: number }, { ha: number }>({
+      radius: id === 'replay' ? 46 : id === 'scar' ? 54 : 62,
+      maxZoom: id === 'event' ? 12 : 13,
+      minPoints: id === 'replay' ? 2 : 3,
+      map: (p) => ({ ha: p.ha }),
+      reduce: (a, p) => {
+        a.ha += p.ha
+      },
+    })
+    index.load(pts)
+    indexes[id] = index as unknown as Supercluster
+    kept[id] = Uint32Array.from(ids)
+  }
+}
+
+function histogram(): Hist {
+  const out: Hist = {}
+  for (const id of ['replay', 'scar'] as LayerId[]) {
+    const t = tables[id]
+    if (!t) continue
+    const h: Record<number, number> = {}
+    for (let k = 0; k < t.n; k++) {
+      if (t.ha[k] < filter.minHa || (filter.country && t.cc[k] !== filter.country) || !t.year[k]) continue
+      h[t.year[k]] = (h[t.year[k]] ?? 0) + 1
+    }
+    out[id] = h
+  }
+  if (worldIndex) out.event = Object.fromEntries(worldIndex.years.map((y) => [y.year, y.count]))
+  return out
+}
+
+function inBox(lon: number, lat: number, [w, s, e, n]: number[]) {
+  if (lat < s || lat > n) return false
+  return w <= e ? lon >= w && lon <= e : lon >= w || lon <= e
+}
+
+function view(bbox: [number, number, number, number], zoom: number, layers: LayerId[], limit: number): ViewResult {
+  const z = Math.max(0, Math.floor(zoom))
+  const out: ViewResult = { clusters: {}, counts: {}, list: [] }
+  const rows: { r: number; rank: number; layer: LayerId }[] = []
+  for (const id of layers) {
+    const index = indexes[id],
+      t = tables[id],
+      ids = kept[id]
+    if (!index || !t || !ids) continue
+    const feats = index.getClusters(bbox, z)
+    const packed: ViewResult['clusters'][LayerId] = []
+    for (const f of feats) {
+      const [lon, lat] = f.geometry.coordinates
+      const p = f.properties as { cluster?: boolean; cluster_id?: number; point_count?: number; ha: number; k?: number }
+      if (p.cluster) packed.push([lon, lat, p.point_count!, p.ha, p.cluster_id!, -1, ''])
+      else {
+        const e = entry(t.refs[p.k!])
+        packed.push([lon, lat, 1, p.ha, -1, t.refs[p.k!], e ? e.name : '', e ? e.start.slice(0, 10) : ''])
+      }
+    }
+    out.clusters[id] = packed
+    // The list follows the view: all kept records inside it, best first.
+    let count = 0
+    for (let j = 0; j < ids.length; j++) {
+      const k = ids[j]
+      if (!inBox(t.lon[k], t.lat[k], bbox)) continue
+      count++
+      const rank = t.rank[k] + (id === 'replay' ? 3e12 : 0)
+      if (rows.length < limit || rank > rows[rows.length - 1].rank) {
+        rows.push({ r: t.refs[k], rank, layer: id })
+        if (rows.length > limit * 2) {
+          rows.sort((a, b) => b.rank - a.rank)
+          rows.length = limit
+        }
+      }
+    }
+    out.counts[id] = count
+  }
+  rows.sort((a, b) => b.rank - a.rank)
+  out.list = rows.slice(0, limit).map(({ r, layer }) => listRow(r, layer)!).filter(Boolean)
+  return out
+}
+function listRow(r: number, layer: LayerId): ListRow | undefined {
+  const e = entry(r)
+  if (!e) return
+  return { ref: r, layer, id: e.id, name: e.name, country: e.country, start: e.start, end: e.end, ha: e.ha, steps: e.steps, collection: e.collection, source: e.source, report: !!e.report, sequence: e.sequence, year: e.year, incident: e.incident, location: e.location, lon: e.lon, lat: e.lat }
+}
+
+// ---- search: names, places, tags and IDs across every loaded register ----
+function search(q: string, limit = 24): ListRow[] {
+  const keys = plain(q).trim().split(/\s+/).filter(Boolean)
+  if (!keys.length) return []
+  const hits: { r: number; layer: LayerId; score: number }[] = []
+  const add = (r: number, layer: LayerId, text: string, weight: number) => {
+    const t = plain(text)
+    if (!keys.every((k) => t.includes(k))) return
+    const starts = t.startsWith(keys[0]) ? 2 : 0
+    hits.push({ r, layer, score: weight + starts })
+  }
+  researchRows.forEach((e, i) => add(ref(SRC.research, i), e.steps > 1 ? 'replay' : 'scar', [e.name, e.id, e.source, e.tags?.join(' '), e.start.slice(0, 4), e.country].join(' '), 10 + (e.steps > 1 ? 5 : 0)))
+  incidentRows.forEach((e, i) => add(ref(SRC.incident, i), 'replay', [e.name, e.id, e.location, 'replay 3d'].join(' '), 20))
+  goferRows.forEach((e, i) => add(ref(SRC.gofer, i), 'replay', [e.name, e.id, e.location, e.source, 'hourly usa united states', e.start.slice(0, 4)].join(' '), 16))
+  spainRows.forEach((e, i) => add(ref(SRC.spain, i), 'scar', [e.name, e.id, e.source, e.tags?.join(' '), e.start.slice(0, 4)].join(' '), 4 + (e.report ? 2 : 0)))
+  for (let i = 0; i < effisRows.length && hits.length < 4000; i++) {
+    const r = effisRows[i]
+    add(ref(SRC.effis, i), 'scar', r[2] + ' ' + r[3] + ' ' + r[0] + ' ' + r[4].slice(0, 4), 3 + Math.min(2, Math.log10(1 + r[6]) / 2))
+  }
+  if (world && /^#?\d{3,}$/.test(q.trim())) {
+    const id = q.trim().replace('#', '')
+    for (let i = 0; i < world.ids.length; i++) if (String(world.ids[i]).startsWith(id)) {
+      hits.push({ r: ref(SRC.world, i), layer: 'event', score: String(world.ids[i]) === id ? 30 : 1 })
+      if (hits.length > 4000) break
+    }
+  }
+  hits.sort((a, b) => b.score - a.score)
+  return hits.slice(0, limit).map((h) => listRow(h.r, h.layer)!).filter(Boolean)
+}
+
+// ---- loading ----
+let base = ''
+const loaded = new Set<string>()
+const loading = new Map<string, Promise<void>>()
+function load(name: 'research' | 'effis' | 'spain' | 'world', year?: number): Promise<void> {
+  const key = name === 'world' ? 'world:' + year : name
+  if (loaded.has(key)) return Promise.resolve()
+  if (!loading.has(key)) {
+    const task = (async () => {
+      post({ type: 'progress', name, year, state: 'loading' })
+      if (name === 'research') {
+        const [rows, hourly] = await Promise.all([research(), gofer().catch(() => [])])
+        researchRows = rows
+        goferRows = hourly.map(goferEntry)
+      }
+      if (name === 'effis') {
+        const [rows, europe] = await Promise.all([json<Scar[]>('effis/index.json'), json<Entry[]>('euro-atlas/index.json')])
+        effisLinks = new Map(europe.filter((r) => r.effisId).map((r) => [r.effisId!, r.id]))
+        effisRows = rows
+      }
+      if (name === 'spain') {
+        const rows = await json<Entry[]>('spain-atlas/index.json')
+        spainRows = rows.map((r) => ({ ...r, collection: 'spain', file: r.file ? folders.spain + r.file : '' }))
+      }
+      if (name === 'world') await loadWorld(year!)
+      for (const k of [...loaded]) if (name === 'world' && k.startsWith('world:')) loaded.delete(k)
+      loaded.add(key)
+      // EFFIS rows in the Spanish register duplicate the EFFIS points: they stay reachable by ID only.
+      if (name === 'spain' || name === 'effis') spainMap()
+      rebuildTables()
+      reindex(name === 'world' ? ['event'] : name === 'research' ? ['replay', 'scar'] : ['scar'])
+      post({ type: 'progress', name, year, state: 'ready', hist: histogram(), totals: totals() })
+    })()
+    loading.set(key, task)
+    task.catch((e) => {
+      loading.delete(key)
+      post({ type: 'progress', name, year, state: 'error', message: String(e?.message ?? e) })
+    })
+  }
+  return loading.get(key)!
+}
+let spainDup = new Map<string, Entry>()
+function spainMap() {
+  // keep only the Spanish records that are not EFFIS copies on the map
+  if (!spainRows.length) return
+  const all = spainRows
+  spainDup = new Map(all.filter((r) => r.id.startsWith('es-effis-')).map((r) => [r.id, r]))
+  if (spainDup.size) spainRows = all.filter((r) => !r.id.startsWith('es-effis-'))
+}
+function totals() {
+  return {
+    replay: tables.replay?.n ?? 0,
+    scar: tables.scar?.n ?? 0,
+    event: world?.ids.length ?? 0,
+    effis: effisRows.length,
+    spain: spainRows.length + spainDup.size,
+    research: researchRows.length,
+    hourly: goferRows.length,
+    worldYear: world?.year,
+  }
+}
+async function binary(file: string) {
+  const r = await fetch(base + file)
+  if (!r.ok) throw Error('Could not retrieve ' + file)
+  return unzip(await r.arrayBuffer())
+}
+async function loadWorld(year: number) {
+  worldIndex ??= await json<World>('global-atlas/index.json')
+  const [data, points, geocodes, codes] = await Promise.all([
+    json<{ grid: [number, number, number][]; events: { id: string; rings: Point[][] }[] }>('global-atlas/' + year + '.json'),
+    binary('points/' + year + '.bin'),
+    binary('countries/' + year + '.bin'),
+    json<string[]>('geography/countries.json'),
+  ])
+  const info = worldIndex.years.find((y) => y.year === year)
+  const n = points.byteLength / 16
+  if (!info || n !== info.count || geocodes.byteLength !== n) throw Error('The annual event register and map do not match.')
+  const buf = new DataView(points)
+  const w = {
+    year,
+    grid: data.grid,
+    ids: new Uint32Array(n),
+    ha: new Uint32Array(n),
+    start: new Uint16Array(n),
+    end: new Uint16Array(n),
+    lon: new Float32Array(n),
+    lat: new Float32Array(n),
+    cc: new Uint8Array(geocodes),
+    codes,
+    outlines: new Map(data.events.map((e) => [Number(e.id), { rings: e.rings }])),
+    url: worldIndex.url,
+  }
+  let i = 0
+  for (const [x, y, count] of data.grid)
+    for (let j = 0; j < count; j++, i++) {
+      const p = i * 16
+      w.ids[i] = buf.getUint32(p, true)
+      w.ha[i] = buf.getUint32(p + 4, true)
+      w.start[i] = buf.getUint16(p + 8, true)
+      w.end[i] = buf.getUint16(p + 10, true)
+      w.lon[i] = x - 0.5 + buf.getUint16(p + 12, true) / 65535
+      w.lat[i] = y - 0.5 + buf.getUint16(p + 14, true) / 65535
+    }
+  if (i !== n) throw Error('The annual event register and map do not match.')
+  world = w
+}
+
+// ---- full GlobFire perimeters: atlas/shapes/{year}.bin, fetched only when one record is opened ----
+let shapes: { year: number; bytes: Uint8Array; offsets: Uint32Array } | undefined
+let shapesJob: { year: number; job: Promise<NonNullable<typeof shapes>> } | undefined
+async function loadShapes(year: number) {
+  if (shapes?.year === year) return shapes
+  if (shapesJob?.year === year) return shapesJob.job
+  const job = (async () => {
+    const r = await fetch(base + 'shapes/' + year + '.bin')
+    if (!r.ok) throw Error('No perimeter file for ' + year)
+    const bytes = new Uint8Array(await unzip(await r.arrayBuffer()))
+    if (String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== 'FLA1') throw Error('Unknown perimeter format')
+    const count = new DataView(bytes.buffer, bytes.byteOffset, 8).getUint32(4, true)
+    const offsets = new Uint32Array(count)
+    let p = 8
+    const varint = () => {
+      let v = 0,
+        scale = 1,
+        b = 0
+      do {
+        b = bytes[p++]
+        v += (b & 127) * scale
+        scale *= 128
+      } while (b & 128 && p < bytes.length)
+      return v
+    }
+    for (let i = 0; i < count; i++) {
+      offsets[i] = p
+      const rings = varint()
+      if (!rings) {
+        // read the length first: `p += varint()` would lose the bytes the varint itself advanced
+        const skip = varint()
+        p += skip
+        continue
+      }
+      for (let k = 0; k < rings; k++) {
+        varint()
+        varint()
+        const h = varint()
+        p += Math.ceil((h - (h % 2) + 4) / 4)
+      }
+    }
+    if (p > bytes.length) throw Error('Truncated perimeter file')
+    shapes = { year, bytes, offsets }
+    return shapes
+  })()
+  shapesJob = { year, job }
+  try {
+    return await job
+  } finally {
+    if (shapesJob?.job === job) shapesJob = undefined
+  }
+}
+// ---- cell burn dates (FLC1) and FIRMS days (FLH1), fetched only when one record is opened ----
+type Annual = { year: number; bytes: Uint8Array; offsets: Uint32Array }
+const annual: Record<string, Annual | undefined> = {}
+const annualJobs: Record<string, { year: number; job: Promise<Annual> } | undefined> = {}
+function loadAnnual(kind: 'days' | 'signals', year: number): Promise<Annual> {
+  const have = annual[kind]
+  if (have?.year === year) return Promise.resolve(have)
+  const running = annualJobs[kind]
+  if (running?.year === year) return running.job
+  const job = (async () => {
+    const r = await fetch(base + kind + '/' + year + '.bin')
+    if (!r.ok) throw Error('No ' + kind + ' file for ' + year)
+    const bytes = new Uint8Array(await unzip(await r.arrayBuffer()))
+    const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3])
+    if (magic !== (kind === 'days' ? 'FLC1' : 'FLH1')) throw Error('Unknown ' + kind + ' format')
+    const count = new DataView(bytes.buffer, bytes.byteOffset, 8).getUint32(4, true)
+    const offsets = new Uint32Array(count + 1)
+    if (kind === 'days') {
+      // one varuint size per event, then the day bytes of every event in register order
+      let p = 8
+      const sizes = new Uint32Array(count)
+      for (let i = 0; i < count; i++) {
+        let v = 0, scale = 1, b = 0
+        do {
+          b = bytes[p++]
+          v += (b & 127) * scale
+          scale *= 128
+        } while (b & 128)
+        sizes[i] = v
+      }
+      offsets[0] = p
+      for (let i = 0; i < count; i++) offsets[i + 1] = offsets[i] + sizes[i]
+    } else {
+      // one row count per event, then 10-byte rows in register order
+      offsets[0] = 8 + count
+      for (let i = 0; i < count; i++) offsets[i + 1] = offsets[i] + bytes[8 + i] * 10
+    }
+    if (offsets[count] > bytes.length) throw Error('Truncated ' + kind + ' file')
+    const out = { year, bytes, offsets }
+    annual[kind] = out
+    return out
+  })()
+  annualJobs[kind] = { year, job }
+  job.finally(() => {
+    if (annualJobs[kind]?.job === job) annualJobs[kind] = undefined
+  }).catch(() => {})
+  return job
+}
+/** Cells of a decoded outline, south to north then west to east, from its vertical edge crossings. */
+function scanCells(rows: Map<number, number[]>) {
+  const xy: number[] = []
+  for (const y of [...rows.keys()].sort((a, b) => a - b)) {
+    const xs = rows.get(y)!.sort((a, b) => a - b)
+    for (let j = 0; j + 1 < xs.length; j += 2) for (let x = xs[j]; x < xs[j + 1]; x++) xy.push(x, y)
+  }
+  return Int32Array.from(xy)
+}
+
+/** Decode one record's MODIS cell boundary: chain codes on the sinusoidal 1/240° grid, corners only.
+ * With `rows`, every vertical unit edge is also saved by its lower row, for the cell scan. */
+function shapeAt(s: NonNullable<typeof shapes>, i: number, rows?: Map<number, number[]>): Point[][] | undefined {
+  const bytes = s.bytes
+  let p = s.offsets[i]
+  const varint = () => {
+    let v = 0,
+      scale = 1,
+      b = 0
+    do {
+      b = bytes[p++]
+      v += (b & 127) * scale
+      scale *= 128
+    } while (b & 128)
+    return v
+  }
+  const zz = (u: number) => (u % 2 ? -(u + 1) / 2 : u / 2)
+  const ll = (x: number, y: number): Point => {
+    const lat = y / 240
+    return [+(x / (240 * Math.cos((lat * Math.PI) / 180))).toFixed(6), +lat.toFixed(6)]
+  }
+  const count = varint()
+  if (!count) return undefined
+  const rings: Point[][] = []
+  let sx = 0,
+    sy = 0
+  for (let k = 0; k < count; k++) {
+    sx += zz(varint())
+    sy += zz(varint())
+    const h = varint()
+    const edges = h - (h % 2) + 4
+    let x = sx,
+      y = sy,
+      prev = -1
+    const ring: Point[] = [ll(x, y)]
+    for (let e = 0; e < edges; e++) {
+      const d = (bytes[p + (e >> 2)] >> ((e & 3) * 2)) & 3
+      if (e && d !== prev) ring.push(ll(x, y))
+      if (rows && (d === 1 || d === 3)) {
+        const row = d === 1 ? y : y - 1
+        const xs = rows.get(row)
+        if (xs) xs.push(x)
+        else rows.set(row, [x])
+      }
+      if (d === 0) x++
+      else if (d === 1) y++
+      else if (d === 2) x--
+      else y--
+      prev = d
+    }
+    p += Math.ceil(edges / 4)
+    ring.push(ring[0])
+    rings.push(ring)
+  }
+  return rings
+}
+
+async function record(id: string, year?: number): Promise<Entry | undefined> {
+  const hit = researchRows.find((r) => r.id === id) ?? incidentRows.find((r) => r.id === id) ?? goferRows.find((r) => r.id === id)
+  if (hit) return hit
+  if (id.startsWith('effis-')) {
+    await load('effis')
+    const key = id.slice(6)
+    const i = effisRows.findIndex((r) => r[0] === key)
+    return i >= 0 ? entry(ref(SRC.effis, i)) : undefined
+  }
+  if (id.startsWith('es-')) {
+    await load('spain')
+    return spainDup.get(id) ?? spainRows.find((r) => r.id === id)
+  }
+  if (/^\d+$/.test(id)) {
+    const years = year ? [year] : world ? [world.year] : []
+    for (const y of years) {
+      await load('world', y)
+      const key = Number(id)
+      for (let i = 0; i < world!.ids.length; i++)
+        if (world!.ids[i] === key) {
+          const row = worldEntry(i)
+          try {
+            const s = await loadShapes(y)
+            if (s.offsets.length !== world!.ids.length) throw Error('Perimeter file does not match the register')
+            const rows = new Map<number, number[]>()
+            const rings = shapeAt(s, i, rows)
+            if (rings?.length) {
+              row.rings = rings
+              row.steps = 1
+              row.notes = 'Satellite-derived event. MODIS 500 m burned cells as mapped, holes and separate parts included. Country estimated from a representative point.'
+              // optional: the burn date of every cell, and FIRMS detections inside the perimeter by day
+              const [days, signals] = await Promise.all([loadAnnual('days', y).catch(() => undefined), loadAnnual('signals', y).catch(() => undefined)])
+              if (days && days.offsets.length === world!.ids.length + 1) {
+                const d = days.bytes.slice(days.offsets[i], days.offsets[i + 1])
+                const xy = scanCells(rows)
+                if (xy.length === d.length * 2 && d.length) row.chronicle = { xy, d }
+              }
+              if (signals && signals.offsets.length === world!.ids.length + 1) {
+                const out: NonNullable<Entry['signals']> = []
+                const dv = new DataView(signals.bytes.buffer, signals.bytes.byteOffset)
+                for (let o = signals.offsets[i]; o < signals.offsets[i + 1]; o += 10) {
+                  const frp = dv.getUint16(o + 8, true)
+                  out.push([signals.bytes[o], signals.bytes[o + 1], dv.getUint16(o + 2, true), dv.getUint16(o + 4, true), dv.getUint16(o + 6, true), frp === 65535 ? null : frp])
+                }
+                if (out.length) row.signals = out
+              }
+            }
+          } catch {
+            /* the simplified outline or the point stays */
+          }
+          return row
+        }
+    }
+  }
+}
+
+self.onmessage = async (ev: MessageEvent<Request>) => {
+  const m = ev.data
+  try {
+    if (m.type === 'init') {
+      base = m.base
+      setBase(m.base)
+      await load('research')
+      post({ type: 'reply', id: m.id, value: true })
+    } else if (m.type === 'load') {
+      await load(m.name, m.year)
+      post({ type: 'reply', id: m.id, value: totals() })
+    } else if (m.type === 'filter') {
+      filter = m.filter
+      rebuildTables()
+      reindex(['replay', 'scar', 'event'])
+      post({ type: 'reply', id: m.id, value: { hist: histogram(), totals: totals() } })
+    } else if (m.type === 'view') {
+      post({ type: 'reply', id: m.id, value: view(m.bbox, m.zoom, m.layers, m.limit) })
+    } else if (m.type === 'expand') {
+      const index = indexes[m.layer]
+      post({ type: 'reply', id: m.id, value: index ? index.getClusterExpansionZoom(m.cluster) : null })
+    } else if (m.type === 'leaves') {
+      const index = indexes[m.layer],
+        t = tables[m.layer]
+      const leaves = index && t ? index.getLeaves(m.cluster, 400) : []
+      let w = 180, s = 90, e = -180, n = -90
+      for (const f of leaves) {
+        const [x, y] = f.geometry.coordinates
+        w = Math.min(w, x); e = Math.max(e, x); s = Math.min(s, y); n = Math.max(n, y)
+      }
+      post({ type: 'reply', id: m.id, value: leaves.length ? [w, s, e, n] : null })
+    } else if (m.type === 'search') {
+      post({ type: 'reply', id: m.id, value: search(m.q) })
+    } else if (m.type === 'entry') {
+      post({ type: 'reply', id: m.id, value: entry(m.ref) ?? null })
+    } else if (m.type === 'record') {
+      post({ type: 'reply', id: m.id, value: (await record(m.key, m.year)) ?? null })
+    } else if (m.type === 'cell') {
+      await load('world', m.year)
+      post({ type: 'reply', id: m.id, value: world?.grid[m.cell] ?? null })
+    } else if (m.type === 'extent') {
+      let w = 180, s = 90, e = -180, n = -90, count = 0
+      for (const id of m.layers) {
+        const t = tables[id], ids = kept[id]
+        if (!t || !ids) continue
+        for (let j = 0; j < ids.length; j++) {
+          const k = ids[j]
+          w = Math.min(w, t.lon[k]); e = Math.max(e, t.lon[k]); s = Math.min(s, t.lat[k]); n = Math.max(n, t.lat[k]); count++
+        }
+      }
+      post({ type: 'reply', id: m.id, value: count ? [w, s, e, n] : null })
+    } else if (m.type === 'related') {
+      // research records for similarity and comparison
+      post({ type: 'reply', id: m.id, value: researchRows })
+    }
+  } catch (e) {
+    post({ type: 'reply', id: m.id, error: String((e as Error)?.message ?? e) })
+  }
+}

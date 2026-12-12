@@ -101,4 +101,4 @@ export function niceTicks(lo: number, hi: number, n = 3) {
   if (out[out.length - 1] < hi) out.push(out[out.length - 1] + step);
   return out;
 }
-const fmtTick = (v: number) => (Math.abs(v) >= 1000 ? `${+(v / 1000).toFixed(1)}k` : `${+v.toFixed(1)}`);
+const fmtTick = (v: number) => (Math.abs(v) >= 1e6 ? `${+(v / 1e6).toFixed(1)}M` : Math.abs(v) >= 1000 ? `${+(v / 1000).toFixed(1)}k` : `${+v.toFixed(1)}`);
