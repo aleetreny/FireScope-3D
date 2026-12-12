@@ -10,9 +10,17 @@ import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
 import { modelRoot } from '../lib/edition';
 import { CLIP_LOCAL } from './models';
 
-env.allowRemoteModels = false;
-env.allowLocalModels = true;
-env.localModelPath = modelRoot().href;
+// Transformers skips HTTP(S) paths under localModelPath. A remote edition
+// is pinned to our own archive, with no fallback to the public model hub.
+const remote = Boolean(import.meta.env.VITE_DATA_BASE);
+env.allowRemoteModels = remote;
+env.allowLocalModels = !remote;
+if (remote) {
+  env.remoteHost = modelRoot().href;
+  env.remotePathTemplate = '{model}/';
+} else {
+  env.localModelPath = modelRoot().pathname;
+}
 // transformers.js keeps the files in its own Cache API store: skip the HTTP cache (no second 45 MB copy on disk)
 env.fetch = (input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, cache: 'no-store' });
 const wasm = env.backends.onnx.wasm!;
