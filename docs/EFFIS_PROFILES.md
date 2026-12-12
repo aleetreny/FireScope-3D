@@ -13,6 +13,26 @@ El registro 281119 de La Carolina (Jaén) figura el 10 de septiembre de 2025 a l
 - Los 24 registros meteorológicos proceden de ERA5 mediante [Open-Meteo Historical Weather](https://open-meteo.com/en/docs/historical-weather-api). En este caso la rejilla de referencia está en 38,25° N, 3,50° O. Una estimación horaria regional no sustituye las medidas de una estación local.
 - No hay centros de detecciones térmicas FIRMS en el interior de esa pequeña geometría durante el día de cartografía ni los siete días previos. La cobertura horaria y el tamaño de los píxeles limitan esta prueba. La ausencia de detecciones no descarta un incendio.
 
+## Los nueve registros de La Carolina
+
+La tabla reúne todas las huellas con municipio «Carolina, La» y provincia «Jaén» en la instantánea. Cada enlace abre el terreno con sus dos imágenes Sentinel-2 y la serie horaria de ERA5 del primer día de cartografía. Las fechas de las imágenes son UTC. La superficie corresponde a la geometría en EPSG:3035.
+
+| Abrir en 3D | Cartografía EFFIS | Geometría (ha) | Antes | Después | Centros FIRMS en la ventana |
+|---|---|---:|---|---|---|
+| [274979](https://aleetreny.github.io/fireline-atlas/?case=effis-274979) | 2025-07-03 a 2025-07-04 | 214,96 | 2025-07-01 | 2025-07-06 | 0 |
+| [281119](https://aleetreny.github.io/fireline-atlas/?case=effis-281119) | 2025-09-10 | 1,51 | 2025-09-06 | 2025-09-14 | 0 |
+| [501137](https://aleetreny.github.io/fireline-atlas/?case=effis-501137) | 2026-05-29 | 23,75 | 2026-05-27 | 2026-06-01 | Fuera de cobertura |
+| [502480](https://aleetreny.github.io/fireline-atlas/?case=effis-502480) | 2026-05-29 | 2,90 | 2026-05-27 | 2026-06-13 | Fuera de cobertura |
+| [527100](https://aleetreny.github.io/fireline-atlas/?case=effis-527100) | 2026-06-20 | 16,26 | 2026-06-16 | 2026-06-21 | Fuera de cobertura |
+| [527103](https://aleetreny.github.io/fireline-atlas/?case=effis-527103) | 2026-06-20 | 12,99 | 2026-06-16 | 2026-06-21 | Fuera de cobertura |
+| [549556](https://aleetreny.github.io/fireline-atlas/?case=effis-549556) | 2026-06-30 | 24,68 | 2026-06-26 | 2026-07-03 | Fuera de cobertura |
+| [555529](https://aleetreny.github.io/fireline-atlas/?case=effis-555529) | 2026-07-01 | 5,48 | 2026-06-26 | 2026-07-03 | Fuera de cobertura |
+| [555530](https://aleetreny.github.io/fireline-atlas/?case=effis-555530) | 2026-07-02 | 6,24 | 2026-06-26 | 2026-07-03 | Fuera de cobertura |
+
+La ventana incluye la semana anterior a la primera cartografía. Los registros de 2026 quedan fuera del archivo térmico incluido en esta edición. Varias huellas aprovechan el mismo paso de satélite. Se cuenta cada recorte sobre su propio perímetro.
+
+[Descargar el ejemplo 281119 para GIS](https://github.com/aleetreny/fireline-atlas/releases/download/atlas-effis-export-v1/effis-281119.zip) · [Extraer otros expedientes](EFFIS_EXPORT.md)
+
 ## Cobertura de los 109.675 registros
 
 El índice incluye los registros completos de la instantánea, con fecha de actualización, clase, superficie publicada y calculada, perímetro, componentes, nueve clases de cobertura del suelo y solapamiento con Natura 2000. El desglose de cobertura está ausente en 1.881 registros y se conserva como nulo. Dos geometrías por debajo de 1 m² no admiten medición útil. Se conservan observaciones originales fuera del rango esperado, entre ellas un porcentaje de Natura 2000 superior a 100.

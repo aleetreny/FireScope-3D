@@ -323,6 +323,10 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 0 4px; border: 1px s
 .phone .fa-main.case { grid-template-columns: minmax(0, 1fr); position: relative; }
 .phone .fa-main.case > .fa-left { grid-template-rows: minmax(0, 1fr) auto; }
 .phone .fa-ctl.case { right: 8px; bottom: 8px; gap: 6px; }
+/* in a record the credit sits above the map controls, never under them */
+.phone.in-case .fa-credits.phone { bottom: 50px; }
+/* white on the dark pill: the generic credit-link colour must not win */
+.fa-credits a.fa-pnoa-phone { color: #fff; }
 .phone .fa-ctl.case .zoom { display: none; }
 .phone .fa-banner { top: 56px; max-width: calc(100% - 20px); }
 .phone .fa-banner .pill { font-size: 10.5px; }
@@ -373,7 +377,7 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 0 4px; border: 1px s
 
 /* Spanish orthophoto credit, shown only while the photo is on screen */
 .fa-pnoa-credit a { font-weight: 600; }
-.fa-pnoa-phone { position: absolute; left: 30px; bottom: 3px; white-space: nowrap; font-size: 10px; color: #fff; background: rgba(38, 34, 30, .6); border-radius: 8px; padding: 2px 7px; text-decoration: none; }
+.fa-pnoa-phone { position: absolute; left: 30px; bottom: 3px; white-space: nowrap; font-size: 10px; color: #fff; background: rgba(30, 27, 24, .82); text-shadow: 0 1px 1px rgba(0, 0, 0, .4); border-radius: 8px; padding: 2px 7px; text-decoration: none; }
 
 /* EFFIS profile, dated Sentinel-2 pair and GlobFire date quality */
 .fa-h4 { margin: 12px 0 6px; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink-2, #5c554c); }

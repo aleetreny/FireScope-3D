@@ -482,14 +482,48 @@ export class Engine {
   }
   flyToBox(box: Box, opts: { pitch?: number; bearing?: number; maxZoom?: number; duration?: number; extra?: number } = {}) {
     const [w, s, e, n] = box
-    this.map.stop()
-    this.map.fitBounds(
+    const map = this.map
+    map.stop()
+    map.off('moveend', this.settle)
+    this.settleBox = box
+    this.settleTries = 2
+    map.fitBounds(
       [
         [w, s],
         [e, n],
       ],
-      { padding: this.pad(opts.extra ?? 40), pitch: opts.pitch ?? this.map.getPitch(), bearing: opts.bearing ?? this.map.getBearing(), maxZoom: opts.maxZoom ?? 15.5, duration: reduced() ? 0 : (opts.duration ?? 2600), essential: true, curve: 1.5 },
+      { padding: this.pad(opts.extra ?? 40), pitch: opts.pitch ?? map.getPitch(), bearing: opts.bearing ?? map.getBearing(), maxZoom: opts.maxZoom ?? 15.5, duration: reduced() ? 0 : (opts.duration ?? 2600), essential: true, curve: 1.5 },
     )
+    map.once('moveend', this.settle)
+  }
+  private settleBox?: Box
+  private settleTries = 0
+  /** The fit is made for a flat map: tilted over relief, the near (lower) side can fall under the controls. Once the
+   * flight ends, the box is projected on the terrain and the view moves just enough to keep it in the free area. */
+  private settle = (ev?: { originalEvent?: unknown }) => {
+    const box = this.settleBox
+    if (!box || ev?.originalEvent || this.settleTries-- <= 0) return
+    const map = this.map
+    const c = map.getContainer()
+    const { top, bottom } = this.insets
+    const lo = top + 14,
+      hi = c.clientHeight - bottom - 14
+    const [w, s, e, n] = box
+    let minY = Infinity,
+      maxY = -Infinity
+    for (let i = 0; i <= 4; i++)
+      for (let j = 0; j <= 4; j++) {
+        const y = map.project([w + ((e - w) * i) / 4, s + ((n - s) * j) / 4]).y
+        if (y < minY) minY = y
+        if (y > maxY) maxY = y
+      }
+    if (!Number.isFinite(maxY) || maxY <= hi) return
+    const over = maxY - hi
+    const duration = reduced() ? 0 : 500
+    map.once('moveend', this.settle)
+    // room above: slide the view up; otherwise step back until it fits
+    if (minY - over >= lo) map.panBy([0, over], { duration, essential: true })
+    else map.easeTo({ zoom: map.getZoom() + Math.log2(Math.max(0.5, (hi - lo) / Math.max(1, maxY - minY)) * 0.96), duration, essential: true })
   }
   flyTo(center: [number, number], zoom: number, opts: { pitch?: number; bearing?: number; duration?: number } = {}) {
     this.map.stop()

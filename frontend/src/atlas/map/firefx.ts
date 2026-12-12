@@ -233,9 +233,10 @@ void main() {
   if (u_pass < 0.5) {
     // char: a multiplying tint, so the photo's own texture (tracks, rock, gullies, crowns) stays visible
     if (burned < 0.002 || u_scar < 0.5) discard;
-    float n = fxFbm(q * 1.9);
+    // slightly cool greys, so a warm photo turns to charcoal rather than brown; patchy ash, fine grain up close
+    float n = mix(0.5, fxFbm(q * 1.9), keep(px, 1.2));
     float grain = mix(1.0, 0.85 + 0.25 * fxNoise(q * 11.0), keep(px, 11.0));
-    vec3 ash = mix(vec3(0.16, 0.14, 0.13), vec3(0.46, 0.42, 0.39), smoothstep(0.3, 0.8, n)) * grain;
+    vec3 ash = mix(vec3(0.15, 0.155, 0.17), vec3(0.36, 0.36, 0.39), smoothstep(0.25, 0.85, n)) * grain;
     // freshly burned ground behind the active edge keeps a faint warmth
     ash = mix(ash, vec3(0.42, 0.22, 0.13), exp(-D / (u_band * 2.5)) * heat * (1.0 - u_single) * 0.45);
     fragColor = vec4(mix(vec3(1.0), ash, burned * u_char), 1.0);

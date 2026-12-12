@@ -1,7 +1,7 @@
 // Optional network test for regional imagery. Use after the offline build checks.
 // Run from frontend: node scripts/atlas-ortho-test.mjs [published-atlas-url]
 import { chromium } from 'playwright'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import assert from 'node:assert/strict'
 
@@ -29,6 +29,40 @@ const tests = fire
       ['IT', 'effis-286236', '8.875536,39.220641,14', null],
     ]
 const failed = []
+// Cross-check the rendered fraction of the final extent on every mapped date.
+// Projection, pixel rounding and polygon simplification affect the proportion.
+// Never use this display-space diagnostic to estimate hectares.
+async function checkEveryDate(page, cc) {
+  const expected =
+    cc === 'GF'
+      ? [16, 44, 98, 585, 677, 191, 109, 8, 10, 23, 3, 3].map((_, i, a) => a.slice(0, i + 1).reduce((x, y) => x + y))
+      : JSON.parse(readFileSync('../data/processed/euro-atlas/cases/pt-081.json', 'utf8')).steps.map((s) => s.ha)
+  const shown = []
+  for (let k = 0; k < expected.length; k++) {
+    if (k) {
+      await page.evaluate(() => {
+        window.previousField = window.__atlas.fx.field
+      })
+      await page.getByRole('button', { name: 'Next map' }).click()
+      await page.waitForFunction(() => window.__atlas.fx.field && window.__atlas.fx.field !== window.previousField)
+    }
+    const [step, area] = await page.evaluate(() => {
+      const { data } = window.__atlas.fx.field
+      let total = 0
+      for (let i = 0; i < data.length; i += 4) total += data[i] / 255
+      return [Number(new URLSearchParams(location.search).get('step')), total]
+    })
+    assert.equal(step || expected.length, k + 1)
+    shown.push(area)
+  }
+  const max = Math.max(...shown.map((pixels, i) => Math.abs(pixels / shown.at(-1) - expected[i] / expected.at(-1))))
+  console.log(cc, shown.length, 'steps, maximum absolute difference in fraction of final extent', max)
+  assert.ok(max < 0.01)
+  await page.evaluate(() => {
+    delete window.previousField
+  })
+}
+
 // Check the field used by the GPU, independently of the text shown beside it.
 async function verifyFire(page, cc) {
   await page.locator('.fa-fx-note').waitFor()
@@ -116,6 +150,8 @@ async function verifyFire(page, cc) {
     await page.waitForTimeout(650)
     const first = await state()
     assert.ok(first.mapped < last.mapped && first.mapped > 0, JSON.stringify({ first, last }))
+    if (process.env.EVERY_DATE && jump) await checkEveryDate(page, cc)
+    await page.locator('.fa-tl .track').focus()
     await page.keyboard.press('End')
     await page.waitForTimeout(650)
     const end = await state()

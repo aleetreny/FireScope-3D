@@ -5,7 +5,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from '
 import { create } from 'zustand'
 import { Icon } from '../components/Icon'
 import { MiniChart, type Pt } from '../components/MiniChart'
-import { useLayout } from '../lib/layout'
+import { currentLayout, useLayout } from '../lib/layout'
 import { downloadCsv, useDismiss } from '../lib/ui'
 import { Credits, type Go } from './Atlas'
 import { corpus } from './corpus'
@@ -447,7 +447,8 @@ function Controller({ engine, row, q, go, base, setBase, back }: Props) {
       engine.setThermal(hotspots)
       engine.setExaggeration(useCase.getState().exaggeration)
       if (!steps.length) engine.select(null, [entry.lon, entry.lat])
-      engine.setInsets({ top: 40, right: 0, bottom: 0, left: 0 })
+      // the map controls (and on a phone the credit above them) keep the bottom of the burn clear
+      engine.setInsets({ top: 40, right: 0, bottom: currentLayout() === 'phone' ? 84 : 48, left: 0 })
       const small = (b[2] - b[0]) * Math.cos((entry.lat * Math.PI) / 180) < 0.01
       engine.flyToBox(b as Box, { pitch: small ? 52 : 60, bearing: -12, maxZoom: small ? 17 : 15.2, duration: 2800, extra: small ? 90 : 36 })
 

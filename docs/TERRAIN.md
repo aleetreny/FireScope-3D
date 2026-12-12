@@ -22,12 +22,14 @@ BACKUP_DEM=1 REGION=ES node scripts/atlas-ortho-test.mjs
 DELAY_FIRST_FRAME=1 ALL_PROVIDERS=1 REGION=ES node scripts/atlas-ortho-test.mjs
 ALL_PROVIDERS=1 REGION=ES node scripts/atlas-ortho-test.mjs https://aleetreny.github.io/fireline-atlas/
 ALL_PROVIDERS=1 FIRE=1 MOTION=1 node scripts/atlas-ortho-test.mjs
-ALL_PROVIDERS=1 FIRE=1 node scripts/atlas-ortho-test.mjs
+ALL_PROVIDERS=1 FIRE=1 EVERY_DATE=1 node scripts/atlas-ortho-test.mjs
 ```
 
 The test reads the map's terrain query at nine locations, divides by the active exaggeration and checks that the camera is pitched. In Spain it also checks for a plausible altitude and variation. It requires a successful regional photo response and the credit in Spain, Portugal, France and California, and checks an Italian record with no regional photo control. The default run deliberately stalls the street service for La Carolina. A separate run blocks the primary elevation host to test the independent backup.
 
 The delayed-frame run withholds animation callbacks for 15.5 seconds while timers can run. A background tab must still get elevation when it starts rendering. The test rejects a premature flat-map fallback before checking the real imagery and heights.
+
+`EVERY_DATE=1` steps through all 40 mapped dates in Covilhã and 12 in Ourense. It compares the fraction of the final extent rendered on each date with the corresponding fraction of published hectares or dated cell counts. The test allows one percentage point for rasterisation and geometry simplification. This catches a premature or missed jump. Spatial agreement and physical fire behaviour require separate evaluation.
 
 The fire test exercises a single scar, a Portuguese sequence, an hourly California reconstruction and a daily GlobFire event. It projects the illustrated particle origins back to geographic coordinates and compares each in-view height to the terrain sampled at that point. The 0.5 m tolerance checks agreement with the renderer. It says nothing about the terrain model's error relative to the ground. The test also checks 1× and 1.6× relief, the absence of playback on a single outline, rewinding a sequence, returning to its last map, and removing both effect layers. At Covilhã step 34 and Ourense day 5, the check counts newly mapped pixels inside the extent independently of light beyond it.
 
