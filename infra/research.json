@@ -1,0 +1,65 @@
+{
+  "tag": "atlas-research-v2",
+  "assets": [
+    {
+      "file": "analogs-cf4ecc5973cc7309.zip",
+      "sha256": "cf4ecc5973cc73098eb472f315123d868a44ce74a6e07ed5851c56df4c00e71d",
+      "bytes": 5485984
+    },
+    {
+      "file": "dossier-3d3c01ed76f6bf36.zip",
+      "sha256": "3d3c01ed76f6bf369a956ea4f672d531a4a21b1c30dfc3a907a3b49873d7c0d9",
+      "bytes": 333231521
+    },
+    {
+      "file": "dossier-f36bfe2aeee8e85c.zip",
+      "sha256": "f36bfe2aeee8e85cd3d742b52a5784445599e5353a2c7409225ab4a3daee253d",
+      "bytes": 400853129
+    },
+    {
+      "file": "dossier-0d7e49f77ec64431.zip",
+      "sha256": "0d7e49f77ec64431b2a3fef4abb83724527dfd351d9e64a0ac306e80e9540c60",
+      "bytes": 380835112
+    },
+    {
+      "file": "dossier-a60491666aece4b2.zip",
+      "sha256": "a60491666aece4b221bc2a32ed0f8d79c191d1f2307355b5d7cfaf96b3ee7349",
+      "bytes": 367629836
+    },
+    {
+      "file": "dossier-dbb239bdd47798a4.zip",
+      "sha256": "dbb239bdd47798a473ac6c1cab5b50ce55f38eddd2391731fe02ddb4572f1328",
+      "bytes": 350565552
+    },
+    {
+      "file": "dossier-7d0f4ea9bbee924e.zip",
+      "sha256": "7d0f4ea9bbee924ec837318ec7cee6b02aafd49f0bd3bd58d65930b78c7974d3",
+      "bytes": 167335285
+    },
+    {
+      "file": "expanded-673d4efd92dacdd7.zip",
+      "sha256": "673d4efd92dacdd7c346cf0722097cc0e5b444970bf0e4933a0593ba95b48ecf",
+      "bytes": 175680342
+    },
+    {
+      "file": "lab-4f832cf509422cd7.zip",
+      "sha256": "4f832cf509422cd79f533404a8350a16db6573c4a327e7336eebac794a1a2a39",
+      "bytes": 276055
+    },
+    {
+      "file": "relief-c4ad08f4ceff5577.zip",
+      "sha256": "c4ad08f4ceff557740a6c602d4f44a0a468d0fb8c3ca233cfea3d72910b052df",
+      "bytes": 222153566
+    },
+    {
+      "file": "two-clocks-af14fe5b2354aef6.zip",
+      "sha256": "af14fe5b2354aef67ddbe810f1761414b2fda31dd2f9b372780a41437da75890",
+      "bytes": 4579828
+    },
+    {
+      "file": "vision-81b2221fdc7f40ec.zip",
+      "sha256": "81b2221fdc7f40ec6a3d8a09f0bb361da132fa667ec44608df850cb8d38e3a6c",
+      "bytes": 2382607
+    }
+  ]
+}

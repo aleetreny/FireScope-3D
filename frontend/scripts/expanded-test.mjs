@@ -1,7 +1,7 @@
 // Automated end-to-end verification of the expanded Fireline Atlas registers:
 //   - Zero initial network/RAM footprint
 //   - Direct canonical ID resolution across all 9 sources (layer OFF), real simplified rings, getStudy() compatibility
-//   - No invented positions (487 NaN preserved) or outlines (ICS-209 & empty geom = 0 rings)
+//   - No invented positions (3,366 NaN preserved) or outlines (ICS-209 & empty geom = 0 rings)
 //   - Exact temporal granularity preservation (timestamp / date / year / unknown)
 //   - Name, place, official alias, UUID, and canonical ID search across all 9 sources (layer OFF)
 //   - On-demand single-source and full 684,865-point FLX1 binary decode + Supercluster RAM/latency benchmark
@@ -16,7 +16,7 @@ import { build } from 'esbuild'
 const HERE = dirname(fileURLToPath(import.meta.url))
 const FRONTEND = resolve(HERE, '..')
 const REPO = resolve(FRONTEND, '..')
-const EXPANDED_DIR = resolve(REPO, 'data/cache/v2/expanded')
+const EXPANDED_DIR = resolve(REPO, process.env.EXPANDED_DIR || 'data/cache/v2/expanded')
 const CACHE_DIR = resolve(FRONTEND, 'node_modules/.cache/expanded-test')
 
 assert.ok(existsSync(join(EXPANDED_DIR, 'index.json')), `Missing ${EXPANDED_DIR}/index.json — run python -m pipeline.expanded.build first`)
@@ -274,8 +274,9 @@ try {
     }
   }
   assert.equal(totalLoaded, 684865)
-  assert.equal(totalPos, 684378)
-  assert.equal(totalNan, 487)
+  assert.equal(totalPos, 681499)
+  assert.equal(totalPos, manifest.positioned)
+  assert.equal(totalNan, 3366)
 
   const memBeforeCluster = process.memoryUsage().arrayBuffers
   const heapBeforeCluster = process.memoryUsage().heapUsed

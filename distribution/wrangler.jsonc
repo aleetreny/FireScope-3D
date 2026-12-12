@@ -5,5 +5,5 @@
   "workers_dev": true,
   "preview_urls": false,
   "r2_buckets": [{ "binding": "DATA", "bucket_name": "fireline-atlas-public-v2" }],
-  "vars": { "EDITIONS": "cd357e30744b981a60da7a2564840e6d92619995b44a3dcedc72cc2a8e036676" }
+  "vars": { "EDITIONS": "cd357e30744b981a60da7a2564840e6d92619995b44a3dcedc72cc2a8e036676,07a2e0b36f24a956b6e58a72eef3287294033d565e9c47dcc66d268a8caade37" }
 }

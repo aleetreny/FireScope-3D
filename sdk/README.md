@@ -10,12 +10,16 @@ from fireline_atlas import Atlas
 # Reviewed release pin from the same revision as the application.
 atlas = Atlas.from_pin(json.loads(Path("infra/data-base.json").read_text()))
 print(atlas.coverage()["collections"])
+print(atlas.dossier("effis-281119")["sections"]["weather"])
+print(atlas.dossier(21391187, year=2025)["links"])
 print(atlas.json("atlas/euro-atlas/index.json")[0])
 print(atlas.cases(country="PT").select(["id", "source", "ha"]))
 print(atlas.arrival(-7.05, 42.44))
 tile = atlas.tile(0, 0, 0)  # uncompressed MVT bytes
 atlas.download("atlas/open/cases.parquet", Path("data/cache/cases.parquet"))
 ```
+
+The dossier reader verifies a small directory against the manifest, then verifies the requested gzip member against its own SHA-256. It reads the member by byte range and rejects an unrequested whole-file response. Numeric GlobFire identifiers need a year. The result represents the frozen source record. Interactive tools can add evidence from the currently open replay. Cross-references are candidates whose confidence and temporal precision vary.
 
 For a local release use `Atlas(Path("data/cache/staged"), manifest_sha256)` with the digest printed by `python -m infra.release pack`. The published Pages companion `data-base.json` has the same fields as the repository pin. Keep an independently verified pin for reproducible analysis. The client checks the manifest before interpreting paths, then the size and SHA-256 of each object. It downloads complete objects to authenticate them. Browser examples in `infra/readers.js` demonstrate random access where the client trusts the verified gateway.
 

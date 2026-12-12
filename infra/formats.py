@@ -250,6 +250,86 @@ def derive(root: Path):
             },
         ]
     )
+    research = root / "atlas/v2"
+    if research.exists():
+
+        def v2(name):
+            return read_json((research / name).read_bytes())
+
+        registry = v2("dossier/source-index.json")
+        observations = v2("dossier/coverage.json")
+        sampled = read_json((root / "atlas/case-evidence/terrain.json").read_bytes())
+        extra = v2("expanded/index.json")
+        areas = v2("two-clocks/index.json")["areas"]
+        trials = v2("lab/benchmark.json")
+        relief = v2("relief/index.json")
+        vision = v2("vision/evaluation.json")
+        if sum(s["count"] for s in extra["sources"]) != extra["total"]:
+            raise ValueError("Incomplete source inventory")
+        counts.extend(
+            [
+                {
+                    "index": "atlas/v2/dossier/source-index.json",
+                    "records": sum(registry["recordsBySource"].values()),
+                    "aliases": registry["aliases"],
+                    "recordsBySource": registry["recordsBySource"],
+                    "sections": registry["sections"],
+                    "measuredRecords": observations["measurementCoverage"],
+                    "measurementIndex": "atlas/v2/dossier/coverage.json",
+                    "effisTerrainSamples": len(sampled),
+                },
+                {
+                    "index": "atlas/v2/expanded/index.json",
+                    "records": extra["total"],
+                    "positioned": extra["positioned"],
+                    "withGeometry": extra["withGeometry"],
+                    "sources": [
+                        {
+                            k: s[k]
+                            for k in (
+                                "id",
+                                "count",
+                                "yearMin",
+                                "yearMax",
+                                "positioned",
+                                "withGeometry",
+                                "url",
+                                "license",
+                            )
+                        }
+                        for s in extra["sources"]
+                    ],
+                },
+                {
+                    "index": "atlas/v2/two-clocks/index.json",
+                    "areas": len(areas),
+                    "maps": sum(len(a["products"]) for a in areas),
+                    "comparisons": sum(
+                        bool(p["previous"]) for a in areas for p in a["products"]
+                    ),
+                },
+                {
+                    "index": "atlas/v2/lab/benchmark.json",
+                    "train": trials["train"],
+                    "calibration": trials["calibration"],
+                    "test": trials["modis"]["episodes"],
+                    "testWithAdditions": trials["modis"]["withAdditions"],
+                    "retrospective": True,
+                },
+                {
+                    "index": "atlas/v2/relief/index.json",
+                    "tiles": len(relief["tiles"]),
+                    "targetFrames": len(relief["targets"]),
+                    "attribution": relief["credit"],
+                },
+                {
+                    "index": "atlas/v2/vision/evaluation.json",
+                    "smokeSites": len(vision["folds"]),
+                    "negativeControls": vision["negative"],
+                    "burnedFrames": vision["pinhao"]["frames"],
+                },
+            ]
+        )
     out = root / "atlas" / "open"
     out.mkdir()
     geoparquet(rows, out / "cases.parquet")

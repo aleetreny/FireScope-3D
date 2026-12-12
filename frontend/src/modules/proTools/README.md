@@ -82,11 +82,11 @@ npx tsc -b
 npx eslint .
 node --test src/modules/twin3d/profile.test.mjs
 npx vite build
-npx vite preview --host 127.0.0.1 --port 5417 --strictPort
+FIELD_IMAGES=1 node src/modules/proTools/browser.test.mjs
 ```
 
-In a second shell run `FIELD_IMAGES=1 node src/modules/proTools/browser.test.mjs`
-with Chrome installed and a host passing the optional image URLs. Omit
+The test runs Chrome against the local build using in-memory interception.
+Set `FIELD_DIST` for a different build or `FIELD_URL` for an existing site. Omit
 FIELD_IMAGES to test the earlier host. Outputs stay under
 `node_modules/.field-check/`. Run `python src/modules/proTools/readback.py`
 with Pyogrio, PyArrow, Rasterio, Shapely, NumPy, PyAV and Poppler's

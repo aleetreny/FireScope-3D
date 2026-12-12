@@ -1,4 +1,4 @@
-"""Check every cell date, daily FIRMS observation and version pin in a staged Pages site."""
+"""Check every cell date, daily FIRMS observation and version pin in the prepared data tree."""
 
 import gzip
 import json
@@ -101,9 +101,13 @@ def main():
     print("Verified Chronicle", index["coverage"])
     dist = ROOT / "frontend/dist"
     if dist.exists():
-        size = sum(f.stat().st_size for f in dist.rglob("*") if f.is_file())
-        print("Pages bytes", size)
-        if size >= 1_000_000_000:
+        # Full local builds include the external research archive. The release
+        # gate independently rechecks the final artifact including the public pin.
+        from infra.release import MAX_BYTES, files, remote
+
+        size = sum(f.stat().st_size for path, f in files(dist) if not remote(path))
+        print("Pages client bytes", size)
+        if size >= MAX_BYTES:
             raise ValueError("Pages size budget exceeded")
 
 

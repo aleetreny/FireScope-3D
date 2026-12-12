@@ -114,3 +114,5 @@ for (const dir of ['points', 'countries', 'effis', 'spain-atlas', 'spain-atlas/c
     renameSync(path + '.packed', path)
   }
 }
+
+await import('./research-data.mjs')

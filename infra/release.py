@@ -104,6 +104,10 @@ def entry(path, p):
         "sha256": digest,
         "format": fmt,
         "range": fmt in {"geoparquet", "pmtiles", "cog"}
+        or (
+            path.startswith(("atlas/v2/dossier/", "atlas/v2/relief/"))
+            and p.suffix == ".bin"
+        )
         or p.suffix in {".mp4", ".webm", ".onnx", ".wasm"},
     }
 

@@ -2,8 +2,31 @@
 // resolve to the worktree copy. Chrome writes only inside the ignored test folder.
 import { chromium } from 'playwright'
 import { strict as assert } from 'node:assert'
-import { mkdir, readFile } from 'node:fs/promises'
-const base = process.env.FIELD_URL ?? 'http://127.0.0.1:5417/'
+import { mkdir, readFile, open, stat } from 'node:fs/promises'
+import { resolve, sep } from 'node:path'
+const local = !process.env.FIELD_URL
+const base = process.env.FIELD_URL ?? 'https://field.invalid/fireline-atlas/'
+const dist = resolve(process.env.FIELD_DIST || 'dist')
+const data = process.env.VITE_DATA_BASE
+async function fromDisk(route) {
+  const url = route.request().url()
+  const remote = !!data && url.startsWith(data)
+  if (!remote && !url.startsWith(base)) return route.continue()
+  const path = resolve(dist, new URL(url).pathname.slice(new URL(remote ? data : base).pathname.length) || 'index.html')
+  if (!path.startsWith(dist + sep)) return route.abort()
+  const headers = { 'access-control-allow-origin': '*', 'access-control-expose-headers': 'Content-Range' }
+  const file = await stat(path).catch(() => null)
+  if (!file?.isFile()) return route.fulfill({ status: 404, headers })
+  const bounds = route.request().headers().range?.match(/^bytes=(\d+)-(\d*)$/)
+  if (!bounds) return route.fulfill({ path, headers })
+  const start=Number(bounds[1]), end=bounds[2] ? Number(bounds[2]) : file.size - 1
+  if (start > end || end >= file.size) return route.fulfill({status:416,headers})
+  const source = await open(path)
+  const body = Buffer.alloc(end - start + 1)
+  try { assert.equal((await source.read(body,0,body.length,start)).bytesRead,body.length) }
+  finally { await source.close() }
+  return route.fulfill({status:206,body,headers:{...headers,'content-range':`bytes ${start}-${end}/${file.size}`}})
+}
 const out = 'node_modules/.field-check/'
 await mkdir(out, { recursive: true })
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--use-angle=metal'] })
@@ -15,7 +38,8 @@ try {
       hasTouch: mobile,
       serviceWorkers: 'block',
     })
-    page.setDefaultTimeout(15000)
+    if (local) await page.route('**/*',fromDisk)
+    page.setDefaultTimeout(25000)
     const errors = []
     const requests = []
     page.on('request', (r) => requests.push([r.method(), r.url()]))

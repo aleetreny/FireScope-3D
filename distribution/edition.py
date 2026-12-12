@@ -1,16 +1,17 @@
 """Pack only public Atlas files. Publish verified, content-addressed objects to private R2."""
+
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict
-from concurrent.futures import ThreadPoolExecutor
-from hashlib import sha256
 import json
 import os
-from pathlib import Path
 import re
 import subprocess
 import time
+from collections import defaultdict
+from concurrent.futures import ThreadPoolExecutor
+from hashlib import sha256
+from pathlib import Path
 
 BUCKET = "fireline-atlas-public-v2"
 SEGMENT = 64 * 1024 * 1024
@@ -42,11 +43,15 @@ def pack(root: Path, cache: Path = CACHE):
             if not path.is_file():
                 continue
             name = path.relative_to(root).as_posix()
-            if not re.fullmatch(r"(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*", name):
+            if not re.fullmatch(
+                r"(?:[A-Za-z0-9_][A-Za-z0-9_.-]*/)*[A-Za-z0-9_][A-Za-z0-9_.-]*", name
+            ):
                 raise ValueError(f"Unexpected public path {name}")
             if path.stat().st_size > 480 * 1024**2:
                 raise ValueError(f"Split {name} before publishing")
-            groups[tuple(name.split("/")[:2])].append((name, path))
+            groups[
+                tuple(name.split("/")[: 3 if name.startswith("atlas/v2/") else 2])
+            ].append((name, path))
     if not groups:
         raise ValueError("No assets")
     index = {}
@@ -83,7 +88,14 @@ def pack(root: Path, cache: Path = CACHE):
     for shard, records in shards.items():
         (directory / shard).write_bytes(encode(records))
     (cache / f"{version}.json").write_bytes(encode(index))
-    print(version, len(index), "assets,", sum(r[2] for r in index.values()), "bytes", flush=True)
+    print(
+        version,
+        len(index),
+        "assets,",
+        sum(r[2] for r in index.values()),
+        "bytes",
+        flush=True,
+    )
     return version
 
 
@@ -103,10 +115,17 @@ def transfer(key):
     for attempt in range(4):
         try:
             for verb, filename in (("put", path), ("get", check)):
-                result = subprocess.run([*command, verb, remote, "--remote", "--file", str(filename)],
-                                        cwd=Path(__file__).parent, capture_output=True, timeout=300)
+                result = subprocess.run(
+                    [*command, verb, remote, "--remote", "--file", str(filename)],
+                    cwd=Path(__file__).parent,
+                    capture_output=True,
+                    check=False,
+                    timeout=300,
+                )
                 if result.returncode:
-                    raise RuntimeError((result.stderr + result.stdout)[-550:].decode(errors="replace"))
+                    raise RuntimeError(
+                        (result.stderr + result.stdout)[-550:].decode(errors="replace")
+                    )
             if digest(check) != local:
                 raise ValueError(f"Remote digest differs for {key}")
             marker.write_text(local)
@@ -115,7 +134,7 @@ def transfer(key):
         except (RuntimeError, subprocess.TimeoutExpired):
             if attempt == 3:
                 raise
-            time.sleep(2 ** attempt)
+            time.sleep(2**attempt)
         finally:
             check.unlink(missing_ok=True)
 

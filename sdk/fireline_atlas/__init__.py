@@ -91,7 +91,8 @@ class Atlas:
         if isinstance(self.base, Path):
             return (self.base / path).read_bytes()
         url = self.base + path
-        with urllib.request.urlopen(url, timeout=90) as r:
+        request = urllib.request.Request(url, headers={"User-Agent": "FirelineAtlas/2"})
+        with urllib.request.urlopen(request, timeout=90) as r:
             if (
                 r.url != url
                 or r.status != 200
@@ -114,6 +115,58 @@ class Atlas:
 
     def coverage(self):
         return self.json("atlas/open/coverage.json")
+
+    def _part(self, path: str, offset: int, size: int, digest: str):
+        total = self.assets[path]["bytes"]
+        if not (0 < size <= total and 0 <= offset <= total - size):
+            raise ValueError("Invalid byte range")
+        if isinstance(self.base, Path):
+            with (self.base / path).open("rb") as src:
+                src.seek(offset)
+                blob = src.read(size)
+        else:
+            url = self.base + path
+            interval = f"{offset}-{offset + size - 1}"
+            request = urllib.request.Request(
+                url,
+                headers={
+                    "Range": f"bytes={interval}",
+                    "User-Agent": "FirelineAtlas/2",
+                    "Accept-Encoding": "identity",
+                },
+            )
+            with urllib.request.urlopen(request, timeout=90) as r:
+                if (
+                    r.url != url
+                    or r.status != 206
+                    or r.headers.get("Content-Range") != f"bytes {interval}/{total}"
+                    or r.headers.get("Content-Encoding", "identity") != "identity"
+                ):
+                    raise ValueError("Unexpected range response")
+                blob = r.read(size + 1)
+        if len(blob) != size:
+            raise ValueError("Truncated or oversized range")
+        return verify(blob, digest)
+
+    def dossier(self, record_id: str | int, year: int | None = None):
+        """Return a verified source dossier. Numeric GlobFire IDs require a year."""
+        key = str(record_id)
+        if re.fullmatch("[0-9]+", key):
+            if not re.fullmatch("20[0-9]{2}", str(year)):
+                raise ValueError("Supply the GlobFire year")
+            group, member = str(year), str(int(key) // 256)
+        else:
+            group, member = "records", sha(key.encode("utf-8"))[:3]
+        base = "atlas/v2/dossier/" + group
+        directory = self.json(base + ".json.gz")
+        row = read_json(self._part(base + ".bin", *directory[member]))[key]
+        if (
+            row["schema"] != "fireline/2"
+            or row["id"] not in (key, re.sub("^es-effis-", "effis-", key))
+            or len(row["sections"]) != 14
+        ):
+            raise ValueError("Unexpected dossier")
+        return row
 
     def cases(self, collection=None, country=None):
         import pyarrow as pa

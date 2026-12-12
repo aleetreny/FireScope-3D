@@ -1,14 +1,15 @@
 """Concatenate verified gzip members by year. Load a case with one directory and one HTTP range."""
+
 from __future__ import annotations
 
 import argparse
-from collections import defaultdict
 import gzip
 import hashlib
 import json
-from pathlib import Path
 import re
 import shutil
+from collections import defaultdict
+from pathlib import Path
 
 
 def pack(source: Path, target: Path):
@@ -30,7 +31,11 @@ def pack(source: Path, target: Path):
         with path.with_suffix(".partial").open("wb") as stream:
             for key, (file, (n, size, digest)) in sorted(entries.items()):
                 data = file.read_bytes()
-                if len(data) != size or hashlib.sha256(data).hexdigest() != digest or data[:2] != b"\x1f\x8b":
+                if (
+                    len(data) != size
+                    or hashlib.sha256(data).hexdigest() != digest
+                    or data[:2] != b"\x1f\x8b"
+                ):
                     raise ValueError(f"Unverified source: {file.name}")
                 offsets[key] = (stream.tell(), size, digest)
                 stream.write(data)
@@ -43,7 +48,11 @@ def pack(source: Path, target: Path):
     if records != sum(expected["recordsBySource"].values()) + expected["aliases"]:
         raise ValueError(f"Missing dossiers, got {records}")
     shutil.copyfile(source / "index.json", target / "source-index.json")
-    print(f"Verified {len(shards)} members, {records} entries (including aliases), {len(groups)} groups")
+    for output in ("coverage.json", "sources.json", "qa.json", "aliases.json.gz"):
+        shutil.copyfile(source / output, target / output)
+    print(
+        f"Verified {len(shards)} members, {records} entries (including aliases), {len(groups)} groups"
+    )
 
 
 if __name__ == "__main__":

@@ -21,6 +21,12 @@ class TestIntegration(TestCase):
         self.assertEqual(digest, index(root)["manifestSha256"])
         atlas = Atlas(root, digest)
         coverage = atlas.coverage()
+        if "atlas/v2/dossier/source-index.json" in atlas.assets:
+            for key in ("pt-081", "effis-281119", "ourense"):
+                self.assertEqual(atlas.dossier(key)["id"], key)
+            self.assertEqual(atlas.dossier(21391187, 2025)["id"], "21391187")
+            with self.assertRaises(ValueError):
+                atlas.dossier(21391187)
         rows = atlas.cases()
         self.assertEqual(rows.num_rows, coverage["casePoints"])
         self.assertEqual(
