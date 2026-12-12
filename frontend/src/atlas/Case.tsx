@@ -366,7 +366,7 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props
       const ch = entry.collection === 'world' ? entry.chronicle : undefined
       const codes = ch ? [...new Set(ch.d)].filter((v) => v < 254).sort((a, b) => a - b) : []
       if (ch && codes.length >= 2) {
-        const days = new DayPainter(ch.xy, ch.d, codes)
+        const days = new DayPainter(ch.xy, ch.d, codes, entry.lon)
         const t0 = Date.parse(entry.start.slice(0, 10) + 'T00:00:00Z')
         const total = ch.d.length
         let cum = 0

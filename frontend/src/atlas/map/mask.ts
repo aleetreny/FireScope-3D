@@ -242,7 +242,9 @@ export class DayPainter implements Painter {
   private w: number
   private h: number
   private k = 0
-  constructor(xy: Int32Array, d: Uint8Array, codes: number[]) {
+  constructor(xy: Int32Array, d: Uint8Array, codes: number[], anchor: number) {
+    // Keep a single local image even for a footprint that crosses the date line.
+    const wrap = (x: number, c: number) => 360 * Math.round((anchor - (x + 0.5) / (240 * c)) / 360)
     const n = d.length
     const cos = (y: number) => Math.cos((((y + 0.5) / 240) * Math.PI) / 180)
     let W = Infinity,
@@ -253,8 +255,9 @@ export class DayPainter implements Painter {
       const x = xy[2 * j],
         y = xy[2 * j + 1],
         c = cos(y)
-      W = Math.min(W, x / (240 * c))
-      E = Math.max(E, (x + 1) / (240 * c))
+      const shift = wrap(x, c)
+      W = Math.min(W, x / (240 * c) + shift)
+      E = Math.max(E, (x + 1) / (240 * c) + shift)
       S = Math.min(S, y / 240)
       N = Math.max(N, (y + 1) / 240)
     }
@@ -282,17 +285,18 @@ export class DayPainter implements Painter {
       const x = xy[2 * j],
         y = xy[2 * j + 1],
         c = cos(y)
+      const shift = wrap(x, c)
       const code = d[j]
       const s = code < 254 ? (index.get(code) ?? -2) : -2
       if (code === 254) conflicting++
       else if (code === 255) unobserved++
       if (s >= 0) {
         counts[s]++
-        sx[s] += (x + 0.5) / (240 * c)
+        sx[s] += (x + 0.5) / (240 * c) + shift
         sy[s] += (y + 0.5) / 240
       }
-      const x0 = Math.round(((x / (240 * c) - W) / (E - W)) * w),
-        x1 = Math.max(x0 + 1, Math.round((((x + 1) / (240 * c) - W) / (E - W)) * w)),
+      const x0 = Math.round(((x / (240 * c) + shift - W) / (E - W)) * w),
+        x1 = Math.max(x0 + 1, Math.round((((x + 1) / (240 * c) + shift - W) / (E - W)) * w)),
         y0 = Math.round(((N - (y + 1) / 240) / (N - S)) * h),
         y1 = Math.max(y0 + 1, Math.round(((N - y / 240) / (N - S)) * h))
       for (let py = Math.max(0, y0); py < Math.min(h, y1); py++)

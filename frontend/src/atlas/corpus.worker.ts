@@ -2,6 +2,7 @@
 // The combined corpus off the main thread: loads each register once, clusters what the map shows
 // and answers list, search and record queries. Every answer refers to records by a numeric ref.
 import Supercluster from 'supercluster'
+import { inside } from './map/geo'
 import {
   effisEntry,
   folders,
@@ -674,6 +675,31 @@ function scanCells(rows: Map<number, number[]>) {
   return Int32Array.from(xy)
 }
 
+// The exceptional WKB records use unwrapped display rings. Match grid.seam_cells:
+// test native centres on both sides of 180° and retain native (y, x) date order.
+function seamCells(rings: Point[][], anchor: number) {
+  let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity
+  for (const ring of rings) for (const [x, y] of ring) {
+    w = Math.min(w, x)
+    e = Math.max(e, x)
+    s = Math.min(s, y)
+    n = Math.max(n, y)
+  }
+  const xy: number[] = []
+  if (e - w > 1 || n - s > 1) return new Int32Array()
+  for (let y = Math.floor(240 * s); y < Math.ceil(240 * n); y++) {
+    const lat = (y + 0.5) / 240
+    const scale = 240 * Math.cos(lat * Math.PI / 180)
+    for (const shift of [-360, 0, 360]) {
+      for (let x = Math.floor((w + shift) * scale); x < Math.ceil((e + shift) * scale); x++) {
+        const lon = (x + 0.5) / scale
+        if (lon >= -180 && lon < 180 && inside([lon + 360 * Math.round((anchor - lon) / 360), lat], rings)) xy.push(x, y)
+      }
+    }
+  }
+  return Int32Array.from(xy)
+}
+
 /** Decode one record's MODIS cell boundary: chain codes on the sinusoidal 1/240° grid, corners only.
  * With `rows`, every vertical unit edge is also saved by its lower row, for the cell scan. */
 function shapeAt(s: NonNullable<typeof shapes>, i: number, rows?: Map<number, number[]>): Point[][] | undefined {
@@ -783,7 +809,8 @@ async function record(id: string, year?: number): Promise<Entry | undefined> {
             const s = await loadShapes(y)
             if (s.offsets.length !== data.ids.length) throw Error('Perimeter file does not match the register')
             const rows = new Map<number, number[]>()
-            const rings = shapeAt(s, i, rows)
+            const native = shapeAt(s, i, rows)
+            const rings = native ?? row.rings
             if (rings?.length) {
               row.rings = rings
               row.steps = 1
@@ -793,7 +820,7 @@ async function record(id: string, year?: number): Promise<Entry | undefined> {
               if (qa && qa.n === data.ids.length) row.dateQA = qualityAt(qa, i)
               if (days && days.offsets.length === data.ids.length + 1) {
                 const d = days.bytes.slice(days.offsets[i], days.offsets[i + 1])
-                const xy = scanCells(rows)
+                const xy = native ? scanCells(rows) : seamCells(rings, row.lon)
                 if (xy.length === d.length * 2 && d.length) row.chronicle = { xy, d }
               }
               if (signals && signals.offsets.length === data.ids.length + 1) {

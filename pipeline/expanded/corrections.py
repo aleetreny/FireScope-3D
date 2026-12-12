@@ -62,7 +62,9 @@ def selected(audit, gis):
         candidates[src] = set()
         with (audit / f"{src}.geo.csv").open() as f:
             for r in csv.DictReader(f):
-                if ((float(r["raw_ha"] or 0) >= 100 and abs(float(r["ratio"] or 1) - 1) > .2)
+                # Small fires can lose most of their footprint under fixed rounding.
+                # Screen every area with margin for the equal-area check.
+                if (abs(float(r["ratio"] or 1) - 1) > .17
                         or (float(r["pin_raw_m"]) == 0 and float(r["pin_web_m"]) > 0)):
                     ids.add(r["id"])
                 elif (r["id"] not in ids and float(r["raw_ha"] or 0) >= 95
