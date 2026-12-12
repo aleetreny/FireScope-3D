@@ -141,6 +141,8 @@ cd frontend && node scripts/ai/embed.mjs       # image vectors for visual search
 python -m pytest pipeline/tests -q                                         # pipelines and packages
 cd frontend
 node scripts/atlas-test.mjs  # after npm run build:offline, with Chrome installed
+node scripts/archive-flows-test.mjs  # regional filters, record links, missing locations and partial dates
+node scripts/replay-controls-test.mjs  # original Larouco and Pinhão controls on desktop and mobile
 node scripts/atlas-ortho-test.mjs  # live regional imagery and 3D elevation checks
 FIRE=1 ALL_PROVIDERS=1 MOTION=1 node scripts/atlas-ortho-test.mjs  # particle heights and step navigation
 SCENE_SEARCH_OFFLINE=1 node scripts/scene-search-test.mjs  # omit the flag for the live catalogue test

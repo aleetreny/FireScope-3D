@@ -3,9 +3,9 @@
 import { chromium } from 'playwright';
 import { createServer } from 'node:http';
 import { createReadStream, existsSync, mkdirSync, statSync } from 'node:fs';
-import { extname, join, resolve } from 'node:path';
+import { extname, join, resolve, sep } from 'node:path';
 
-const buildDir = resolve(process.argv[2] ?? '../data/cache/neon-original/build');
+const buildDir = resolve(process.argv[2] ?? 'dist');
 const outDir = resolve(process.argv[3] ?? '../data/cache/neon-original/shots');
 mkdirSync(outDir, { recursive: true });
 
@@ -31,8 +31,11 @@ const MIME = {
 function startStaticServer(root) {
   return new Promise((res) => {
     const srv = createServer((req, resp) => {
-      const urlPath = decodeURIComponent((req.url ?? '/').split('?')[0]);
+      let urlPath;
+      try { urlPath = decodeURIComponent((req.url ?? '/').split('?')[0]); }
+      catch { return resp.writeHead(400).end(); }
       let filePath = join(root, urlPath === '/' ? 'index.html' : urlPath);
+      if (!filePath.startsWith(root + sep) || filePath.includes('\0')) return resp.writeHead(404).end();
       if (!existsSync(filePath) || statSync(filePath).isDirectory()) filePath = join(root, 'index.html');
       const st = statSync(filePath);
       const mime = MIME[extname(filePath).toLowerCase()] ?? 'application/octet-stream';
@@ -802,7 +805,7 @@ try {
 
 const failed = results.filter((r) => !r.pass);
 console.log(`\nSummary: ${results.length - failed.length}/${results.length} passed`);
-if (failed.length) {
-  console.error('Failed checks:', failed);
-  process.exit(1);
-}
+if (failed.length) console.error('Failed checks:', failed);
+// Chrome helper processes can keep the original output pipes open after teardown.
+await Promise.all([process.stdout, process.stderr].map((stream) => new Promise((done) => stream.write('', done))));
+process.exit(failed.length ? 1 : 0);
