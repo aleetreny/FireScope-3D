@@ -1,6 +1,18 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import reader, { byteRange } from './reader.mjs'
+
+test('The public reader accepts both the atlas and the independent EFFIS observations', () => {
+  const source = path => readFileSync(new URL(path, import.meta.url), 'utf8')
+  const editions = JSON.parse(source('./wrangler.jsonc')).vars.EDITIONS.split(',')
+  const atlas = new URL(JSON.parse(source('../infra/data-base.json')).base).pathname.split('/').filter(Boolean).at(-1)
+  const passes = source('../frontend/src/atlas/passes.ts').match(/export const PASS_EDITION\s*=\s*['"]([a-f0-9]{64})['"]/u)?.[1]
+  for (const version of [atlas, passes]) {
+    assert.match(version, /^[a-f0-9]{64}$/u)
+    assert.ok(editions.includes(version), `Missing public data edition ${version} in wrangler.jsonc`)
+  }
+})
 
 test('Ranges do not expose adjacent assets', () => {
   assert.deepEqual(byteRange('bytes=2-', 4), [2,3])
