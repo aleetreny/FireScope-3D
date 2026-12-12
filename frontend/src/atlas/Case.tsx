@@ -689,6 +689,8 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props
   // keyboard: space plays, arrows walk the maps (unless the map or a field has focus)
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
+      // A focused slider handles its own arrows before they bubble to window.
+      if (e.defaultPrevented) return
       const t = e.target as HTMLElement
       if (separateClock || t.closest('input,select,textarea,button,a,summary,.fa-tool-body,.maplibregl-canvas,[contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key === ' ') {
@@ -1337,8 +1339,8 @@ function Timeline({ data, compact }: { data: Data; compact?: boolean }) {
           onKeyDown={(e) => {
             if (e.key === 'ArrowRight') { e.preventDefault(); stepBy(1) }
             if (e.key === 'ArrowLeft') { e.preventDefault(); stepBy(-1) }
-            if (e.key === 'Home') seek(data.start)
-            if (e.key === 'End') seek(data.end)
+            if (e.key === 'Home') { e.preventDefault(); seek(data.start) }
+            if (e.key === 'End') { e.preventDefault(); seek(data.end) }
           }}>
           {bins.length > 0 && (
             <div className="fa-fires" aria-hidden="true">

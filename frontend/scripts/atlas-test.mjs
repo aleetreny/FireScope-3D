@@ -6,6 +6,7 @@
 //                    default for a local build under CI (CI set); ATLAS_OFFLINE=0 lets external services in.
 //   ATLAS_TIMEOUT    milliseconds for each wait (45 000; 90 000 under CI)
 //   ATLAS_BUDGET     milliseconds for the whole run, after which it stops and names its step (20 minutes)
+//   ATLAS_REDUCED_MOTION=1  request the accessible camera transitions on software-rendered CI
 //   CHANNEL, SCREENS browser channel and screenshot folder
 // Every block opens its own browser context and closes it, so WebGL contexts and annual registers never pile up.
 // Closing is bounded in time and the process always exits, with status 1 on any failure.
@@ -194,7 +195,10 @@ const errors = []
 const optional = /\/atlas\/(lab\/[^/]+\/spectral\.json|lab\/gofer\/[^/]+\/thermal\.json\.gz|days\/\d+\.bin|signals\/\d+\.bin)$/
 const desktop = { width: 1440, height: 900 }
 async function open(viewport, { offline = offlineRun } = {}) {
-  const context = await browser.newContext({ viewport, serviceWorkers: 'block', deviceScaleFactor: 1, acceptDownloads: true })
+  const context = await browser.newContext({
+    viewport, serviceWorkers: 'block', deviceScaleFactor: 1, acceptDownloads: true,
+    reducedMotion: env.ATLAS_REDUCED_MOTION === '1' ? 'reduce' : 'no-preference',
+  })
   const page = await context.newPage()
   page.setDefaultTimeout(timeout)
   await page.route('**/*', async (route) => {
@@ -317,6 +321,14 @@ try {
   const banner = () => page.locator('.fa-banner .pill').first().innerText()
   assert.match(await banner(), new RegExp('Map ' + pt.steps + ' of ' + pt.steps))
   await page.getByRole('button', { name: 'Previous map' }).click()
+  await page.waitForURL(new RegExp('step=' + (pt.steps - 1)))
+  assert.match(await banner(), new RegExp('Map ' + (pt.steps - 1) + ' of'))
+  // The focused slider and the window both receive this event. Move only once.
+  await page.locator('.fa-tl .track').focus()
+  await page.keyboard.press('ArrowLeft')
+  await page.waitForURL(new RegExp('step=' + (pt.steps - 2)))
+  assert.match(await banner(), new RegExp('Map ' + (pt.steps - 2) + ' of'))
+  await page.keyboard.press('ArrowRight')
   await page.waitForURL(new RegExp('step=' + (pt.steps - 1)))
   assert.match(await banner(), new RegExp('Map ' + (pt.steps - 1) + ' of'))
   // play from the start: the clock runs, maps appear at their own times

@@ -20,6 +20,10 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 100
+    env:
+      # Avoid animating long camera flights in SwiftShader. Replay, playback,
+      # terrain, controls and the full set of assertions still run.
+      ATLAS_REDUCED_MOTION: '1'
     steps:
       - uses: actions/checkout@v5
         with:
