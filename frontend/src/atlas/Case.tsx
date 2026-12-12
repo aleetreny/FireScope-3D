@@ -1938,7 +1938,9 @@ function LayersTab({ data }: { data: Data }) {
       {data.entry.collection === 'world' && <DailySeries data={data} />}
       {data.dated && data.context?.weather && <Weather data={data} />}
       {data.dated && !data.order && <Spread data={data} />}
-      <SceneFinder key={data.entry.id} entry={data.entry} />
+      {data.entry.start
+        ? <SceneFinder key={data.entry.id} entry={data.entry} />
+        : <p className="fa-muted">A dated image search needs at least a reliable year. This archive record is undated.</p>}
     </>
   )
 }
@@ -1955,7 +1957,7 @@ function Detections({ data }: { data: Data }) {
   const clock = useCase((s) => s.clock)
   const rows = data.signals ?? []
   const t0 = Date.parse(data.entry.start.slice(0, 10) + 'T00:00:00Z')
-  const shown = rows.filter(([d, , first]) => t0 + d * 24 * H + first * 60000 <= clock + 1)
+  const shown = rows.filter(([d, , first]) => t0 + d * 24 * H + first * 60000 <= clock)
   const later = rows.length - shown.length
   return (
     <Section title="FIRMS inside the perimeter" sub="(by UTC day)" badge="EXTERNAL">
@@ -2685,7 +2687,7 @@ function EvidenceTab({ data, engine }: { data: Data; engine: Engine }) {
   const images = useCase((s) => s.images)
   const visible = useCase((s) => s.layers)
   const an = data.analysis
-  const shown = data.hotspots.filter((p) => data.origin + p.h * H <= clock + 1)
+  const shown = data.hotspots.filter((p) => data.origin + p.h * H <= clock)
   const sensors = useMemo(() => {
     const m = new Map<string, number>()
     for (const p of shown) m.set(p.sensor, (m.get(p.sensor) ?? 0) + 1)

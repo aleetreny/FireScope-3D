@@ -1,6 +1,7 @@
 """Verify committed groups against GeoParquet and the independent regional QA census.
 
-python -m pipeline.expanded.verify_corrections --audit PATH/qa-regions --gis PATH/v2/gis
+python -m pipeline.expanded.verify_corrections --gis PATH/v2/gis
+To check selection against an independent census, also pass --audit PATH/qa-regions.
 """
 import argparse
 import csv
@@ -22,11 +23,11 @@ def hectares(g):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--audit", type=Path, required=True)
+    parser.add_argument("--audit", type=Path)
     parser.add_argument("--gis", type=Path, required=True)
     args = parser.parse_args()
     wanted = selected(args.audit, args.gis)
-    cmd = ["node", FRONTEND / "scripts/expanded-corrections-test.mjs", "--emit"]
+    cmd = ["node", "--experimental-strip-types", FRONTEND / "scripts/expanded-corrections-test.mjs", "--emit"]
     drawn = {}
     with subprocess.Popen(cmd, stdout=subprocess.PIPE) as node:
         for line in node.stdout:
@@ -34,12 +35,13 @@ def main():
             drawn[rid] = sh.from_geojson(json.dumps(feature))
         assert node.wait() == 0
     assert drawn.keys() == set.union(*wanted.values())
-    with (args.audit / "topology.csv").open() as f:
-        assert all(r["id"] in drawn for r in csv.DictReader(f))
-    with (args.audit / "areas.csv").open() as f:
-        for r in csv.DictReader(f):
-            if float(r["source_ha"]) >= 100 and abs(float(r["projected_ratio"]) - 1) > .2:
-                assert r["id"] in drawn, r["id"]
+    if args.audit:
+        with (args.audit / "topology.csv").open() as f:
+            assert all(r["id"] in drawn for r in csv.DictReader(f))
+        with (args.audit / "areas.csv").open() as f:
+            for r in csv.DictReader(f):
+                if float(r["source_ha"]) >= 100 and abs(float(r["projected_ratio"]) - 1) > .2:
+                    assert r["id"] in drawn, r["id"]
     examples = {
         "au-v4-73803", "au-v4-74948", "au-v4-116393", "au-v4-244698", "au-v4-343092",
         "au-v4-342260", "au-v4-342157", "au-v4-336064", "feds-CONUS|15516.0|2026-05-25T12:00:00",

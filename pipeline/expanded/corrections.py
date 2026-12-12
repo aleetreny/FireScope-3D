@@ -1,6 +1,8 @@
 """Regenerate the edition-specific supplement without changing the content-addressed atlas.
 
-python -m pipeline.expanded.corrections --audit PATH/qa-regions --gis PATH/v2/gis
+python -m pipeline.expanded.corrections --gis PATH/v2/gis
+By default reproduce the exact committed ID selection. Supply --audit PATH/qa-regions
+to select the records afresh from the independent census of the base edition.
 """
 from __future__ import annotations
 
@@ -19,6 +21,7 @@ import pyarrow.parquet as pq
 import pyproj
 import shapely as sh
 
+from .catalog import SOURCES
 from .geometry import encode, simplify
 
 FRONTEND = Path(__file__).resolve().parents[2] / "frontend"
@@ -26,6 +29,23 @@ EDITION = "2026-12-12T15:32:21Z"
 
 
 def selected(audit, gis):
+    if audit is None:
+        # The checked-in routing table records the exact ID selection independently
+        # of the larger per-feature comparison tables. Never evaluate TypeScript.
+        index = FRONTEND / "src/atlas/expanded/correctionIndex.ts"
+        wanted = {}
+        sources = [s for s in SOURCES if s.has_polygons and s.id_prefix]
+        for line in index.read_text().splitlines():
+            if not line.startswith("  ["):
+                continue
+            _, prefix, suffixes = json.loads(line.strip().removesuffix(","))
+            for suffix in suffixes.split(" "):
+                rid = prefix + suffix
+                source = next(s.id for s in sources if rid.startswith(s.id_prefix))
+                wanted.setdefault(source, set()).add(rid)
+        if not wanted:
+            raise ValueError("Missing published outline IDs")
+        return wanted
     # All invalid aggregates (includes every invalid individual polygon), omitted
     # footprints, material area/span discrepancies and newly displaced markers.
     wanted = {}
@@ -136,7 +156,7 @@ def publish(rows):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--audit", type=Path, required=True)
+    parser.add_argument("--audit", type=Path)
     parser.add_argument("--gis", type=Path, required=True)
     parser.add_argument("--workers", type=int, default=4)
     args = parser.parse_args()

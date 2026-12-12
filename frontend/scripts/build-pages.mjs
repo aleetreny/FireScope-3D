@@ -1,6 +1,6 @@
 // The standard build is the Pages client. Data are pinned independently and fetched on demand.
 import { build } from 'vite'
-import { copyFileSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
+import { copyFileSync, cpSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -16,6 +16,8 @@ process.env.VITE_DATA_BASE = pin.base
 await build({ root, build: { copyPublicDir: false } })
 const out = join(root, 'dist')
 copyFileSync(join(root, 'public/sw.js'), join(out, 'sw.js'))
+// These content-addressed fixes travel with the client, independently of the immutable atlas.
+cpSync(join(root, 'public/corrections'), join(out, 'corrections'), { recursive: true })
 writeFileSync(join(out, 'data-base.json'), JSON.stringify(pin))
 const files = readdirSync(out, { recursive: true, withFileTypes: true })
   .filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name))

@@ -29,6 +29,9 @@ const captions:Record<string,[string,string,string]>={
   rtcCommon:['Common radar samples','Muestras de radar comunes','Amostras de radar comuns'],
   start:['Start','Inicio','Início'], end:['End','Fin','Fim'],
   registerYear:['Register year','Año del registro','Ano do registo'],
+  excluded_start:['Excluded start date','Inicio excluido','Início excluído'],
+  excluded_end:['Excluded end date','Fin excluido','Fim excluído'],
+  excluded_registerYear:['Excluded register year','Año excluido','Ano excluído'],
   country:['Country','País','País'], name:['Name','Nombre','Nome'],
   areaHa:['Reported area','Superficie publicada','Área publicada'],
   measuredArea:['Measured area','Área medida','Área medida'],
@@ -42,7 +45,7 @@ const captions:Record<string,[string,string,string]>={
   unavailable:['Unavailable','Sin datos','Sem dados'],not_applicable:['Not applicable','No aplicable','Não aplicável'],
 }
 const display=(v:Fact['value'],locale:Locale,key='')=>
-  typeof v==='number' && !/^(?:register_?year|year(?:_?only)?)$/i.test(key)
+  typeof v==='number' && !/^(?:excluded_)?(?:register_?year|year(?:_?only)?)$/i.test(key)
     ? v.toLocaleString(locale,{maximumSignificantDigits:7}) : String(v??'—')
 const safe=(s:unknown):s is string=>typeof s==='string' && /^(https:\/\/|\.\/methods\.html#)/.test(s)
 const save=(d:Dossier)=>{

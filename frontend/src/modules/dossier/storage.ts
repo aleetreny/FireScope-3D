@@ -1,5 +1,5 @@
 import { dataUrl, json, unzip } from '../../atlas/data'
-import { ATLAS_VERSION, SECTIONS, type Dossier } from '../../contracts/atlasV2'
+import { ATLAS_VERSION, SECTIONS, type Dossier, type Fact } from '../../contracts/atlasV2'
 
 type Directory = Record<string,[number,number,string]>
 const folders = new Map<string,Promise<Directory>>()
@@ -31,7 +31,34 @@ export async function loadDossier(id:string,year:number|undefined,signal:AbortSi
   const row=JSON.parse(new TextDecoder().decode(await unzip(bytes)))[id] as Dossier
   if(row?.schema!==ATLAS_VERSION || (row.id!==id && row.id!==id.replace(/^es-effis-/, 'effis-')) ||
     !SECTIONS.every(k=>Array.isArray(row.sections[k]?.facts))) throw new Error('Unexpected dossier')
-  return row
+  return classifyArchiveDates(row)
+}
+
+// The original edition and GIS stay immutable. Preserve the rejected values
+// with their source in Quality, outside the chronology used for analysis.
+function classifyArchiveDates(row: Dossier): Dossier {
+  if (!/^(au-v4-|ca-NFDB_poly_|nifc-)/.test(row.id)) return row
+  const sections = { ...row.sections }
+  const excluded: Fact[] = []
+  for (const id of ['timeline','identity'] as const) {
+    const original = sections[id]
+    const facts = original.facts.filter(f => {
+      const sentinel = ((f.source === 'au' || f.source === 'ca') && f.value === '1899-12-30' && (f.key === 'start' || f.key === 'end')) ||
+        (f.source === 'au' && f.key === 'registerYear' && f.value === 1899 && row.sections.timeline.facts.some(v => v.key === 'start' && v.value === '1899-12-30'))
+      const future = row.id === 'nifc-ca53b756-8f29-48f3-9ec9-ebf51c4b7bcc' && f.key === 'end' && f.value === '2027-01-01T07:59:00Z'
+      if (!sentinel && !future) return true
+      excluded.push({...f, key:'excluded_' + f.key, uncertainty:future
+        ? 'Unconfirmed end after the archive snapshot of 12 December 2026.'
+        : 'Placeholder date in the archive. No date was inferred from the name.'})
+      return false
+    })
+    if (facts.length !== original.facts.length) sections[id] = {
+      facts, status:facts.length ? 'partial' : 'unavailable', reason:'Excluded source values are listed under Data quality.',
+    }
+  }
+  if (!excluded.length) return row
+  sections.quality = {...sections.quality, status:'partial', facts:[...sections.quality.facts, ...excluded]}
+  return {...row, sections}
 }
 
 // Enrich the frozen register record with the measured replay and archive checks.
