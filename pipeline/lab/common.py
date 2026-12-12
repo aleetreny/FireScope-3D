@@ -1,0 +1,40 @@
+"""Shared locations and strict transport for historical, static assets."""
+from datetime import datetime, timezone
+from pathlib import Path
+from hashlib import sha256
+import json
+import subprocess
+
+from pipeline.atlas.enrich import ROOT, BASE, OUT as CONTEXT, dump
+
+RAW = ROOT/'data/raw/lab'
+CACHE = ROOT/'data/cache/lab'
+SITE = CACHE/'stage'
+
+
+def read(path):
+    return json.loads(path.read_bytes())
+
+
+def stamp(t):
+    dt = datetime.fromisoformat(t.replace("Z","+00:00"))
+    if dt.tzinfo is None:
+        dt = dt.replace(tzinfo=timezone.utc)
+    return dt.astimezone(timezone.utc)
+
+
+def digest(path):
+    return sha256(path.read_bytes()).hexdigest()
+
+
+def request(url, dest, timeout=60):
+    if dest.exists() and dest.stat().st_size:
+        return dest
+    dest.parent.mkdir(parents=True,exist_ok=True)
+    tmp = dest.with_suffix(dest.suffix+'.part')
+    subprocess.run(['curl','-fsSL','--retry','3','--max-time',str(timeout),'-A',
+                    'FirelineAtlas/2 (https://github.com/aleetreny/fireline-atlas)',url,'-o',str(tmp)],check=True)
+    if dest.suffix=='.json':
+        read(tmp)
+    tmp.replace(dest)
+    return dest
