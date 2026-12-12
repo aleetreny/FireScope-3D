@@ -37,7 +37,7 @@ for (const [name, folder, checksum, tag = 'atlas-data-v1'] of assets) {
   unpack(path, join(dest, folder))
   console.log('Verified ' + name)
 }
-for (const name of ['euro-atlas', 'global-atlas', 'geography', 'context', 'effis-scenes']) {
+for (const name of ['euro-atlas', 'global-atlas', 'geography', 'context', 'effis-scenes', 'case-evidence']) {
   const target = join(dest, name)
   rmSync(target, { force: true, recursive: true })
   cpSync(join(data, 'processed', name), target, { recursive: true })

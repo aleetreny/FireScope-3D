@@ -1,0 +1,89 @@
+// Tools operate on the same selected case and map. Keep large dependencies out of the explorer bundle.
+import { Component, Suspense, lazy, useCallback, useMemo, type ComponentType, type ReactNode } from 'react'
+import type { CaseToolsProps, Locale, ToolId } from '../contracts/atlasV2'
+import { assetUrl } from '../lib/edition'
+import { useDossier } from '../modules/dossier/record'
+import './tools.css'
+
+const labels: Record<ToolId, [string, string, string]> = {
+  dossier: ['Case file', 'Expediente', 'Dossiê'],
+  twoClocks: ['Copernicus timeline', 'Secuencia Copernicus', 'Cronologia Copernicus'],
+  compare: ['Find similar fires', 'Buscar incendios similares', 'Procurar incêndios semelhantes'],
+  twin3d: ['Terrain & layers', 'Relieve y capas', 'Terreno e camadas'],
+  analyst: ['Ask the analyst', 'Consultar al analista', 'Consultar o analista'],
+  proTools: ['Field notes & exports', 'Notas y exportación', 'Notas e exportação'],
+  vision: ['Drone vision', 'Visión con drones', 'Visão com drones'],
+  lab: ['Prediction lab', 'Laboratorio de predicción', 'Laboratório de previsão'],
+}
+const dictionary = {
+  en: ['Research tools', 'Return to details', 'Loading…', 'This tool could not load.', 'Reload', 'Tool language'],
+  es: ['Herramientas', 'Volver a la ficha', 'Cargando…', 'No se pudo cargar la herramienta.', 'Recargar', 'Idioma de las herramientas'],
+  pt: ['Ferramentas', 'Voltar aos detalhes', 'A carregar…', 'Não foi possível carregar a ferramenta.', 'Recarregar', 'Idioma das ferramentas'],
+}
+const modules = import.meta.glob<{default: ComponentType<CaseToolsProps>}>('../modules/*/index.tsx')
+const available = new Map((Object.keys(labels) as ToolId[]).flatMap(id => {
+  const load = modules['../modules/' + id + '/index.tsx']
+  return load ? [[id, lazy(load)] as const] : []
+}))
+
+export function toolFrom(q?: URLSearchParams) {
+  const id = q?.get('tool') as ToolId
+  return available.has(id) ? id : undefined
+}
+
+export function localeFrom(q?: URLSearchParams): Locale {
+  const lang = q?.get('lang')
+  return lang === 'pt' || lang === 'es' ? lang : 'en'
+}
+
+type Nav = Pick<CaseToolsProps, 'go' | 'locale'> & { tool?: ToolId; choose: (tool?: ToolId) => void }
+
+export function ToolBar({ tool, locale, go, choose }: Nav) {
+  const idx = locale === 'es' ? 1 : locale === 'pt' ? 2 : 0
+  const copy = dictionary[locale]
+  return (
+    <div className="fa-tool-bar" lang={locale}>
+      <button type="button" aria-pressed={tool === 'dossier'} title={tool ? copy[1] : labels.dossier[idx]}
+        onClick={() => choose(tool ? undefined : 'dossier')}>
+        {tool ? '← ' + copy[1] : labels.dossier[idx]}
+      </button>
+      <select value={tool ?? ''} aria-label={copy[0]} onChange={e => choose((e.target.value || undefined) as ToolId | undefined)}>
+        <option value="">{tool ? copy[1] : copy[0]}</option>
+        {[...available.keys()].map(id => <option key={id} value={id}>{labels[id][idx]}</option>)}
+      </select>
+      <select value={locale} aria-label={copy[5]} onChange={e => go({lang:e.target.value}, true)}>
+        <option value="en">EN</option><option value="es">ES</option><option value="pt">PT</option>
+      </select>
+    </div>
+  )
+}
+
+class ToolBoundary extends Component<{ children: ReactNode; locale: Locale }, { failed: boolean }> {
+  state = { failed: false }
+  static getDerivedStateFromError() { return { failed: true } }
+  render() {
+    const copy = dictionary[this.props.locale]
+    if (this.state.failed) return <div className="section" role="alert">{copy[3]} <button className="btn-ghost" onClick={() => location.reload()}>{copy[4]}</button></div>
+    return this.props.children
+  }
+}
+
+type Bound = Omit<CaseToolsProps, 'assetUrl' | 'setLocale' | 'dossier'> & { tool: ToolId }
+export function ToolBody({ tool, ...p }: Bound) {
+  const Tool = available.get(tool)!
+  const { go, locale, entry } = p
+  const key = [tool, entry.year, entry.id].join('/')
+  const setLocale = useCallback((lang: Locale) => go({lang}, true), [go])
+  const base = useMemo(() => ({ entry, steps:p.steps, context:p.context, spectral:p.spectral, analysis:p.analysis,
+    profile:p.profile, hotspots:p.hotspots }), [entry, p.steps, p.context, p.spectral, p.analysis, p.profile, p.hotspots])
+  const dossier = useDossier(base, tool !== 'twoClocks' && tool !== 'compare')
+  return (
+    <div className="fa-tool-body" data-tool={tool} lang={locale}>
+      <ToolBoundary key={key} locale={locale}>
+        <Suspense fallback={<p className="section" role="status">{dictionary[locale][2]}</p>}>
+          <Tool {...p} dossier={dossier} assetUrl={assetUrl} setLocale={setLocale} />
+        </Suspense>
+      </ToolBoundary>
+    </div>
+  )
+}

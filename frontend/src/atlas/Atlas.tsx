@@ -9,6 +9,7 @@ import { ATTRIBUTION, PNOA_CREDIT, PNOA_LINK, type Base } from './map/style'
 import World, { type Pick } from './World'
 import './atlas.css'
 
+const WithoutLocation = lazy(() => import('../modules/dossier').then(m=>({default:m.WithoutLocation})))
 const CaseView = lazy(() => import('./Case'))
 export type Go = (changes: Record<string, string | undefined>, replace?: boolean) => void
 
@@ -73,6 +74,12 @@ export default function Atlas() {
 
   const go: Go = useCallback((changes, replace = false) => {
     const next = new URLSearchParams(location.search)
+    if ('tool' in changes && changes.tool !== 'twoClocks') {
+      for (const key of ['aoi','axis','cutoff']) next.delete(key)
+    }
+    if ('case' in changes && changes.case !== next.get('case')) {
+      for (const key of ['time','t','step','tool','tab','fx','clock','against','aoi','cutoff','axis']) next.delete(key)
+    }
     for (const [key, value] of Object.entries(changes)) {
       if (value == null || value === '') next.delete(key)
       else next.set(key, value)
@@ -207,6 +214,11 @@ export default function Atlas() {
   }
   const entry = row?.entry
   const inCase = !!caseId
+  const unlocated = inCase && entry && (!Number.isFinite(entry.lat) || !Number.isFinite(entry.lon))
+  const separateClock = inCase && q.get('tool') === 'twoClocks'
+  useEffect(()=>{
+    if (engine && !unlocated) engine.map.resize()
+  },[engine,unlocated])
   return (
     <div className={'fa ' + layout + (inCase ? ' in-case' : ' in-world')}>
       <header className="topbar fa-top">
@@ -222,7 +234,7 @@ export default function Atlas() {
             </button>
             <div className="fa-case-title">
               <b>{entry?.name ?? (row?.error ? 'Record unavailable' : 'Opening…')}</b>
-              {entry && !phone && (
+              {entry && !phone && !separateClock && (
                 <span className="tb-meta">
                   {entry.collection !== 'spain' ? country(entry.country) + ' · ' : ''}
                   {range(entry)}
@@ -253,7 +265,8 @@ export default function Atlas() {
           </a>
         </div>
       </header>
-      <div className={'fa-main' + (inCase ? ' case' : '')}>
+      {unlocated && <Suspense fallback={null}><WithoutLocation key={entry.id} go={go} entry={entry} locale={q.get('lang') === 'pt' ? 'pt' : q.get('lang') === 'es' ? 'es' : 'en'} /></Suspense>}
+      <div hidden={!!unlocated} style={unlocated?{display:'none'}:undefined} className={'fa-main' + (inCase ? ' case' : '') + (separateClock ? ' standalone-clock' : '')}>
         <div className="fa-left">
           <div className="fa-stage">
             <div className="fa-map" ref={host} data-base={base} />
@@ -268,27 +281,27 @@ export default function Atlas() {
               </div>
             )}
             {engine && ready && !inCase && <World engine={engine} q={q} go={go} open={open} ready={ready} />}
-            {engine && ready && inCase && (
+            {engine && ready && inCase && !unlocated && (
               <Suspense fallback={null}>
-                <CaseView slot="stage" engine={engine} />
+                 {separateClock ? <Credits phone={phone} /> : <CaseView slot="stage" engine={engine} />}
               </Suspense>
             )}
             {engine && !inCase && <MapControls engine={engine} base={base} setBase={setBase} />}
             {!inCase && <Credits phone={phone} />}
           </div>
-          {inCase && engine && (
+          {inCase && !unlocated && !separateClock && engine && (
             <Suspense fallback={<div className="fa-bottom-load" />}>
               <CaseView slot="bottom" engine={engine} />
             </Suspense>
           )}
         </div>
-        {inCase && engine && (
+        {inCase && !unlocated && engine && (
           <Suspense fallback={<aside className="right" />}>
-            <CaseView slot="panel" engine={engine} />
+            <CaseView slot="panel" engine={engine} q={q} />
           </Suspense>
         )}
       </div>
-      {inCase && engine && ready && (
+      {inCase && !unlocated && engine && ready && (
         <Suspense fallback={null}>
           <CaseView slot="controller" engine={engine} row={row} q={q} go={go} base={base} setBase={setBase} back={back} />
         </Suspense>
@@ -421,7 +434,7 @@ function Search({ go, open, engine, phone }: { go: Go; open: (p: Pick) => void; 
   const choose = (r: ListRow) => {
     show(false)
     go({ q: undefined }, true)
-    if (r.incident || r.steps > 1) open({ id: r.id, incident: r.incident, steps: r.steps, year: r.year })
+    if (r.incident || r.steps > 1 || !Number.isFinite(r.lon) || !Number.isFinite(r.lat)) open({ id: r.id, incident: r.incident, steps: r.steps, year: r.year })
     else {
       go({ pick: r.id, gy: r.year ? String(r.year) : undefined })
       engine.flyTo([r.lon, r.lat], 9)
@@ -456,7 +469,7 @@ function Search({ go, open, engine, phone }: { go: Go; open: (p: Pick) => void; 
               if (hits[active]) choose(hits[active])
             } else if (q.length >= 2)
               corpus.search(q).then((r) => {
-                if (r[0]) choose(r[0])
+                if (r[0] && ref.current?.querySelector('input')?.value.trim() === q) choose(r[0])
               })
           }
           if (e.key === 'Escape') {
@@ -469,12 +482,12 @@ function Search({ go, open, engine, phone }: { go: Go; open: (p: Pick) => void; 
         <div className="fa-hits" role="listbox" aria-label="Search results">
           {!hits.length && <p>No match in the loaded registers yet.</p>}
           {hits.map((r, i) => (
-            <button key={r.ref} role="option" aria-selected={i === active} className={'fa-hit ' + r.layer} onMouseEnter={() => setActive(i)} onClick={() => choose(r)}>
+            <button key={r.layer + ':' + r.id} role="option" aria-selected={i === active} className={'fa-hit ' + r.layer} onMouseEnter={() => setActive(i)} onClick={() => choose(r)}>
               <i className="fa-dot" />
               <span>
                 <b>{r.name}</b>
                 <small>
-                  {r.incident ? '3D reconstruction' : r.collection === 'gofer' ? 'Hourly reconstruction' : r.steps > 1 ? r.steps + ' dated maps' : r.steps || r.collection === 'world' ? 'Perimeter' : 'Location'} · {r.country ? country(r.country) + ' · ' : ''}
+                  {!Number.isFinite(r.lon) || !Number.isFinite(r.lat) ? 'Record only' : r.incident ? '3D reconstruction' : r.collection === 'gofer' ? 'Hourly reconstruction' : r.steps > 1 ? r.steps + ' dated maps' : r.steps || r.collection === 'world' ? 'Perimeter' : 'Location'} · {r.country ? country(r.country) + ' · ' : ''}
                   {r.start.slice(0, 4)}
                 </small>
               </span>

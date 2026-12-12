@@ -1,7 +1,7 @@
 // An opened record. The globe's camera flies down onto real terrain and the cream dashboard of the
 // original replays wraps it: timeline, charts, key events, layers, analysis and evidence.
 // Times are those of the source maps; nothing is interpolated between two maps.
-import { Fragment, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { create } from 'zustand'
 import { Icon } from '../components/Icon'
 import { MiniChart, type Pt } from '../components/MiniChart'
@@ -58,6 +58,8 @@ import { inSpain } from './map/spain'
 import { colorize, coverColor, DNBR, feather, summits, type Summit } from './map/raster'
 import type { Base } from './map/style'
 import { RegionalOrtho, RegionalOrthoControl } from './RegionalOrtho'
+import { ToolBar, ToolBody, toolFrom, localeFrom } from './Tools'
+import type { Locale, ToolId } from '../contracts/atlasV2'
 import { SceneFinder } from './SceneFinder'
 
 // ---------------------------------------------------------------- state shared by the four slots
@@ -285,7 +287,7 @@ export default function CaseView(p: Props) {
   if (p.slot === 'controller') return <Controller {...p} />
   if (p.slot === 'stage') return <Stage engine={p.engine} />
   if (p.slot === 'bottom') return <Bottom />
-  return <Panel engine={p.engine} />
+  return <Panel engine={p.engine} q={p.q} />
 }
 
 // ================================================================ controller: data, engine, clock
@@ -654,11 +656,15 @@ function Controller({ engine, row, q, go, base, setBase, back }: Props) {
     return () => c.abort()
   }, [against, data, engine])
 
+  const separateClock = toolFrom(q) === 'twoClocks'
+  useEffect(() => {
+    if (separateClock) set({ playing:false, orbit:false, hover:null })
+  }, [separateClock])
   // keyboard: space plays, arrows walk the maps (unless the map or a field has focus)
   useEffect(() => {
     const key = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement
-      if (t.closest('input,select,textarea,.maplibregl-canvas,[contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return
+      if (separateClock || t.closest('input,select,textarea,button,a,summary,.fa-tool-body,.maplibregl-canvas,[contenteditable]') || e.metaKey || e.ctrlKey || e.altKey) return
       if (e.key === ' ') {
         e.preventDefault()
         togglePlay()
@@ -667,9 +673,9 @@ function Controller({ engine, row, q, go, base, setBase, back }: Props) {
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [])
+  }, [separateClock])
   // regional orthophotos (Portugal, France, United States) live as long as the record is open
-  return data ? <RegionalOrtho engine={engine} entry={data.entry} base={base ?? 'satellite'} /> : null
+  return data && !separateClock ? <RegionalOrtho engine={engine} entry={data.entry} base={base ?? 'satellite'} /> : null
 }
 
 // ================================================================ stage: everything drawn over the map
@@ -1154,6 +1160,7 @@ function PhoneBar({ data }: { data: Data }) {
 }
 function PhoneTabs() {
   const sheet = useCase((s) => s.sheet)
+  const go = useCase((s) => s.go)
   const collection = useCase((s) => s.data?.entry.collection)
   const research = collection === 'europe' || collection === 'incident'
   const tabs: [string, string][] = [
@@ -1171,7 +1178,7 @@ function PhoneTabs() {
   return (
     <div className="sheet-tabs fa-ptabs" role="tablist">
       {tabs.map(([id, label]) => (
-        <button key={id} role="tab" aria-selected={sheet === id} className={sheet === id ? 'on' : ''} onClick={() => set({ sheet: sheet === id ? null : id })}>
+        <button key={id} role="tab" aria-selected={sheet === id} className={sheet === id ? 'on' : ''} onClick={() => { go?.({ tool:undefined }, true); set({ sheet: sheet === id ? null : id }) }}>
           {label}
         </button>
       ))}
@@ -1629,18 +1636,51 @@ function Single({ data, phone }: { data: Data; phone: boolean }) {
 }
 
 // ================================================================ right panel
-function Panel({ engine }: { engine: Engine }) {
+function seekFromTool(step: number) {
+  const {data, delivery} = useCase.getState()
+  if (!data || !Number.isInteger(step) || step < 0 || step >= data.steps.length) return
+  seek(activeTimes(data,delivery)[step])
+}
+function layerFromTool(key: string, on: boolean, opacity?: number) {
+  if (!Object.prototype.hasOwnProperty.call(LAYERS0, key)) return
+  setLayer(key as LayerKey, opacity != null && Number.isFinite(opacity)
+    ? {on, opacity:Math.min(1,Math.max(0,opacity))} : {on})
+}
+function ActiveTool({data, engine, go, locale, tool, close}: {
+  data:Data; engine:Engine; go:Go; locale:Locale; tool:ToolId; close:()=>void
+}) {
+  const step = useCase(s=>s.k)
+  const clockMs = useCase(s=>s.clock)
+  const layers = useCase(s=>s.layers)
+  return <ToolBody {...{tool,engine,locale,go,close,step,clockMs,layers}}
+    entry={data.entry} frame={data.frame} steps={data.steps} hotspots={data.hotspots}
+    context={data.context} analysis={data.analysis} profile={data.profile} spectral={data.spectral}
+    setLayer={layerFromTool} seek={seekFromTool} />
+}
+function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
   const layout = useLayout()
   const data = useCase((s) => s.data)
   const tab = useCase((s) => s.tab)
   const sheet = useCase((s) => s.sheet)
   const go = useCase((s) => s.go)
+  const [expanded, expand] = useState(false)
+  const tool = toolFrom(q)
+  const locale = localeFrom(q)
+  const choose = useCallback((next?:ToolId) => {
+    expand(false)
+    if (layout === 'phone') set({sheet:next ? null : 'layers'})
+    go?.({tool:next}, true)
+  },[go,layout])
+  const close = useCallback(()=>choose(),[choose])
   const setTab = (t: Tab) => {
     set({ tab: t })
-    go?.({ tab: t === 'layers' ? undefined : t }, true)
+    go?.({ tool:undefined, tab: t === 'layers' ? undefined : t }, true)
   }
+  const bar = data && go && <ToolBar {...{go,tool,choose,locale}} />
+  const active = data && go && tool && <ActiveTool {...{data,engine,go,tool,locale,close}} />
   if (layout === 'phone') {
-    if (!sheet || !data) return null
+    if ((!sheet && !tool) || !data) return null
+    const heading = {charts:'Charts',events:'Key events',layers:'Layers',analysis:'Analysis',evidence:'Evidence',about:'About'}[sheet ?? '']
     const body =
       sheet === 'charts' ? (
         <div className="sheet-body fa-sheet-charts">
@@ -1652,14 +1692,17 @@ function Panel({ engine }: { engine: Engine }) {
         <TabBody tab={sheet as Tab} data={data} engine={engine} />
       )
     return (
-      <div className="fa-psheet" role="dialog" aria-label="Details">
+      <div className={'fa-psheet' + (tool ? ' tool-map' + (expanded?' expanded':'') : '')} role="dialog" aria-label="Details">
         <div className="fa-psheet-h">
-          <b>{{ charts: 'Charts', events: 'Key events', layers: 'Layers', analysis: 'Analysis', evidence: 'Evidence', about: 'About' }[sheet]}</b>
-          <button aria-label="Close" onClick={() => set({ sheet: null })}>
+          <b>{tool ? data.entry.name : heading}</b>
+          {tool ? <button className="fa-sheet-text" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded ? '↙' : '↗'} {expanded?'Map':'Expand'}</button> :
+            !data.dated && <button className="fa-sheet-text" onClick={()=>set({sheet:sheet==='about'?'layers':'about'})}>{sheet==='about'?'Layers':'About'}</button>}
+          <button aria-label="Close" onClick={() => { if (tool) go?.({tool:undefined},true); set({ sheet: null }) }}>
             <Icon name="x" size={13} />
           </button>
         </div>
-        <div className="scroll">{body}</div>
+        {bar}
+        <div className="scroll" key={tool ?? sheet}>{active ?? body}</div>
       </div>
     )
   }
@@ -1676,12 +1719,13 @@ function Panel({ engine }: { engine: Engine }) {
         {tabs
           .filter(([t]) => research || t === 'layers' || t === 'about')
           .map(([t, label]) => (
-            <button key={t} role="tab" aria-selected={tab === t} className={tab === t ? 'on' : ''} onClick={() => setTab(t)}>
+            <button key={t} role="tab" aria-selected={!tool && tab === t} className={!tool && tab === t ? 'on' : ''} onClick={() => setTab(t)}>
               {label}
             </button>
           ))}
       </div>
-      <div className="scroll">{data ? <TabBody tab={research || tab === 'about' ? tab : 'layers'} data={data} engine={engine} /> : <div className="fa-skel tall" />}</div>
+      {bar}
+      <div className="scroll" key={tool ?? tab}>{active ?? (data ? <TabBody tab={research || tab === 'about' ? tab : 'layers'} data={data} engine={engine} /> : <div className="fa-skel tall" />)}</div>
     </aside>
   )
 }

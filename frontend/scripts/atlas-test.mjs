@@ -10,7 +10,7 @@
 // Every block opens its own browser context and closes it, so WebGL contexts and annual registers never pile up.
 // Closing is bounded in time and the process always exits, with status 1 on any failure.
 import { chromium } from 'playwright'
-import { mkdirSync, readFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, statSync, openSync, closeSync, readSync } from 'node:fs'
 import { gunzipSync } from 'node:zlib'
 import { resolve, sep } from 'node:path'
 import assert from 'node:assert/strict'
@@ -205,6 +205,16 @@ async function open(viewport, { offline = offlineRun } = {}) {
       const path = resolve(dist, new URL(u).pathname.slice(new URL(prefix).pathname.length) || 'index.html')
       if (!path.startsWith(resolve(dist) + sep)) return route.abort()
       const headers = remote ? { 'access-control-allow-origin': '*' } : undefined
+      const r = route.request().headers().range?.match(/^bytes=(\d+)-(\d+)$/)
+      if (r) {
+        const size=statSync(path).size, start=Number(r[1]), end=Number(r[2])
+        if(start>end || end>=size) return route.fulfill({status:416,headers})
+        const body=Buffer.alloc(end-start+1)
+        const fd=openSync(path,'r')
+        try { assert.equal(readSync(fd,body,0,body.length,start), body.length) }
+        finally { closeSync(fd) }
+        return route.fulfill({status:206,body,headers:{...headers,'content-range':`bytes ${start}-${end}/${size}`,'access-control-expose-headers':'Content-Range'}}).catch(()=>route.abort())
+      }
       return route.fulfill({ path, headers }).catch(() => route.abort())
     }
     if (offline && /^https?:/.test(u) && !owns(u)) return route.abort()
@@ -615,6 +625,60 @@ try {
   await caseReady(page)
   await page.locator('.fa-right .tabs').waitFor()
   await shot(page, 'offline-case')
+  await done(page)
+
+  section('case files, clocks and analogues')
+  page = await open(desktop)
+  await page.goto(url + '?case=effis-281119&tool=dossier&lang=es')
+  await caseReady(page)
+  const file = page.locator('.fd[data-rich=true]')
+  await file.waitFor()
+  assert.equal(await file.locator('[data-section]').count(),14)
+  await file.locator('[data-section=exposure] summary').click()
+  assert.match(await file.locator('[data-section=exposure]').innerText(),/Worldpop|WorldPop/i)
+  const [jsonFile] = await Promise.all([page.waitForEvent('download'),file.locator('button',{hasText:'JSON'}).click()])
+  const dossier = JSON.parse(readFileSync(await jsonFile.path(),'utf8'))
+  assert.equal(dossier.id,'effis-281119')
+  assert.equal(dossier.sections.thermal.facts.find(f=>f.key==='detections_total').value,0)
+  assert.equal(dossier.sections.exposure.facts.find(f=>f.key==='ghsl2020').kind,'estimated')
+  await shot(page,'case-file')
+  await page.goto(url + '?case=21391187&gy=2025&tool=dossier')
+  await file.waitFor()
+  assert.match(await file.locator('.fd-links').textContent(), /effis-278475/)
+  await page.goto(url + '?case=gofer-2020-bobcat&tool=dossier')
+  await file.waitFor()
+  await page.locator('.fd-ics input').fill('2')
+  await page.locator('.fd-ics').getByText(/^3\//).waitFor()
+  await shot(page,'case-reports')
+  await page.goto(url + '?case=ourense&tool=twoClocks')
+  const clocks = page.locator('.tc-v2')
+  await clocks.getByText('First',{exact:true}).click()
+  assert.equal(await page.locator('.fa-banner,.fa-bottom,.fa-case-title .tb-meta').count(),0)
+  await page.waitForURL(/cutoff=/)
+  const cutoff = params(page).get('cutoff')
+  await clocks.getByRole('button',{name:'Next',exact:true}).click()
+  await page.waitForFunction(s=>new URLSearchParams(location.search).get('cutoff')!==s,cutoff)
+  const later = params(page).get('cutoff')
+  assert.ok(Date.parse(later)>Date.parse(cutoff))
+  await page.reload()
+  await clocks.getByText('First',{exact:true}).waitFor()
+  assert.equal(params(page).get('cutoff'),later)
+  await shot(page,'two-clocks')
+  await page.locator('.fa-tool-bar select').first().selectOption('compare')
+  await page.locator('[aria-label="Choose match"]').waitFor()
+  assert.equal(await page.locator('[aria-label="Choose match"] option').count(),20)
+  await shot(page,'analogues')
+  await page.getByRole('tab',{name:'Layers'}).click()
+  await caseReady(page)
+  assert.equal(params(page).has('cutoff'),false)
+  await done(page)
+  page = await open({width:390,height:844})
+  await page.goto(url + '?case=pt-081&lang=pt&tool=dossier')
+  await page.locator('.fa-psheet .fd[data-rich=true]').waitFor()
+  await page.locator('.fa-sheet-text').click()
+  await shot(page,'case-file-mobile')
+  await page.getByRole('button',{name:'Close',exact:true}).click()
+  assert.equal(await page.locator('.fa-psheet').count(),0)
   await done(page)
 
   section('responses and page errors')

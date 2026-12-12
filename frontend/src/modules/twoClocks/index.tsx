@@ -15,14 +15,15 @@ const iso = (t: number) => new Date(t).toISOString()
 export default function TwoClocks(props: CaseToolsProps) {
   return <Viewer key={props.entry.id} {...props} />
 }
-function Viewer({ entry, locale, engine, clockMs, assetUrl }: CaseToolsProps) {
+function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: CaseToolsProps) {
   const t = (es: string, en: string, pt: string) => ({ es, en, pt })[locale]
   const [areas, setAreas] = useState<Area[]>([])
   const [retry, setRetry] = useState(0)
   const [fail, setFail] = useState(false)
-  const [selected, setSelected] = useState('')
-  const [mode, setMode] = useState<Clock>('delivery')
-  const [manual, setManual] = useState<number | null>(null)
+  const [params] = useState(()=>new URLSearchParams(globalThis.location?.search))
+  const [selected, setSelected] = useState(params.get('aoi') ?? '')
+  const [mode, setMode] = useState<Clock>(params.get('axis')==='capture'?'capture':'delivery')
+  const [manual, setManual] = useState<number | null>(()=>{const at=Date.parse(params.get('cutoff')??'');return Number.isFinite(at)?at:null})
   const [focus, setFocus] = useState<number | null>(null)
   const [raster, setRaster] = useState<HTMLImageElement>()
   const [error, setError] = useState(false)
@@ -68,6 +69,9 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl }: CaseToolsProps) {
     areas.find((a) => a.id === selected) ??
     (((entry.id === 'ourense' || entry.id === 'larouco-2025-08') && areas.find((a) => a.id === 'EMSR837-AOI01')) || sorted[0])
   const { current, prior, seen, next, back } = timeline(area ?? { id: '', name: '', lat: 0, lon: 0, products: [] }, mode, at)
+  useEffect(()=>{
+    if (area && navigate) navigate({aoi:area.id,axis:mode,cutoff:manual==null?undefined:iso(manual)},true)
+  },[area,mode,manual,navigate])
   const delta = !!prior && !!current?.changes
   const imageUrl = current ? assetUrl(path + current.raster) : ''
   const activeFocus = delta || focus === 1 || focus === 2 ? focus : null
