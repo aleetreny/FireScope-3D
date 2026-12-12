@@ -1,9 +1,19 @@
-# Build the static Fireline Atlas demo and publish it to GitHub Pages on every push to main.
+# Rebuild whenever a push could affect the static atlas.
 name: Deploy to GitHub Pages
 
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - 'README.md'
+      - 'docs/**'
+      - 'pipeline/tests/**'
+      - 'pipeline/us_reports/**'
+      - 'pipeline/evidence_audit/**'
+      - 'pipeline/portugal_official/**'
+      - 'pipeline/lab/delivery_audit.py'
+      - 'data/processed/us-reports/**'
+      - 'data/processed/portugal-official/**'
   workflow_dispatch:
 
 permissions:
@@ -41,6 +51,7 @@ jobs:
           python3 -m pipeline.chronicle.validate
           node pipeline/global_atlas/verify_chains.mjs
       - name: Run atlas workflows in Chrome
+        timeout-minutes: 22
         run: node scripts/atlas-test.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
