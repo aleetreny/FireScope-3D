@@ -1,0 +1,111 @@
+.fa-ask {
+  padding: 14px;
+  color: #30372f;
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.fa-ask form,
+.fa-examples,
+.fa-limits,
+.fa-values > div {
+  display: flex;
+  gap: 6px;
+}
+.fa-ask form {
+  margin: 12px 0 9px;
+}
+.fa-ask input,
+.fa-ask button {
+  border: 1px solid #cbc7b9;
+  border-radius: 8px;
+  padding: 8px;
+  color: inherit;
+  background: #fffaf0;
+  font: inherit;
+}
+.fa-ask input {
+  min-width: 0;
+  flex: 1;
+}
+.fa-ask button,
+.fa-ask summary {
+  cursor: pointer;
+}
+.fa-ask button:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+.fa-ask form button,
+.fa-ask button[aria-pressed='true'] {
+  background: #244f45;
+  color: white;
+  border-color: #244f45;
+}
+.fa-examples {
+  flex-wrap: wrap;
+}
+.fa-examples button {
+  padding: 6px 8px;
+  font-size: 12px;
+  background: transparent;
+  text-align: left;
+}
+.fa-ask details {
+  margin: 10px 0;
+  font-size: 12px;
+}
+.fa-ask article {
+  border-top: 1px solid #ccc4ae;
+  padding-top: 10px;
+  font-size: 13px;
+}
+.fa-ask h3 {
+  font-size: 19px;
+  line-height: 1.25;
+  margin: 0 0 5px;
+}
+.fa-ask article a {
+  display: block;
+  width: fit-content;
+  padding: 4px 0;
+  color: #215847;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.fa-ask a.fa-jump {
+  color: #993818;
+}
+.fa-ask svg {
+  display: block;
+  width: 100%;
+  margin: 10px 0 0;
+}
+.fa-limits,
+.fa-values > div {
+  justify-content: space-between;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+.fa-values {
+  max-height: 155px;
+  overflow: auto;
+  padding: 6px;
+}
+.fa-ask pre {
+  white-space: pre-wrap;
+  font: 12px/1.6 monospace;
+  background: #e9e5d8;
+  border-radius: 6px;
+  padding: 10px;
+}
+.fa-values > div {
+  align-items: center;
+}
+.fa-values button {
+  background: transparent;
+  border: 0;
+  color: #215847;
+  text-decoration: underline;
+  padding: 5px 0;
+}
