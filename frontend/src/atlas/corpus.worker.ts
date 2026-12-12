@@ -32,7 +32,8 @@ let goferRows: Entry[] = []
 let effisRows: Scar[] = []
 let effisLinks = new Map<number, string>()
 let spainRows: Entry[] = []
-let world: { year: number; grid: [number, number, number][]; ids: Uint32Array; ha: Uint32Array; start: Uint16Array; end: Uint16Array; lon: Float32Array; lat: Float32Array; cc: Uint8Array; codes: string[]; outlines: Map<number, { rings: Point[][] }>; url: string } | undefined
+type Register = { year: number; grid: [number, number, number][]; ids: Uint32Array; ha: Uint32Array; start: Uint16Array; end: Uint16Array; lon: Float32Array; lat: Float32Array; cc: Uint8Array; codes: string[]; outlines: Map<number, { rings: Point[][] }>; url: string }
+let world: Register | undefined
 let worldIndex: World | undefined
 
 const SRC = { research: 0, incident: 1, effis: 2, spain: 3, world: 4, gofer: 5, expanded: 6, expandedSearch: 7 } as const
@@ -87,8 +88,7 @@ function entry(r: number): Entry | undefined {
   if (src === 7) return expandedSearchRing[i]
 }
 const day = (y: number, d: number) => new Date(Date.UTC(y, 0, 1) + 86400000 * d).toISOString().slice(0, 10)
-function worldEntry(i: number): Entry {
-  const w = world!
+function worldEntry(i: number, w = world!): Entry {
   const id = w.ids[i]
   const outline = w.outlines.get(id)
   return {
@@ -427,7 +427,8 @@ function load(name: 'research' | 'effis' | 'spain' | 'world' | 'expanded', year?
     }
     return loading.get(key)!
   }
-  const key = name === 'world' ? 'world:' + year : name
+  if (name === 'world') return register(year!).then(() => undefined)
+  const key = name
   if (loaded.has(key)) return Promise.resolve()
   if (!loading.has(key)) {
     const task = (async () => {
@@ -446,13 +447,11 @@ function load(name: 'research' | 'effis' | 'spain' | 'world' | 'expanded', year?
         const rows = await json<Entry[]>('spain-atlas/index.json')
         spainRows = rows.map((r) => ({ ...r, collection: 'spain', file: r.file ? folders.spain + r.file : '' }))
       }
-      if (name === 'world') await loadWorld(year!)
-      for (const k of [...loaded]) if (name === 'world' && k.startsWith('world:')) loaded.delete(k)
       loaded.add(key)
       // EFFIS rows in the Spanish register duplicate the EFFIS points: they stay reachable by ID only.
-      if (name === 'spain' || name === 'effis') spainMap()
+      if (name === 'spain') spainMap()
       rebuildTables()
-      reindex(name === 'world' ? ['event'] : name === 'research' ? ['replay', 'scar'] : ['scar'])
+      reindex(name === 'research' ? ['replay', 'scar'] : ['scar'])
       post({ type: 'progress', name, year, state: 'ready', hist: histogram(), totals: totals() })
     })()
     loading.set(key, task)
@@ -491,7 +490,40 @@ async function binary(file: string) {
   if (!r.ok) throw Error('Could not retrieve ' + file)
   return unzip(await r.arrayBuffer())
 }
-async function loadWorld(year: number) {
+// Share in-flight downloads only. Records keep their own register through subsequent
+// requests for geometry and dates, even if the user switches to another year.
+const pendingYears = new Map<number, Promise<Register>>()
+let requestedYear: number | undefined
+async function register(year: number): Promise<Register> {
+  const changed = requestedYear !== year
+  requestedYear = year
+  if (world?.year === year) {
+    if (changed) post({ type: 'progress', name: 'world', year, state: 'ready', hist: histogram(), totals: totals() })
+    return world
+  }
+  const pending = pendingYears.get(year)
+  if (changed || !pending) post({ type: 'progress', name: 'world', year, state: 'loading' })
+  if (pending) return pending
+  const task = loadWorld(year)
+  pendingYears.set(year, task)
+  try {
+    const data = await task
+    if (requestedYear === year) {
+      world = data
+      rebuildTables()
+      reindex(['event'])
+      post({ type: 'progress', name: 'world', year, state: 'ready', hist: histogram(), totals: totals() })
+    }
+    return data
+  } catch (e) {
+    if (requestedYear === year) post({ type: 'progress', name: 'world', year, state: 'error', message: String(e) })
+    throw e
+  } finally {
+    pendingYears.delete(year)
+  }
+}
+
+async function loadWorld(year: number): Promise<Register> {
   worldIndex ??= await json<World>('global-atlas/index.json')
   const [data, points, geocodes, codes] = await Promise.all([
     json<{ grid: [number, number, number][]; events: { id: string; rings: Point[][] }[] }>('global-atlas/' + year + '.json'),
@@ -529,7 +561,7 @@ async function loadWorld(year: number) {
       w.lat[i] = y - 0.5 + buf.getUint16(p + 14, true) / 65535
     }
   if (i !== n) throw Error('The annual event register and map do not match.')
-  world = w
+  return w
 }
 
 // ---- full GlobFire perimeters: atlas/shapes/{year}.bin, fetched only when one record is opened ----
@@ -742,14 +774,14 @@ async function record(id: string, year?: number): Promise<Entry | undefined> {
   if (/^\d+$/.test(id)) {
     const years = year ? [year] : world ? [world.year] : []
     for (const y of years) {
-      await load('world', y)
+      const data = await register(y)
       const key = Number(id)
-      for (let i = 0; i < world!.ids.length; i++)
-        if (world!.ids[i] === key) {
-          const row = worldEntry(i)
+      for (let i = 0; i < data.ids.length; i++)
+        if (data.ids[i] === key) {
+          const row = worldEntry(i, data)
           try {
             const s = await loadShapes(y)
-            if (s.offsets.length !== world!.ids.length) throw Error('Perimeter file does not match the register')
+            if (s.offsets.length !== data.ids.length) throw Error('Perimeter file does not match the register')
             const rows = new Map<number, number[]>()
             const rings = shapeAt(s, i, rows)
             if (rings?.length) {
@@ -758,13 +790,13 @@ async function record(id: string, year?: number): Promise<Entry | undefined> {
               row.notes = 'Satellite-derived event. MODIS 500 m burned cells as mapped, holes and separate parts included. Country estimated from a representative point.'
               // optional: the burn date of every cell, and FIRMS detections inside the perimeter by day
               const [days, signals, qa] = await Promise.all([loadAnnual('days', y).catch(() => undefined), loadAnnual('signals', y).catch(() => undefined), loadQuality(y).catch(() => undefined)])
-              if (qa && qa.n === world!.ids.length) row.dateQA = qualityAt(qa, i)
-              if (days && days.offsets.length === world!.ids.length + 1) {
+              if (qa && qa.n === data.ids.length) row.dateQA = qualityAt(qa, i)
+              if (days && days.offsets.length === data.ids.length + 1) {
                 const d = days.bytes.slice(days.offsets[i], days.offsets[i + 1])
                 const xy = scanCells(rows)
                 if (xy.length === d.length * 2 && d.length) row.chronicle = { xy, d }
               }
-              if (signals && signals.offsets.length === world!.ids.length + 1) {
+              if (signals && signals.offsets.length === data.ids.length + 1) {
                 const out: NonNullable<Entry['signals']> = []
                 const dv = new DataView(signals.bytes.buffer, signals.bytes.byteOffset)
                 for (let o = signals.offsets[i]; o < signals.offsets[i + 1]; o += 10) {
@@ -835,8 +867,8 @@ self.onmessage = async (ev: MessageEvent<Request>) => {
     } else if (m.type === 'record') {
       post({ type: 'reply', id: m.id, value: (await record(m.key, m.year)) ?? null })
     } else if (m.type === 'cell') {
-      await load('world', m.year)
-      post({ type: 'reply', id: m.id, value: world?.grid[m.cell] ?? null })
+      const data = await register(m.year)
+      post({ type: 'reply', id: m.id, value: data.grid[m.cell] ?? null })
     } else if (m.type === 'extent') {
       let w = 180, s = 90, e = -180, n = -90, count = 0
       for (const id of m.layers) {

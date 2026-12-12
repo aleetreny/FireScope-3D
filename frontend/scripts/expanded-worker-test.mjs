@@ -55,3 +55,41 @@ const row = await call('record', { key: 'ca-NFDB_poly_1972to2020_20250630-41025'
 assert.ok(row.rings?.length)
 assert.ok(requests.at(-1).startsWith(site + 'corrections/'))
 console.log('Worker passed:', views.length, 'views, histogram, exact ICS-209 ID and cross-origin supplement routing')
+
+// A completed request for a previously evicted year must not stand in for the active register.
+// Delay the older download separately to exercise both reply and map state under rapid changes.
+const originalFetch = globalThis.fetch
+let pauseYear
+let pause
+const years = [2012, 2013, 2014]
+globalThis.fetch = async url => {
+  const path = url.slice(base.length)
+  if (path === 'global-atlas/index.json') return Response.json({ years: years.map(year => ({year, count: 1})) })
+  if (path === 'geography/countries.json') return Response.json(['ES'])
+  if (path === 'spain-atlas/index.json') return Response.json([{ id: 'es-effis-42', name: 'Test', file: '' }])
+  if (path === 'effis/index.json') return Response.json([])
+  const year = Number(/(\d{4})\./.exec(path)?.[1])
+  if (path.startsWith('global-atlas/')) return Response.json({ grid: [[year - 2010, 40, 1]], events: [] })
+  if (path.startsWith('countries/')) return new Response(new Uint8Array(1))
+  if (path.startsWith('points/')) {
+    if (year === pauseYear) await pause
+    return new Response(new Uint32Array([year * 10, 500, 1, 0]))
+  }
+  return originalFetch(url)
+}
+const annual = year => call('record', {key: String(year * 10), year})
+assert.equal((await annual(2013))?.year, 2013)
+assert.equal((await annual(2012))?.year, 2012)
+assert.equal((await annual(2013))?.year, 2013, 'revisit an evicted year')
+let release
+pauseYear = 2012
+pause = new Promise(resolve => { release = resolve })
+const pending = annual(2012)
+assert.equal((await annual(2014))?.year, 2014)
+release()
+assert.equal((await pending)?.year, 2012)
+assert.equal((await call('record', {key: '20140'}))?.year, 2014, 'late result must not replace the selected year')
+assert.equal((await call('record', {key: 'es-effis-42'}))?.name, 'Test')
+await call('load', {name: 'effis'})
+assert.equal((await call('record', {key: 'es-effis-42'}))?.name, 'Test', 'Spanish aliases survive EFFIS loading')
+console.log('Annual revisit, late delivery and Spanish alias checks passed')
