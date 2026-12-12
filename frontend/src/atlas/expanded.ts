@@ -4,6 +4,7 @@
 import { plain, unzip, type Entry } from './data'
 import {
   decodePointsBin,
+  displayFields,
   pointRowToEntry,
   recordTupleToEntry,
   type ExpandedManifest,
@@ -12,6 +13,7 @@ import {
   type RawSearchDoc,
   type RawSearchShard,
 } from './expanded/decode'
+import { correctionEdition, correctionGroups } from './expanded/correctionIndex'
 import { aliasShardHex, recordShardHex, searchShardHex } from './expanded/hash'
 
 export type { ExpandedManifest, ExpandedPointSource, ExpandedSourceMeta } from './expanded/decode'
@@ -64,11 +66,13 @@ const CANONICAL_ID_PATTERNS = [
   /^feds-/,
   /^nbac-/,
   /^EMSR\d+_/,
-  /^\d{4}_[A-Z0-9-]+_/,
 ]
 
 export function looksLikeExpandedId(q: string): boolean {
   const s = q.trim()
+  // ICS-209 incident numbers include spaces, periods and other punctuation.
+  // Spaces inside the name (including repeated spaces) are part of the key.
+  if (/^\d{4}_[^_]+_.+/.test(s)) return true
   if (s.length < 5 || /\s{2,}/.test(s)) return false
   return CANONICAL_ID_PATTERNS.some((re) => re.test(s))
 }
@@ -133,7 +137,25 @@ function withTimeout<T>(promise: Promise<T>, ms: number, controller?: AbortContr
   })
 }
 
+// Only the routing table is bundled. Geometry stays on the application host,
+// independent of VITE_DATA_BASE and the immutable regional record shards.
+type Corrections = Record<string, [scale: number, polygons: number[][][]]>
+let routes: Map<string, string> | undefined
+function correctionKey(id: string, manifest: ExpandedManifest) {
+  if (manifest.generatedAt !== correctionEdition) return
+  if (!routes) {
+    routes = new Map()
+    for (const [key, prefix, suffixes] of correctionGroups) {
+      for (const suffix of suffixes.split(' ')) routes.set(prefix + suffix, key)
+    }
+  }
+  return routes.get(id)
+}
+
 export class ExpandedStore {
+  private correctionRoot = ''
+  private corrections = new LruCache<string, Corrections>(4)
+  private correctionPending = new Map<string, Promise<Corrections>>()
   private root = ''
   private manifest?: ExpandedManifest
   private manifestPending?: Promise<ExpandedManifest>
@@ -147,9 +169,10 @@ export class ExpandedStore {
   private aliasPending = new Map<string, Promise<Record<string, string[]>>>()
 
   /** Set atlas base URL (e.g. "https://.../atlas/"). Expanded files live at "<base>v2/expanded/". */
-  setBase(atlasBase: string) {
+  setBase(atlasBase: string, correctionRoot = atlasBase.replace(/atlas\/?$/, 'corrections/')) {
     const next = atlasBase.replace(/\/?$/, '/') + 'v2/expanded/'
-    if (next === this.root) return
+    if (next === this.root && correctionRoot === this.correctionRoot) return
+    this.correctionRoot = correctionRoot
     this.root = next
     this.reset()
   }
@@ -159,6 +182,8 @@ export class ExpandedStore {
     this.manifestPending = undefined
     this.points.clear()
     this.pointsPending.clear()
+    this.corrections.clear()
+    this.correctionPending.clear()
     this.recordShards.clear()
     this.recordPending.clear()
     this.searchShards.clear()
@@ -286,8 +311,26 @@ export class ExpandedStore {
     return pending
   }
 
+  private async loadCorrections(key: string, signal?: AbortSignal): Promise<Corrections> {
+    const cached = this.corrections.get(key)
+    if (cached) return cached
+    let pending = this.correctionPending.get(key)
+    if (!pending) {
+      pending = fetchJsonMaybeGz<Corrections>(this.correctionRoot + key + '.json.gz', signal)
+        .then((group) => {
+          this.corrections.set(key, group)
+          return group
+        })
+        .finally(() => {
+          if (this.correctionPending.get(key) === pending) this.correctionPending.delete(key)
+        })
+      this.correctionPending.set(key, pending)
+    }
+    return pending
+  }
+
   /** Resolve official source alias / code (SGIF, ANEPC, IRWIN, MTBS, ICS-209, EMSR, etc.) to canonical Entries. */
-  async resolveAlias(alias: string, signal?: AbortSignal): Promise<Entry[]> {
+  async resolveAlias(alias: string, signal?: AbortSignal, summary = false): Promise<Entry[]> {
     const ck = plain(alias).replace(/[^a-z0-9]+/g, '')
     if (ck.length < 3) return []
     const manifest = await this.loadManifest(signal)
@@ -296,12 +339,12 @@ export class ExpandedStore {
     const shard = await this.loadAliasShard(hex, signal)
     const ids = shard[ck]
     if (!ids?.length) return []
-    const entries = await Promise.all(ids.slice(0, 8).map((id) => this.getRecord(id, signal).catch(() => undefined)))
+    const entries = await Promise.all(ids.slice(0, 8).map((id) => this.getRecord(id, signal, summary).catch(() => undefined)))
     return entries.filter((e): e is Entry => !!e)
   }
 
   /** Resolve any canonical expanded ID to a full Entry (with real simplified rings), even if layer is OFF. */
-  async getRecord(id: string, signal?: AbortSignal): Promise<Entry | undefined> {
+  async getRecord(id: string, signal?: AbortSignal, summary = false): Promise<Entry | undefined> {
     const key = id.trim()
     if (!key) return undefined
     const manifest = await this.loadManifest(signal)
@@ -309,14 +352,37 @@ export class ExpandedStore {
     const shard = await this.loadRecordShard(hex, signal)
     const tuple = shard[key]
     if (!tuple) return undefined
-    return recordTupleToEntry(key, tuple, manifest)
+    const group = correctionKey(key, manifest)
+    if (!group) return recordTupleToEntry(key, tuple, manifest)
+
+    // Never fall back to an outline known to be broken, even offline. Leave
+    // the cached base tuple untouched so the next request can retry.
+    const safe: RawRecordTuple = [...tuple]
+    safe[14] = null
+    if (summary) {
+      const entry = recordTupleToEntry(key, safe, manifest)
+      entry.steps = 1
+      return entry
+    }
+    try {
+      const [coordScale, polygons] = (await this.loadCorrections(group, signal))[key]
+      safe[14] = polygons.flat()
+      safe[15] = coordScale
+      return recordTupleToEntry(key, safe, manifest)
+    } catch (err) {
+      if (signal?.aborted) throw err
+      safe[14] = null
+      return recordTupleToEntry(key, safe, manifest)
+    }
   }
 
   /** Build a lightweight Entry from a loaded point row (for hover/click without fetching record shard). */
   pointEntry(sourceId: string, rowIdx: number): Entry | undefined {
     const src = this.points.get(sourceId)
     if (!src || !this.manifest || rowIdx < 0 || rowIdx >= src.count) return undefined
-    return pointRowToEntry(src, rowIdx, this.manifest)
+    const entry = pointRowToEntry(src, rowIdx, this.manifest)
+    if (!entry.steps && src.idPrefix && correctionKey(entry.id, this.manifest)) entry.steps = 1
+    return entry
   }
 
   /** On-demand name, place, alias, and ID search across all 9 expanded registers (works even if layer OFF). */
@@ -332,11 +398,11 @@ export class ExpandedStore {
       // 1. Direct canonical ID check (works even for unnamed records!) + exact official alias lookup
       const fullQueryCompact = plain(trimmed).replace(/[^a-z0-9]+/g, '')
       const exactPromise = looksLikeExpandedId(trimmed)
-        ? this.getRecord(trimmed, controller.signal).catch(() => undefined)
+        ? this.getRecord(trimmed, controller.signal, true).catch(() => undefined)
         : Promise.resolve(undefined)
       const aliasPromise =
         fullQueryCompact.length >= 3 && rawWords.length <= 2
-          ? this.resolveAlias(trimmed, controller.signal).catch(() => [])
+          ? this.resolveAlias(trimmed, controller.signal, true).catch(() => [])
           : Promise.resolve([])
 
       // 2. Prefix-sharded inverted index lookup
@@ -409,7 +475,8 @@ export class ExpandedStore {
       const fullQueryPlain = plain(trimmed)
 
       for (const doc of candidates.values()) {
-        const [id, name, srcIdx, cc, start, endRaw, ha, lon, lat, hasGeom, extra] = doc
+        const [id, , srcIdx, cc, , , ha, lon, lat, hasGeom, extra] = doc
+        const { name, start, end } = displayFields(id, doc[1], doc[4], doc[5], manifest.generatedAt)
         if (seen.has(id)) continue
         const sm = manifest.sources[srcIdx]
         const hay = plain([name, id, extra, start, cc, sm?.short ?? '', sm?.id ?? ''].join(' '))
@@ -440,9 +507,9 @@ export class ExpandedStore {
           name,
           country: cc,
           start,
-          end: endRaw === '=' ? start : endRaw,
+          end,
           ha: ha ?? 0,
-          steps: hasGeom ? 1 : 0,
+          steps: hasGeom || (sm?.idPrefix && correctionKey(id, manifest)) ? 1 : 0,
           source: sm?.title ?? 'Expanded archive',
           sourceId: sm?.id ?? 'expanded',
           lon: hasPos ? lon : Number.NaN,

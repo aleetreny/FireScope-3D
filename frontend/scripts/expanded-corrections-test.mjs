@@ -1,0 +1,41 @@
+// Node 24+. Check the actual map's parity reconstruction against EVERY explicit polygon.
+// With --emit, stream its GeoJSON to the GEOS/equal-area audit in pipeline.expanded.
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { gunzipSync } from 'node:zlib'
+import { correctionGroups } from '../src/atlas/expanded/correctionIndex.ts'
+import { decodeRings } from '../src/atlas/expanded/decode.ts'
+import { polygons } from '../src/atlas/map/geo.ts'
+
+const dir = resolve(import.meta.dirname, '../public/corrections')
+const seen = new Set()
+const emit = process.argv.includes('--emit')
+let bytes = 0
+assert.deepEqual(readdirSync(dir).sort(), correctionGroups.map(([key]) => key + '.json.gz').sort())
+for (const [key, prefix, suffixes] of correctionGroups) {
+  const data = readFileSync(resolve(dir, key + '.json.gz'))
+  bytes += data.length
+  assert.equal(createHash('sha256').update(data).digest('hex').slice(0, 16), key)
+  const group = JSON.parse(gunzipSync(data))
+  const ids = suffixes.split(' ').map(s => prefix + s)
+  assert.deepEqual(ids, Object.keys(group))
+  for (const id of ids) {
+    assert.ok(!seen.has(id), id)
+    seen.add(id)
+    const [scale, raw] = group[id]
+    const rings = decodeRings(raw.flat(), scale)
+    const drawn = polygons(rings)
+    assert.equal(drawn.length, raw.length, id)
+    let offset = 0
+    raw.forEach((rs, i) => {
+      assert.equal(drawn[i].length, rs.length, id)
+      rs.forEach((_, j) => assert.equal(drawn[i][j], rings[offset++], id))
+    })
+    if (emit) process.stdout.write(JSON.stringify([id, { type: 'MultiPolygon', coordinates: drawn }]) + '\n')
+  }
+}
+const indexBytes = statSync(resolve(import.meta.dirname, '../src/atlas/expanded/correctionIndex.ts')).size
+assert.ok(bytes + indexBytes < 14_000_000)
+console.error({ records: seen.size, groups: correctionGroups.length, bytes, indexBytes })

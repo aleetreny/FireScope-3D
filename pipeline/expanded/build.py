@@ -37,19 +37,16 @@ from typing import Any
 
 import numpy as np
 import pyarrow.parquet as pq
-from shapely import wkb
-from shapely.geometry import MultiPolygon, Polygon
+import shapely as sh
 
 from .catalog import AU_STATE_SHORT, CEMS_COUNTRY_ISO2, SOURCE_BY_ID, SOURCE_INDEX, SOURCES, SourceSpec
+from .geometry import encode, simplify
 
 SCHEMA_VERSION = "fireline-expanded/1"
 RECORD_SHARDS = 512
 SEARCH_SHARDS = 256
 ALIAS_SHARDS = 128
 COORD_SCALE = 100_000
-MAX_POLYS_PER_RECORD = 16
-MAX_RINGS_PER_RECORD = 24
-MAX_HOLES_PER_POLY = 4
 MAX_POSTINGS_PER_TOKEN = 200
 BATCH_SIZE = 4096
 
@@ -132,143 +129,22 @@ def valid_lonlat(lon: float | None, lat: float | None) -> tuple[float, float] | 
     return (max(-180.0, min(180.0, lon)), max(-90.0, min(90.0, lat)))
 
 
-def encode_ring(coords: Any) -> list[int] | None:
-    pts: list[tuple[int, int]] = []
-    for c in coords:
-        x, y = c[0], c[1]
-        if not (math.isfinite(x) and math.isfinite(y)):
-            continue
-        if not (-180.001 <= x <= 180.001 and -90.001 <= y <= 90.001):
-            continue
-        xi = int(round(max(-180.0, min(180.0, x)) * COORD_SCALE))
-        yi = int(round(max(-90.0, min(90.0, y)) * COORD_SCALE))
-        if not pts or pts[-1][0] != xi or pts[-1][1] != yi:
-            pts.append((xi, yi))
-    if len(pts) >= 2 and pts[0] == pts[-1]:
-        pts.pop()
-    if len(pts) < 3:
-        return None
-    out = [pts[0][0], pts[0][1]]
-    px, py = pts[0]
-    for xi, yi in pts[1:]:
-        out.append(xi - px)
-        out.append(yi - py)
-        px, py = xi, yi
-    return out
-
-
-def _poly_list(geom: Any) -> list[Polygon]:
-    if geom is None or geom.is_empty:
-        return []
-    if isinstance(geom, Polygon):
-        return [geom]
-    if isinstance(geom, MultiPolygon):
-        return [p for p in geom.geoms if not p.is_empty]
-    if hasattr(geom, "geoms"):
-        out: list[Polygon] = []
-        for g in geom.geoms:
-            out.extend(_poly_list(g))
-        return out
-    return []
-
-
-def simplify_geom(raw_wkb: bytes | None) -> tuple[list[list[int]] | None, list[float] | None]:
+def simplify_geom(raw_wkb: bytes | None, position: tuple[float, float] | None = None):
+    """Share the correction pipeline's topology and precision checks on future exports."""
     if not raw_wkb:
-        return None, None
-    try:
-        geom = wkb.loads(raw_wkb)
-    except Exception:
-        return None, None
-    if geom is None or geom.is_empty:
-        return None, None
-    polys = _poly_list(geom)
-    if not polys:
-        return None, None
-
-    # Sort polygons by unsigned degree area descending so major footprints lead
-    scored = [(abs(p.area), p) for p in polys]
-    scored.sort(key=lambda item: item[0], reverse=True)
-    total_area = sum(a for a, _ in scored)
-
-    chosen: list[tuple[float, Polygon]] = []
-    cum_area = 0.0
-    for a, p in scored:
-        chosen.append((a, p))
-        cum_area += a
-        if len(chosen) >= MAX_POLYS_PER_RECORD:
-            break
-        if len(chosen) >= 4 and total_area > 0 and cum_area >= total_area * 0.995:
-            break
-
-    minx, miny, maxx, maxy = geom.bounds
-    if not all(math.isfinite(v) for v in (minx, miny, maxx, maxy)):
-        return None, None
-    if not (-180.001 <= minx <= 180.001 and -180.001 <= maxx <= 180.001 and -90.001 <= miny <= 90.001 and -90.001 <= maxy <= 90.001):
-        return None, None
-
-    span = max(maxx - minx, maxy - miny)
-    base_tol = max(0.00012, span * 0.0025)
-
-    rings: list[list[int]] = []
-    for poly_area, poly in chosen:
-        if len(rings) >= MAX_RINGS_PER_RECORD:
-            break
-        sp = poly.simplify(base_tol, preserve_topology=False)
-        sp_polys = _poly_list(sp)
-        if not sp_polys:
-            sp_polys = [poly]
-        for sub in sp_polys:
-            if len(rings) >= MAX_RINGS_PER_RECORD:
-                break
-            ext_coords = sub.exterior.coords
-            if len(ext_coords) > 220:
-                sp2 = sub.simplify(max(base_tol * 2.5, span * 0.006), preserve_topology=False)
-                p2 = _poly_list(sp2)
-                if p2:
-                    sub = max(p2, key=lambda g: abs(g.area))
-                    ext_coords = sub.exterior.coords
-            if len(ext_coords) > 320:
-                sp3 = sub.simplify(max(base_tol * 5.0, span * 0.012), preserve_topology=False)
-                p3 = _poly_list(sp3)
-                if p3:
-                    sub = max(p3, key=lambda g: abs(g.area))
-                    ext_coords = sub.exterior.coords
-
-            enc = encode_ring(ext_coords)
-            if enc is None:
-                enc = encode_ring(poly.exterior.coords)
-            if enc is None:
-                continue
-            rings.append(enc)
-
-            # Retain significant real holes (>= 1.5% of polygon area)
-            if sub.interiors and poly_area > 0 and len(rings) < MAX_RINGS_PER_RECORD:
-                holes = []
-                for interior in sub.interiors:
-                    try:
-                        h_area = abs(Polygon(interior).area)
-                    except Exception:
-                        continue
-                    if h_area >= poly_area * 0.015:
-                        holes.append((h_area, interior.coords))
-                holes.sort(key=lambda item: item[0], reverse=True)
-                for _, hcoords in holes[:MAX_HOLES_PER_POLY]:
-                    if len(rings) >= MAX_RINGS_PER_RECORD:
-                        break
-                    henc = encode_ring(hcoords)
-                    if henc is not None:
-                        rings.append(henc)
-
-    if not rings:
-        return None, None
-
-    bbox = [
-        round(max(-180.0, min(180.0, minx)), 5),
-        round(max(-90.0, min(90.0, miny)), 5),
-        round(max(-180.0, min(180.0, maxx)), 5),
-        round(max(-90.0, min(90.0, maxy)), 5),
-    ]
-    return rings, bbox
+        return None, None, COORD_SCALE
+    src = sh.from_wkb(raw_wkb)
+    if src.is_empty or not src.area:
+        return None, None, COORD_SCALE
+    minx, miny, maxx, maxy = src.bounds
+    if not (-180 <= minx <= maxx <= 180 and -90 <= miny <= maxy <= 90):
+        raise ValueError("Invalid GeoParquet extent")
+    # A representative point is only used to rank parts when no marker
+    # exists. Neither FLX1 nor the record gets a synthetic position.
+    pin = sh.Point(*position) if position else src.representative_point()
+    scale, polygons = encode(*simplify(src, pin))
+    rings = [ring for polygon in polygons for ring in polygon]
+    return rings, [round(x, 5) for x in src.bounds], scale
 
 
 def load_existing_ids(repo_root: Path, cache_dir: Path) -> set[str]:
@@ -297,12 +173,20 @@ def load_existing_ids(repo_root: Path, cache_dir: Path) -> set[str]:
 
 
 def parse_temporal(
-    start_raw: str, end_raw: str, year_raw: Any
+    start_raw: str, end_raw: str, year_raw: Any, *, source: str = "", cutoff: str = ""
 ) -> tuple[str, str, int | None, int]:
     """Return (start, end, year, granularity) preserving exact source precision.
 
     granularity: 0=unknown, 1=year, 2=date, 3=timestamp
     """
+    # Preserve the original values in the source GeoParquet. Do not infer
+    # a replacement date from an incident name or a placeholder-derived year.
+    if source == "au" and start_raw == "1899-12-30":
+        start_raw = ""
+        if year_raw == 1899:
+            year_raw = None
+    if source in ("au", "ca") and end_raw == "1899-12-30":
+        end_raw = ""
     yr: int | None = None
     if year_raw is not None and not (isinstance(year_raw, float) and math.isnan(year_raw)):
         try:
@@ -315,6 +199,10 @@ def parse_temporal(
         y = int(start_raw[:4])
         if 1800 <= y <= 2100:
             yr = y
+
+    earliest = start_raw or str(yr or "")
+    if end_raw and (end_raw < earliest or (cutoff and end_raw > cutoff)):
+        end_raw = ""
 
     if start_raw:
         if "T" in start_raw:
@@ -686,6 +574,7 @@ def write_points_bin(
 
 def build(cache_dir: Path, out_dir: Path, repo_root: Path, only_sources: list[str] | None = None) -> dict[str, Any]:
     t0 = time.perf_counter()
+    generated_at = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
     gis_dir = cache_dir / "gis"
     if not gis_dir.exists():
         raise FileNotFoundError(f"Missing source GIS directory: {gis_dir}")
@@ -791,7 +680,9 @@ def build(cache_dir: Path, out_dir: Path, repo_root: Path, only_sources: list[st
                 raw_cc = clean_str(cols["cc"][i]).upper()
                 start_raw = clean_str(cols["start"][i])
                 end_raw = clean_str(cols["end"][i])
-                start, end, year_val, gran = parse_temporal(start_raw, end_raw, cols["year"][i])
+                start, end, year_val, gran = parse_temporal(
+                    start_raw, end_raw, cols["year"][i], source=spec.id, cutoff=generated_at
+                )
 
                 props_raw = cols["properties"][i]
                 props = json.loads(props_raw) if props_raw else {}
@@ -799,6 +690,9 @@ def build(cache_dir: Path, out_dir: Path, repo_root: Path, only_sources: list[st
                 display_name, cc, aliases, tags, note, places = extract_metadata(
                     spec, rid, raw_name, raw_cc, year_val, props
                 )
+
+                if end_raw > generated_at:
+                    note = (note + " Source end date is later than this edition and remains unconfirmed.").strip()
 
                 ha_val = finite_float(cols["ha"][i])
                 if ha_val is not None and ha_val < 0:
@@ -812,8 +706,9 @@ def build(cache_dir: Path, out_dir: Path, repo_root: Path, only_sources: list[st
 
                 rings: list[list[int]] | None = None
                 bbox: list[float] | None = None
+                scale = COORD_SCALE
                 if spec.has_polygons and cols["geometry"][i] is not None:
-                    rings, bbox = simplify_geom(cols["geometry"][i])
+                    rings, bbox, scale = simplify_geom(cols["geometry"][i], ll)
                 has_geom = rings is not None and len(rings) > 0
 
                 # Update stats
@@ -857,6 +752,8 @@ def build(cache_dir: Path, out_dir: Path, repo_root: Path, only_sources: list[st
                     note or None,
                     bbox,
                     rings,
+                    # Optional finer grid for footprints that collapse at 1e-5°.
+                    *([scale] if scale != COORD_SCALE else []),
                 ]
 
                 # Search & exact alias index entries
@@ -1035,7 +932,7 @@ def build(cache_dir: Path, out_dir: Path, repo_root: Path, only_sources: list[st
     points_total_bytes = sum(s["pointsBytes"] for s in source_manifests)
     manifest = {
         "schema": SCHEMA_VERSION,
-        "generatedAt": datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
+        "generatedAt": generated_at,
         "total": total_records,
         "positioned": total_positioned,
         "withGeometry": total_geom,
