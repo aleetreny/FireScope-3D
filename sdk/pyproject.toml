@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "fireline-atlas"
+version = "2.0.0"
+description = "Read and verify pinned Fireline Atlas releases"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = []
+
+[project.optional-dependencies]
+geo = ["pyarrow>=15", "rasterio>=1.3", "pmtiles>=3.5"]
+
+[tool.setuptools]
+packages = ["fireline_atlas"]
