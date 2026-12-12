@@ -42,6 +42,8 @@ All 28 have Terrain Tiles, ERA5 via Open-Meteo, thermal observations and a refer
 
 Of 131 wildfire activations returned by the dashboard snapshot, the inventory includes 649 delineation entries. Exclusions comprise 114 later versions and 55 products missing a clock, file or version. The remaining 480 first deliveries cover 152 areas of interest in 94 activations, including 98 areas with multiple maps. Coverage is selective and ranges from March 2023 to September 2026. A delivery sequence can cover several fires. The recorded delivery timestamp is a proxy. A retrospectively downloaded file cannot prove its original public availability. Retrieval dates and file hashes describe this snapshot.
 
+[Check the 480 delivery times](lab/delivery_audit.csv) or [open the 328 change maps](CEMS_CHANGES.md) to distinguish additional coverage from reclassification on shared ground.
+
 ## Results on held-out 2026 activations
 
 The [protocol](LAB_PROTOCOL.md) was fixed before fitting. Forecast arrays were hashed and [committed](https://github.com/aleetreny/fireline-atlas/commit/41e6409) before scoring test pairs. Validation uses only common mapped support within 5 km of the origin burn and inside its analysed area. The 120 m cell-centre grid cannot detect all small or subpixel changes. The probabilities estimate what a later assessment will map. They are unsuitable for operational decisions.
