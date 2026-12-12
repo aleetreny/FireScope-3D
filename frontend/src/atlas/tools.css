@@ -63,3 +63,6 @@
 /* ---- timeline: the summary line is cut with an ellipsis before it runs under the key events ---- */
 .fa .tl > .fa-tl { min-width: 0; }
 .fa .fa-tl .tl-head { min-width: 0; max-width: 100%; overflow: hidden; }
+
+/* ---- single outline on a phone: the first mapping date and time are read whole, never cut ---- */
+.fa .fa-bottom.single.phone .fa-kpis .v.fa-v-date { white-space: normal; overflow: visible; font-size: 14px; line-height: 1.25; }
