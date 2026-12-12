@@ -195,7 +195,7 @@ export function decodeRings(encoded: number[][] | null | undefined, scale = 1000
 }
 
 export function recordTupleToEntry(id: string, tuple: RawRecordTuple, manifest: ExpandedManifest): Entry {
-  const [srcIdx, name, cc, start, endRaw, year, ha, lon, lat, granCode, aliases, tags, note, bbox, rawRings] = tuple
+  const [srcIdx, name, cc, start, endRaw, , ha, lon, lat, granCode, aliases, tags, note, bbox, rawRings] = tuple
   const sm = manifest.sources[srcIdx]
   const end = endRaw === '=' ? start : endRaw
   const rings = decodeRings(rawRings, manifest.coordScale || 100000)
@@ -227,7 +227,6 @@ export function recordTupleToEntry(id: string, tuple: RawRecordTuple, manifest: 
     collection: 'expanded',
     rings,
     bbox: bbox ?? undefined,
-    year: year ?? undefined,
     sourceId: sm?.id,
     aliases: aliases ?? undefined,
     temporalGranularity: gran,

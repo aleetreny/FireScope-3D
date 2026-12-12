@@ -216,14 +216,20 @@ export default function World({ engine, q, go, open, ready }: Props) {
       }
       corpus.entry(p.ref).then((row) => {
         if (!row) return
-        if (row.incident || row.steps > 1) open({ id: row.id, incident: row.incident, steps: row.steps, year: row.year, lon: row.lon, lat: row.lat })
-        else go({ pick: row.id, gy: row.year ? String(row.year) : undefined })
+        const worldYr = row.collection === 'world' ? row.year : undefined
+        if (row.incident || row.steps > 1) open({ id: row.id, incident: row.incident, steps: row.steps, year: worldYr, lon: row.lon, lat: row.lat })
+        else go(worldYr ? { pick: row.id, gy: String(worldYr) } : { pick: row.id })
       })
     }
     return () => {
       engine.onPick = undefined
     }
   }, [engine, open, go])
+
+  // on mobile, opening a pick from the map or search reveals the selected card inside the sheet
+  useEffect(() => {
+    if (phone && pick) setSheet(true)
+  }, [phone, pick])
 
   // the picked record: outline on the globe, card in the panel
   useEffect(() => {
@@ -273,9 +279,10 @@ export default function World({ engine, q, go, open, ready }: Props) {
     go({ sources: next.length && next.length < EXPANDED_SOURCES.length ? next.join(',') : undefined }, true)
   }
   const openRow = (r: ListRow) => {
-    if (r.incident || r.steps > 1) open({ id: r.id, incident: r.incident, steps: r.steps, year: r.year })
-    else if (!Number.isFinite(r.lon) || !Number.isFinite(r.lat)) open({ id: r.id, steps: r.steps, year: r.year })
-    else go({ pick: r.id, gy: r.year ? String(r.year) : undefined })
+    const worldYr = r.collection === 'world' ? r.year : undefined
+    if (r.incident || r.steps > 1) open({ id: r.id, incident: r.incident, steps: r.steps, year: worldYr })
+    else if (!Number.isFinite(r.lon) || !Number.isFinite(r.lat)) open({ id: r.id, steps: r.steps, year: worldYr })
+    else go(worldYr ? { pick: r.id, gy: String(worldYr) } : { pick: r.id })
   }
   const busyText = Object.values(loading).filter((v) => !v.startsWith('error'))
   const failed = Object.values(loading).filter((v) => v.startsWith('error'))
@@ -285,7 +292,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
 
   const panel = (
     <>
-      {selected && <Selected go={go} sel={selected} onClose={() => go({ pick: undefined, gy: q.get('gy') ?? undefined })} onOpen={(r) => open({ id: r.id, steps: r.steps, year: r.year, incident: r.incident })} />}
+      {selected && <Selected go={go} sel={selected} onClose={() => go({ pick: undefined, gy: q.get('gy') ?? undefined })} onOpen={(r) => open({ id: r.id, steps: r.steps, year: r.collection === 'world' ? r.year : undefined, incident: r.incident })} />}
       <section className="fa-layers" aria-label="Map layers">
         {LAYERS.map((l) => {
           const on = layers.includes(l.id)
@@ -442,7 +449,7 @@ function Row({ r, onOpen, engine }: { r: ListRow; onOpen: (r: ListRow) => void; 
       </span>
       <span className="fa-row-side">
         <b>{r.ha ? haShort(r.ha) : '—'}</b>
-        <small>{r.incident ? 'Replay' : r.collection === 'gofer' ? 'Hourly' : r.steps > 1 ? r.steps + ' maps' : r.steps || r.collection === 'world' ? 'Perimeter' : 'Location'}</small>
+        <small>{!hasPos ? 'Record only' : r.incident ? 'Replay' : r.collection === 'gofer' ? 'Hourly' : r.steps > 1 ? r.steps + ' maps' : r.steps || r.collection === 'world' ? 'Perimeter' : 'Location'}</small>
       </span>
     </button>
   )
@@ -472,7 +479,7 @@ function Tip({ h }: { h: Hover }) {
             <b>{h.name}</b>
           </div>
           <div className="c">
-            {h.date} · {h.ha ? area(h.ha) : 'area unavailable'} · {what[0]}
+            {h.date || 'Undated'} · {h.ha ? area(h.ha) : 'area unavailable'} · {what[0]}
           </div>
         </>
       )}
@@ -485,7 +492,7 @@ function Selected({ sel, onClose, onOpen, go }: { go: Go; sel: { id: string; row
   return (
     <section className="fa-selected" aria-label="Selected record">
       <div className="fa-line">
-        <small>{r ? (r.steps > 1 ? 'Dated sequence' : r.steps ? 'Mapped perimeter' : 'Location only') : 'Record'}</small>
+        <small>{r ? (r.steps > 1 ? 'Dated sequence' : r.steps ? 'Mapped perimeter' : Number.isFinite(r.lat) && Number.isFinite(r.lon) ? 'Location only' : 'Record only') : 'Record'}</small>
         <button aria-label="Close record" onClick={onClose}>
           <Icon name="x" size={12} />
         </button>
@@ -498,7 +505,7 @@ function Selected({ sel, onClose, onOpen, go }: { go: Go; sel: { id: string; row
         <>
           <h2>{r.name}</h2>
           <p className="fa-meta">
-            {r.collection !== 'spain' ? country(r.country) + ' · ' : ''}
+            {r.collection !== 'spain' && r.country ? country(r.country) + ' · ' : ''}
             {range(r)}
           </p>
           <div className="fa-kv">
@@ -561,7 +568,15 @@ function Years({ hist, filter, go, gy, layers }: { hist: Hist; filter: CorpusFil
         <b>{label}</b>
         <small>{filter.year ? n(total(filter.year)) + ' records' + (events && hist.event?.[filter.year] ? ' · ' + short(hist.event[filter.year]) + ' satellite events' : '') : events ? 'Satellite events: ' + gy : 'Pick a year'}</small>
         {filter.year != null && (
-          <button className="fa-pill" onClick={() => go({ year: undefined, gy: String(filter.year) })}>
+          <button
+            className="fa-pill"
+            onClick={() =>
+              go({
+                year: undefined,
+                gy: filter.year != null && filter.year >= WORLD_YEARS[0] && filter.year <= WORLD_YEARS[1] ? String(filter.year) : undefined,
+              })
+            }
+          >
             All years ×
           </button>
         )}

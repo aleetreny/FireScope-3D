@@ -167,7 +167,6 @@ function rebuildTables() {
     for (let i = 0; i < w.ids.length; i++) push(ev, ref(SRC.world, i), w.lon[i], w.lat[i], w.ha[i], w.year, w.ha[i], w.codes[w.cc[i]])
     tables.event = ev
   }
-  rebuildExpandedTable()
 }
 
 function rebuildExpandedTable() {
@@ -396,9 +395,16 @@ function load(name: 'research' | 'effis' | 'spain' | 'world' | 'expanded', year?
   if (name === 'expanded') {
     const wanted = sources?.length ? [...new Set(sources)].sort() : []
     const key = 'expanded:' + (wanted.length ? wanted.join(',') : 'all')
-    if (loaded.has(key)) {
-      rebuildExpandedTable()
-      reindex(['expanded'])
+    const manifest = expandedStore.getManifest()
+    const alreadyLoaded =
+      loaded.has(key) ||
+      loaded.has('expanded:all') ||
+      (wanted.length > 0 && !!manifest && wanted.every((s) => !!expandedStore.getLoadedSource(s)))
+    if (alreadyLoaded) {
+      if (!tables.expanded) {
+        rebuildExpandedTable()
+        reindex(['expanded'])
+      }
       return Promise.resolve()
     }
     if (!loading.has(key)) {
@@ -801,6 +807,7 @@ self.onmessage = async (ev: MessageEvent<Request>) => {
     } else if (m.type === 'filter') {
       filter = m.filter
       rebuildTables()
+      rebuildExpandedTable()
       reindex(['replay', 'scar', 'event', 'expanded'])
       post({ type: 'reply', id: m.id, value: { hist: histogram(), totals: totals() } })
     } else if (m.type === 'view') {

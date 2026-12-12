@@ -236,7 +236,7 @@ export default function Atlas() {
               <b>{entry?.name ?? (row?.error ? 'Record unavailable' : 'Opening…')}</b>
               {entry && !phone && !separateClock && (
                 <span className="tb-meta">
-                  {entry.collection !== 'spain' ? country(entry.country) + ' · ' : ''}
+                  {entry.collection !== 'spain' && entry.country ? country(entry.country) + ' · ' : ''}
                   {range(entry)}
                 </span>
               )}
@@ -488,7 +488,7 @@ function Search({ go, open, engine, phone }: { go: Go; open: (p: Pick) => void; 
                 <b>{r.name}</b>
                 <small>
                   {!Number.isFinite(r.lon) || !Number.isFinite(r.lat) ? 'Record only' : r.incident ? '3D reconstruction' : r.collection === 'gofer' ? 'Hourly reconstruction' : r.steps > 1 ? r.steps + ' dated maps' : r.steps || r.collection === 'world' ? 'Perimeter' : 'Location'} · {r.country ? country(r.country) + ' · ' : ''}
-                  {r.start.slice(0, 4)}
+                  {r.start.slice(0, 4) || 'Undated'}
                 </small>
               </span>
               <em>{r.ha ? haShort(r.ha) : ''}</em>

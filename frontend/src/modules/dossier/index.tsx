@@ -41,7 +41,9 @@ const captions:Record<string,[string,string,string]>={
   available:['Available','Disponible','Disponível'],partial:['Partial','Parcial','Parcial'],
   unavailable:['Unavailable','Sin datos','Sem dados'],not_applicable:['Not applicable','No aplicable','Não aplicável'],
 }
-const display=(v:Fact['value'],locale:Locale)=>typeof v==='number'?v.toLocaleString(locale,{maximumSignificantDigits:7}):String(v??'—')
+const display=(v:Fact['value'],locale:Locale,key='')=>
+  typeof v==='number' && !/^(?:register_?year|year(?:_?only)?)$/i.test(key)
+    ? v.toLocaleString(locale,{maximumSignificantDigits:7}) : String(v??'—')
 const safe=(s:unknown):s is string=>typeof s==='string' && /^(https:\/\/|\.\/methods\.html#)/.test(s)
 const save=(d:Dossier)=>{
   const a=document.createElement('a')
@@ -150,7 +152,7 @@ export default function File({dossier:d,entry,locale,go,steps,seek}:FileProps) {
         {facts.map((f,i)=>{
           const s=source(f.source)
           const k=f.time?steps.findIndex(v=>v.time===f.time):-1
-          const number=safe(f.value)?<a href={f.value} target="_blank" rel="noreferrer">{t('Open','Abrir','Abrir')} ↗</a>:display(f.value,locale)
+          const number=safe(f.value)?<a href={f.value} target="_blank" rel="noreferrer">{t('Open','Abrir','Abrir')} ↗</a>:display(f.value,locale,f.key)
           return <div className="fd-fact" key={i}>
             <div className="fd-line"><span title={f.key}>{describe(f.key)}</span><b>{number} {f.unit}</b></div>
             {f.time && (k>=0?<button onClick={()=>seek(k)}>{f.time} →</button>:<time>{f.time}</time>)}
