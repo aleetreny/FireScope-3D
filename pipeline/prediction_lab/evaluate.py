@@ -60,12 +60,13 @@ def measure(history, p, thresholds):
     target = history[:, 2]
     fresh = history[:, 1] == 0
     count = fresh.sum((1, 2))
+    additions = (target > history[:, 1]).any((1, 2))
     updated = (history[:, 1] > history[:, 0]).any((1, 2))
     totals = {
         "updated": int(updated.sum()),
         "episodes": len(p),
         "growthEpisodes": int((count > 0).sum()),
-        "withAdditions": int((target > history[:, 1]).any((1, 2)).sum()),
+        "withAdditions": int(additions.sum()),
         "scores": {},
         "late": {},
     }
@@ -82,6 +83,7 @@ def measure(history, p, thresholds):
             "brier": brier,
             "growth": float(((loss * fresh).sum((1, 2)) / np.maximum(count, 1)).sum()),
             "covered": int(hit.sum()),
+            "additionCovered": int(hit[additions].sum()),
             "updateCovered": int(hit[updated].sum()),
             "updateCells": int((region[updated] & fresh[updated]).sum()),
             "cells": int((region & fresh).sum()),
@@ -93,6 +95,7 @@ def measure(history, p, thresholds):
 def aggregate(rows, thresholds):
     n = sum(r["episodes"] for r in rows)
     ng = sum(r["growthEpisodes"] for r in rows)
+    additions = sum(r["withAdditions"] for r in rows)
     updated = sum(r["updated"] for r in rows)
     scores = {}
     for i, k in enumerate(NAMES):
@@ -106,6 +109,8 @@ def aggregate(rows, thresholds):
             "threshold": float(thresholds[i]),
             "covered": totals["covered"],
             "coverage": coverage,
+            "additionCovered": totals["additionCovered"],
+            "additionCoverage": totals["additionCovered"] / additions if additions else None,
             "addedKm2": totals["cells"] / n * (CELL_M / 1000) ** 2,
             "fractionAdded": totals["cells"] / n / (W * W),
             "wholeWindows": totals["full"],
@@ -208,6 +213,21 @@ def contract_rows(data):
             yield row
 
 
+def growth_calibration(frozen):
+    # Post-hoc sensitivity analysis only. Restrict the *calibration* population,
+    # then apply its single fixed rule to every test episode.
+    scores = []
+    for year in range(2016, 2019):
+        history, probs = load(year, frozen)
+        grows = (history[:, 2] > history[:, 1]).any((1, 2))
+        scores.append(minimum(history, probs)[grows])
+    eligible = np.concatenate(scores)
+    rank, cutoffs = calibrate(eligible)
+    if cutoffs is None:
+        raise ValueError("No growing calibration windows")
+    return len(eligible), rank, cutoffs
+
+
 def main():
     manifest, reports = validate()
     frozen = json.loads((OUT / "issued/manifest.json").read_bytes())
@@ -229,10 +249,19 @@ def main():
     rank, thresholds = calibrate(cal)
     if thresholds is None:
         raise ValueError("Abstain: insufficient calibration incidents")
+    n_growth, rank_growth, cutoffs = growth_calibration(frozen)
     rows, annual, cases = [], {}, []
+    sensitivity = []
+    audit = {"eligibleCalibration": n_growth, "rank": rank_growth, "annual": {}}
     for label in [*range(2019, 2026), "gofer"]:
         history, p = load(label, frozen)
         stats = measure(history, p, thresholds)
+        growth_stats = measure(history, p, cutoffs)
+        if label == "gofer":
+            audit["gofer"] = aggregate([growth_stats], cutoffs)
+        else:
+            audit["annual"][str(label)] = aggregate([growth_stats], cutoffs)
+            sensitivity.append(growth_stats)
         summary = aggregate([stats], thresholds)
         sample = list(examples(label, history, p, thresholds, gofer))
         if label == "gofer":
@@ -243,6 +272,7 @@ def main():
             cases.extend(sample)
         print(label, summary["episodes"], summary["contrast"], flush=True)
     main_test = aggregate(rows, thresholds)
+    audit["modis"] = aggregate(sensitivity, cutoffs)
     cases.sort(key=lambda e: e["masks"][0] == e["masks"][1])
     panel = {
         "schema": ATLAS_VERSION,
@@ -251,6 +281,10 @@ def main():
         "train": sum(r["episodes"] for r in manifest["years"][:14]),
         "calibration": len(cal),
         "rank": rank,
+        "growthSensitivity": {
+            "eligibleCalibration": n_growth,
+            **{k: audit[k]["scores"] for k in ("modis", "gofer")},
+        },
         "modis": {**main_test, "examples": cases},
         "gofer": other,
         "cems": cems["summary"],
@@ -263,7 +297,8 @@ def main():
         "calibrationCoverage": dict(zip(NAMES, (cal >= thresholds).mean(0).tolist())),
         "models": reports,
         "annual": annual,
-        "audit": "Exploratory. Strata ordered by day-two update absent, present. Frozen thresholds.",
+        "growthSensitivity": audit,
+        "audit": "Exploratory. Strata ordered by day-two update absent, present. Frozen thresholds. additionCoverage conditions on the outcome and is only a retrospective diagnostic.",
         "pooled": main_test,
         "transfer": {k: v for k, v in other.items() if k != "examples"},
         "sources": [

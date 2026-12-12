@@ -184,6 +184,27 @@ class FrozenEdition(unittest.TestCase):
         for y, sha in ev["issued"]["predictions"].items():
             self.assertEqual(digest(OUT / f"issued/{y}.npy"), sha)
 
+    def test_growth_calibration_uses_only_growing_calibration_rows(self):
+        b = json.loads((SITE / "benchmark.json").read_bytes())
+        audit = b["growthSensitivity"]
+        scores = []
+        for year in (2016, 2017, 2018):
+            bits = np.load(OUT / f"{year}.npz")["bits"]
+            raw = np.unpackbits(bits, axis=1, count=3 * W * W).reshape(-1, 3, W * W)
+            growth = ~raw[:, :2].any(1) & raw[:, 2].astype(bool)
+            p = np.load(OUT / f"issued/{year}.npy", mmap_mode="r")
+            scores.append(np.stack([
+                np.where(growth, p[:, i].reshape(growth.shape), 1).min(1)[growth.any(1)]
+                for i in range(len(NAMES))
+            ], 1))
+        scores = np.concatenate(scores)
+        self.assertEqual(len(scores), audit["eligibleCalibration"])
+        for i, model in enumerate(NAMES):
+            threshold = np.sort(scores[:, i])[-int(np.ceil(0.8 * (len(scores) + 1)))]
+            for key in ("modis", "gofer"):
+                self.assertEqual(threshold, audit[key][model]["threshold"])
+                self.assertGreaterEqual(audit[key][model]["addedKm2"], b[key]["scores"][model]["addedKm2"])
+
     def test_recompute_against_saved_maps(self):
         # Recompute from episode rows without evaluate.measure or aggregation helpers.
         b = json.loads((SITE / "benchmark.json").read_bytes())
@@ -201,6 +222,10 @@ class FrozenEdition(unittest.TestCase):
             for i, model in enumerate(NAMES):
                 v = panel["scores"][model]
                 prob = p[:, i].reshape(len(raw), -1).astype(float)
+                advances = (fresh & target).any(1)
+                hits = ~(target & (prob < v["threshold"])).any(1)
+                self.assertEqual(v["additionCovered"], int(hits[advances].sum()))
+                self.assertAlmostEqual(v["additionCoverage"], float(hits[advances].mean()))
                 sq = (target - prob) ** 2
                 self.assertAlmostEqual(sq.mean(), v["brier"])
                 has = fresh.any(1)

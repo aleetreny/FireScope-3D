@@ -38,6 +38,12 @@ The [Rothermel single dead fuel equations](https://www.fs.usda.gov/rm/pubs_serie
 
 The three display maps are cumulative observations, probability (rounded to a per-thousand display grid with square-root colour intensity), and recorded outcome. Fourteen Iberian-sector examples use the first ID in each test year in two day-two strata (≥5 additions and none). All 42 maps were checked against the HDF rasters. All 25 eligible GOFER examples are navigable. No example is selected by forecast error. Aggregate scores use unrounded predictions.
 
+## How much does coverage cost when a window grows?
+
+An unchanged window already fits inside a region that contains the previous footprint. For the ensemble, coverage among windows with new marks is 210,356 / 368,499 (57.08%), compared with 662,039 / 820,182 (80.72%) overall. On GOFER it is 5 / 15 with additions and 15 / 25 overall. This breakdown uses the outcome and cannot identify a forecast subgroup in advance.
+
+An exploratory sensitivity analysis, added after reviewing the scores, calibrates the same rank rule on just the 159,015 windows in 2016–18 with additions. It applies the resulting fixed threshold to **all** test windows. No forecast or model changed. On MODIS the mean additional area rises from 3.23 to 8.47 km² per window. Coverage among windows with additions reaches 292,218 / 368,499 (79.30%). GOFER reaches 11 / 15 (73.33%), with mean additional area increasing from 3.80 to 8.07 km². This trade-off needs confirmation on fresh data. The main example map still uses the original calibration and abstention rules.
+
 ## Reproduce from the staged source archive
 
 Run at the repository root. The preparation interpreter needs NumPy, PyArrow, pyogrio, GeoPandas, Shapely 2.1+ and pyproj. The read-only context interpreter used here already has them. Training uses Modal 1.6.3 and the remote packages pinned in cloud.py. Local inference uses Python 3.12, NumPy 2.2.6, SciPy 1.15.3 and torch 2.8.0. No package changes in the host project are needed.
@@ -72,6 +78,6 @@ App `fireline-forecast-v2`. Estimated function compute **USD 0.0443 total** at [
 | issued/manifest.json | d325d6bc6d29acb2cd0eff1ec2e3a8a35da1fa618cc0cc85981a43098c55e536 |
 | cnn.pt | 980278882a1f07bff3ea9c7c014a9ccad057c1219685967b7fb0304ef3aacc12 |
 | tables.npz | 4cc13e7f81d0b6a9835158ae4d840a1c4c56324820a55707949983987cffead0 |
-| v2 benchmark.json | f0a069ace68ec220005e7492ddb22d63b2d15643b5878b5818b715c68a785773 |
-| v2 evidence.json | 9e08da827ddbcaa79003782574cdcbc481910f2e106eddd200d6dee353a78ee1 |
+| v2 benchmark.json | 651a54088f2fe3b753b255d686226907fb61f95087e8b72e543b898a3fdcef65 |
+| v2 evidence.json | cca09779d7680019390f98f8035c502f69c0421cb7d0e71c54722b5f2b8b381e |
 | published CEMS benchmark.json | 0c8a25e7cac5ac683f7d736b038de497bdfd5b00e318e44f0d0de4deaa72b093 |

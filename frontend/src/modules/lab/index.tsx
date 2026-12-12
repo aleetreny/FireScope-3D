@@ -93,6 +93,7 @@ function Experiment({ report, source, f, go, active }: {
   const sample = study.examples.find(e => e.id === id) ?? study.examples[0]
   const { scores, episodes, growthEpisodes } = study
   const score = scores[model]
+  const wider = report.growthSensitivity[source][model]
   const region = sample.regions[model]
   const group = sample.masks[0] === sample.masks[1] ? 0 : 1
   const showRegion = score.status === 'historical' && (score.strata[group].coverage ?? 0) >= .8
@@ -131,8 +132,19 @@ function Experiment({ report, source, f, go, active }: {
       <h3>{t('envelope')} · {name(model)}</h3>
       <p>{num(score.covered)} / {num(episodes)} {t('covered')} <strong>{pct(score.coverage)}</strong></p>
       <div className="pl-meter"><i style={{ width: score.coverage * 100 + '%' }} /></div>
+      {score.additionCoverage != null && <p className="pl-growth-audit">{t('onlyGrowth')} · {num(score.additionCovered)} / {num(study.withAdditions)} <strong>{pct(score.additionCoverage)}</strong><br />{t('diagnostic')}</p>}
       <p>{t('width')} <strong>{num(score.addedKm2, 2)} km²</strong></p>
       <p className={score.status === 'historical' ? '' : 'pl-abstain'}>{t(score.status)}</p>
+      <details className="pl-sensitivity">
+        <summary>{t('sensitivity')}</summary>
+        <p>{t('sensitivityIntro')} · {num(report.growthSensitivity.eligibleCalibration)}</p>
+        <dl>
+          <dt>{t('onlyGrowth')}</dt><dd>{wider.additionCoverage==null?'—':pct(wider.additionCoverage)}</dd>
+          <dt>{t('width')}</dt><dd>{num(wider.addedKm2,2)} km²</dd>
+          <dt>{t('allWindows')}</dt><dd>{pct(wider.coverage)}</dd>
+        </dl>
+        <p>{t('posthoc')}</p>
+      </details>
       <p>{t('strata')}</p>
       <dl>{score.strata.map((s, i) => <div key={i}>
         <dt>{t(i === 0 ? 'noUpdate' : 'updated')} · {num(s.episodes)}</dt>

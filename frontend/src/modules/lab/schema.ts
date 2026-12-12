@@ -23,6 +23,8 @@ export interface Study {
     status: Status
     strata: { episodes: number; covered: number; coverage: number | null; addedKm2: number | null }[]
     covered: number
+    additionCovered: number
+    additionCoverage: number | null
     coverage: number
     addedKm2: number
   }>
@@ -53,6 +55,11 @@ export interface Report {
   schema: typeof ATLAS_VERSION
   modis: Study
   gofer: Study
+  growthSensitivity: {
+    eligibleCalibration: number
+    modis: Study['scores']
+    gofer: Study['scores']
+  }
   train: number
   calibration: number
   cems: Horizon[]
