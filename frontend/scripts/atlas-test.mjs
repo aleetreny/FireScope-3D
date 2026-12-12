@@ -644,6 +644,8 @@ try {
   const [jsonFile] = await Promise.all([page.waitForEvent('download'),file.locator('button',{hasText:'JSON'}).click()])
   const dossier = JSON.parse(readFileSync(await jsonFile.path(),'utf8'))
   assert.equal(dossier.id,'effis-281119')
+  assert.equal(dossier.sections.terrain.facts.find(f=>f.key==='footprintMean').value,587.6)
+  assert.equal(dossier.sections.terrain.facts.find(f=>f.key==='gridCentres').value,265)
   assert.equal(dossier.sections.thermal.facts.find(f=>f.key==='detections_total').value,0)
   assert.equal(dossier.sections.exposure.facts.find(f=>f.key==='ghsl2020').kind,'estimated')
   await shot(page,'case-file')

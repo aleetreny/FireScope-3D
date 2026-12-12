@@ -4,12 +4,24 @@ import { EFFIS_COVER, json } from '../../atlas/data'
 import { ATLAS_VERSION, SECTIONS, type CaseToolsProps, type Dossier, type Fact, type SectionId } from '../../contracts/atlasV2'
 
 type Base = Pick<CaseToolsProps,'entry'|'steps'|'context'|'analysis'|'spectral'|'profile'|'hotspots'>
+type Footprint = {minM:number; meanM:number; maxM:number; centres:number; pitchM:number; zoom:number}
 interface Evidence {
+  elevation?: Footprint
   icnf?: {id:string; source:string; url:string; status:string; start:string|null; end:string|null; review:string|null; iou:number; area:number; count:number}
   reports?: {id:string; name:string; credit:string; status:string; count:number}
   review?: {code:string; verdict:string; step:number|null; ref:string; evidence:string}[]
 }
 let catalogue: Promise<Record<string,Evidence>> | undefined
+let footprint: Promise<Record<string,Footprint>> | undefined
+async function supplement(id:string): Promise<Evidence | undefined> {
+  if (/^(es-)?effis-/.test(id)) {
+    footprint ??= json<Record<string,Footprint>>('case-evidence/terrain.json')
+      .catch(e=>{footprint=undefined;throw e})
+    return { elevation:(await footprint)[id.replace(/^es-/, '')] }
+  }
+  return (await loadLinks())[id]
+}
+const hasSupplement=(id:string)=>/^(pt-|medeu-|gofer-|(?:es-)?effis-)/.test(id)
 function loadLinks() {
   catalogue ??= json<Record<string,Evidence>>('case-evidence/catalogue.json').catch(e=>{catalogue=undefined;throw e})
   return catalogue
@@ -27,9 +39,9 @@ export function useDossier(base:Base, enabled:boolean) {
     return ()=>ctrl.abort()
   },[id,year,enabled])
   useEffect(()=>{
-    if (!enabled || !/^(pt-|medeu-|gofer-)/.test(id)) return
+    if (!enabled || !hasSupplement(id)) return
     let alive=true
-    loadLinks().then(rows=> { if (alive) setInfo({id,row:rows[id]}) },
+    supplement(id).then(row=> { if (alive) setInfo({id,row}) },
       ()=> {if (alive) setInfo({id,failed:true})})
     return ()=> {alive=false}
   },[id,enabled])
@@ -37,8 +49,12 @@ export function useDossier(base:Base, enabled:boolean) {
     if(!enabled) return undefined
     const local=record(base,info?.id===id ? info.row : undefined, info?.id===id && info.failed)
     const current=remote?.id===id && remote.year===year ? remote : undefined
-    if(current?.row) return enrich(current.row,local)
-    local.sections.quality.reason=current?'Full case file unavailable. Reopen to retry.':'Loading additional sources…'
+    if(current?.row && (!hasSupplement(id) || info?.id===id)) {
+      const complete=enrich(current.row,local)
+      if(info?.id===id && info.failed) complete.sections.quality={...complete.sections.quality,status:'partial',reason:'Supplementary source unavailable. Reopen to retry.'}
+      return complete
+    }
+    local.sections.quality.reason=current && !current.row?'Full case file unavailable. Reopen to retry.':'Loading additional sources…'
     return local
   },[base,info,id,remote,year,enabled])
 }
@@ -99,6 +115,14 @@ export function record({entry:e,context,steps,analysis,profile,spectral,hotspots
   derived('terrain','minimum_elevation',terrain?.minM,'m')
   derived('terrain','maximum_elevation',terrain?.maxM,'m')
   derived('terrain','mean_slope',analysis?.terrain?.meanSlopeDeg ?? last?.meanSlopeDeg,'°')
+  if(extra?.elevation) {
+    const z=extra.elevation
+    d.sources.push({id:'dem',title:'Terrarium · EFFIS footprint',url:'./methods.html#terrain-sample'})
+    for(const [key,value] of [['footprintMin',z.minM],['footprintMean',z.meanM],['footprintMax',z.maxM],['gridSpacing',z.pitchM]] as const)
+      add('terrain',key,value,'m','dem','derived')
+    add('terrain','gridCentres',z.centres,undefined,'dem','derived')
+    add('terrain','terrariumZoom',z.zoom,undefined,'dem','derived')
+  }
   const w=context?.weather
   if(w?.rows.length){
     d.sources.push({id:'weather',title:'ERA5 · Open-Meteo',url:w.url || './methods.html#lab'})

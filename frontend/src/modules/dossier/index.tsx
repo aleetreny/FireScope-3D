@@ -12,6 +12,35 @@ const words = {
 }
 const language=(l:Locale)=>(en:string,es:string,pt:string)=>({en,es,pt})[l]
 const readable=(k:string)=>k.replace(/_/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,c=>c.toUpperCase())
+const captions:Record<string,[string,string,string]>={
+  footprintMin:['Lowest sampled elevation','Cota mínima muestreada','Cota mínima amostrada'],
+  footprintMax:['Highest sampled elevation','Cota máxima muestreada','Cota máxima amostrada'],
+  footprintMean:['Mean elevation in footprint','Altitud media en el perímetro','Altitude média no perímetro'],
+  gridSpacing:['Approx. grid spacing','Paso de malla aproximado','Espaçamento aproximado da grelha'],
+  gridCentres:['Grid centres in footprint','Centros de celda en el perímetro','Centros de célula no perímetro'],
+  terrariumZoom:['Terrarium tile zoom','Nivel de tesela Terrarium','Nível do mosaico Terrarium'],
+  fwiStart:['First-day fire weather index','Índice meteorológico de incendios del primer día','Índice meteorológico de incêndio no primeiro dia'],
+  sm_surface:['Surface soil moisture','Humedad superficial del suelo','Humidade superficial do solo'],
+  sm_rootzone:['Root-zone soil moisture','Humedad del suelo en la zona radicular','Humidade na zona radicular'],
+  rh98Median:['Median GEDI RH98','Mediana de RH98 de GEDI','Mediana de RH98 do GEDI'],
+  viirsBurnCells:['VIIRS burned cells','Celdas quemadas VIIRS','Células ardidas VIIRS'],
+  rtcVVBefore:['Radar VV before','Radar VV anterior','Radar VV anterior'],
+  rtcVVAfter:['Radar VV after','Radar VV posterior','Radar VV posterior'],
+  rtcCommon:['Common radar samples','Muestras de radar comunes','Amostras de radar comuns'],
+  start:['Start','Inicio','Início'], end:['End','Fin','Fim'],
+  registerYear:['Register year','Año del registro','Ano do registo'],
+  country:['Country','País','País'], name:['Name','Nombre','Nome'],
+  areaHa:['Reported area','Superficie publicada','Área publicada'],
+  measuredArea:['Measured area','Área medida','Área medida'],
+  perimeter:['Perimeter','Perímetro','Perímetro'],
+  components:['Parts','Componentes','Componentes'],
+  detections_total:['Total detections','Detecciones totales','Deteções totais'],
+  detections_prior:['Earlier detections','Detecciones previas','Deteções anteriores'],
+  detections_interval:['In mapping interval','En el intervalo cartografiado','No intervalo cartografado'],
+  mappedBuildings1km:['Mapped buildings within 1 km','Edificios cartografiados a 1 km','Edifícios cartografados a 1 km'],
+  available:['Available','Disponible','Disponível'],partial:['Partial','Parcial','Parcial'],
+  unavailable:['Unavailable','Sin datos','Sem dados'],not_applicable:['Not applicable','No aplicable','Não aplicável'],
+}
 const display=(v:Fact['value'],locale:Locale)=>typeof v==='number'?v.toLocaleString(locale,{maximumSignificantDigits:7}):String(v??'—')
 const safe=(s:unknown):s is string=>typeof s==='string' && /^(https:\/\/|\.\/methods\.html#)/.test(s)
 const save=(d:Dossier)=>{
@@ -84,10 +113,11 @@ export default function File({dossier:d,entry,locale,go,steps,seek}:FileProps) {
   const source=(id:string)=>d.sources.find(x=>x.id===id)
   const additional=!['Full case file unavailable. Reopen to retry.','Loading additional sources…'].includes(d.sections.quality.reason ?? '')
   const anyLink=d.links.length>0
+  const describe=(k:string)=>captions[k]?t(...captions[k]):readable(k)
   const title=(k:SectionId)=>words[locale][SECTIONS.indexOf(k)]
   const find=filter.trim().toLocaleLowerCase()
   const heading={reported:t('Reported','Publicado','Publicado'),derived:t('Calculated','Calculado','Calculado'),estimated:t('Estimate','Estimación','Estimativa'),simulated:t('Simulation','Simulación','Simulação')}
-  const matching=SECTIONS.filter(id=>!find || [title(id),id,...d.sections[id].facts.map(f=>[readable(f.key),f.value,source(f.source)?.title].join(' '))].join(' ').toLocaleLowerCase().includes(find))
+  const matching=SECTIONS.filter(id=>!find || [title(id),id,...d.sections[id].facts.map(f=>[describe(f.key),readable(f.key),f.value,source(f.source)?.title].join(' '))].join(' ').toLocaleLowerCase().includes(find))
   return <section className="fd" data-rich={additional}>
     <div className="fd-line"><strong>{entry.name}</strong><span>{count}/14</span></div>
     <p>{t('Sections with evidence. Retrospective file, including later updates.','Apartados con evidencia. Expediente retrospectivo con actualizaciones posteriores.','Secções com dados. Dossiê retrospetivo com atualizações posteriores.')}</p>
@@ -103,8 +133,8 @@ export default function File({dossier:d,entry,locale,go,steps,seek}:FileProps) {
       {d.links.map((l,i)=>{
         const world=l.id.match(/^(\d{4})\/(\d+)$/)
         const nested=world?.[2] ?? l.id
-        const archiveOnly=(l.source==='ics' || l.source==='icnf') && !/^(pt-icnf-|ics209-)/.test(nested)
-        return <div key={i} className="fd-link">{archiveOnly?<b>{l.id}</b>:<button onClick={()=>go({case:nested,gy:world?.[1],tool:'dossier'})}>{l.id} ↗</button>}
+        const replay = nested==='larouco-2025-08' || nested==='pinhao-2019-03-01'
+        return <div key={i} className="fd-link">{replay?<a href={'?incident='+nested}>{l.id} ↗</a>:<button onClick={()=>go({case:nested,gy:world?.[1],pick:undefined,tool:'dossier'})}>{l.id} ↗</button>}
           <small>{l.relation} {l.iou!=null?' · IoU '+l.iou.toFixed(3):''} · {readable(l.basis)}</small></div>
       })}
     </details>}
@@ -115,14 +145,14 @@ export default function File({dossier:d,entry,locale,go,steps,seek}:FileProps) {
       const reports=id==='response' && facts.some(f=>f.key==='situation_reports' && /ics$/.test(f.source))
       return <details key={id} data-section={id} open={showAll||!!find||id==='geometry'||reports}>
         <summary><span>{title(id)}</span><span className={counts?'fd-count':''}>{counts||'—'}</span></summary>
-        <small>{status.replace(/_/g,' ')}{reason?' · '+reason:''}</small>
+        <small>{describe(status)}{reason?' · '+reason:''}</small>
         {reports && <Reports id={entry.id} locale={locale}/>}
         {facts.map((f,i)=>{
           const s=source(f.source)
           const k=f.time?steps.findIndex(v=>v.time===f.time):-1
           const number=safe(f.value)?<a href={f.value} target="_blank" rel="noreferrer">{t('Open','Abrir','Abrir')} ↗</a>:display(f.value,locale)
           return <div className="fd-fact" key={i}>
-            <div className="fd-line"><span>{readable(f.key)}</span><b>{number} {f.unit}</b></div>
+            <div className="fd-line"><span title={f.key}>{describe(f.key)}</span><b>{number} {f.unit}</b></div>
             {f.time && (k>=0?<button onClick={()=>seek(k)}>{f.time} →</button>:<time>{f.time}</time>)}
             <small>{heading[f.kind]} · {safe(s?.url)?<a href={s.url} target="_blank" rel="noreferrer">{s.title} ↗</a>:s?.title??f.source}</small>
             {f.uncertainty&&<p>{f.uncertainty}</p>}
