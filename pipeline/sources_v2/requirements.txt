@@ -1,0 +1,17 @@
+# Tested local build under Python 3.12. Reading a Dossier uses the standard library.
+affine==3.0.1
+geopandas==1.2.1
+modal==1.6.3
+numpy==2.5.5
+openpyxl==3.1.5
+orjson==3.13.0
+pandas==3.1.2
+pillow==13.0.0
+pyarrow==26.0.1
+pycountry==26.2.16
+pyogrio==0.13.0
+pyproj==3.8.0
+rasterio==1.5.2
+requests==2.34.2
+scipy==1.18.1
+shapely==2.2.0
