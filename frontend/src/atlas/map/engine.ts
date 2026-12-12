@@ -330,6 +330,11 @@ export class Engine {
     for (const [id, prop, value] of basePaint(base)) if (map.getLayer(id)) map.setPaintProperty(id, prop as never, value as never)
     if (map.getLayer('relief')) map.setLayoutProperty('relief', 'visibility', base === 'satellite' ? 'visible' : 'none')
     map.getContainer().dataset.base = base
+    if (this.caseOn) {
+      for (const id of ['sat', 'pnoa', 'hills', 'labels'] as const) {
+        if (this.caseVis[id] !== undefined) this.setCaseVisible(id, this.caseVis[id])
+      }
+    }
     this.checkOrtho()
   }
 
@@ -622,6 +627,10 @@ export class Engine {
       this.setCompare(null)
       this.setFx(false)
       this.fx.setField(null)
+      this.caseVis = {}
+      this.setBase(this.base)
+      this.setCaseOpacity('sat', 1)
+      this.setCaseOpacity('pnoa', 1)
       map.getCanvas().style.cursor = ''
       return
     }

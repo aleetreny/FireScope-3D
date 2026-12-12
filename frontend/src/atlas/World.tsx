@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { useLayout } from '../lib/layout'
 import { corpus, type CorpusFilter, type Hist, type LayerId, type ListRow, type Totals } from './corpus'
-import { area, bounds, country, getStudy, haShort, n, range, short, type Entry } from './data'
+import { area, bounds, country, getStudy, haShort, json, n, range, short, type Entry } from './data'
 import type { Engine, Hover } from './map/engine'
 import type { Go } from './Atlas'
 
@@ -67,6 +67,15 @@ export default function World({ engine, q, go, open, ready }: Props) {
   const [limit, setLimit] = useState(40)
   const [sheet, setSheet] = useState(false)
   const pick = q.get('pick')
+  const pickedYear = q.get('gy')
+  const [codes, setCodes] = useState<string[]>([])
+  useEffect(() => {
+    const cancel = new AbortController()
+    json<string[]>('geography/countries.json', cancel.signal)
+      .then(rows => setCodes(rows.filter(c => /^[A-Z]{2}$/.test(c)).sort((a, b) => country(a).localeCompare(country(b)))))
+      .catch(() => { /* The atlas remains usable without the optional list. */ })
+    return () => cancel.abort()
+  }, [])
   const [selected, setSelected] = useState<{ id: string; row?: Entry; error?: string }>()
   const filterKey = JSON.stringify(filter)
   const moving = useRef(0)
@@ -189,7 +198,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
     const c = new AbortController()
     setSelected({ id: pick })
     corpus
-      .record(pick, Number(q.get('gy')) || undefined)
+      .record(pick, Number(pickedYear) || undefined)
       .then(async (row) => {
         if (c.signal.aborted) return
         if (!row) {
@@ -213,7 +222,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
       })
       .catch((e) => !c.signal.aborted && setSelected({ id: pick, error: e.message }))
     return () => c.abort()
-  }, [ready, pick]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, pick, pickedYear, engine])
 
   const toggle = (id: LayerId) => {
     const next = layers.includes(id) ? layers.filter((l) => l !== id) : [...layers, id]
@@ -229,7 +238,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
 
   const panel = (
     <>
-      {selected && <Selected sel={selected} onClose={() => go({ pick: undefined, gy: q.get('gy') ?? undefined })} onOpen={(r) => open({ id: r.id, steps: r.steps, year: r.year, incident: r.incident })} />}
+      {selected && <Selected go={go} sel={selected} onClose={() => go({ pick: undefined, gy: q.get('gy') ?? undefined })} onOpen={(r) => open({ id: r.id, steps: r.steps, year: r.year, incident: r.incident })} />}
       <section className="fa-layers" aria-label="Map layers">
         {LAYERS.map((l) => {
           const on = layers.includes(l.id)
@@ -250,10 +259,13 @@ export default function World({ engine, q, go, open, ready }: Props) {
         <span className="fa-inview" aria-live="polite">
           {n(Object.entries(view.counts).reduce((a, [, v]) => a + (v ?? 0), 0))} records in view
         </span>
-        {filter.country && (
-          <button className="fa-pill" onClick={() => go({ country: undefined })}>
-            {country(filter.country)} ×
-          </button>
+        {(codes.length > 0 || filter.country) && (
+          <select aria-label="Country" className="fa-country" title={filter.country ? country(filter.country) : 'Any country'}
+            value={filter.country} onChange={e => go({ country: e.target.value || undefined, pick: undefined })}>
+            <option value="">All countries</option>
+            {filter.country && !codes.includes(filter.country) && <option value={filter.country}>{country(filter.country)}</option>}
+            {codes.map(code => <option key={code} value={code}>{country(code)}</option>)}
+          </select>
         )}
         <select aria-label="Minimum area" value={filter.minHa} onChange={(e) => go({ min: e.target.value === '0' ? undefined : e.target.value })}>
           <option value="0">Any size</option>
@@ -380,7 +392,7 @@ function Tip({ h }: { h: Hover }) {
   )
 }
 
-function Selected({ sel, onClose, onOpen }: { sel: { id: string; row?: Entry; error?: string }; onClose: () => void; onOpen: (r: Entry) => void }) {
+function Selected({ sel, onClose, onOpen, go }: { go: Go; sel: { id: string; row?: Entry; error?: string }; onClose: () => void; onOpen: (r: Entry) => void }) {
   const r = sel.row
   return (
     <section className="fa-selected" aria-label="Selected record">
@@ -420,7 +432,11 @@ function Selected({ sel, onClose, onOpen }: { sel: { id: string; row?: Entry; er
               </button>
             ) : null}
             {r.sequence && (
-              <a className="btn-ghost" href={'?case=' + r.sequence}>
+              <a className="btn-ghost" href={'?case=' + r.sequence} onClick={event => {
+                if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                event.preventDefault()
+                go({ case: r.sequence, pick: undefined, gy: undefined, step: undefined, time: undefined, against: undefined })
+              }}>
                 Replay the dated sequence →
               </a>
             )}
@@ -429,9 +445,9 @@ function Selected({ sel, onClose, onOpen }: { sel: { id: string; row?: Entry; er
                 Official report ↗
               </a>
             )}
-            <a className="btn-ghost" href={r.url} target="_blank" rel="noreferrer">
+            {r.url && <a className="btn-ghost" href={r.url} target="_blank" rel="noreferrer">
               Source ↗
-            </a>
+            </a>}
           </div>
         </>
       )}

@@ -282,6 +282,11 @@ try {
   assert.match(await chip('scar').innerText(), /^\d+(\.\d)?k$/)
   assert.ok((await page.locator('.fa-row').count()) >= 10, 'the list shows records in view')
   await shot(page, 'world')
+  const country = page.getByRole('combobox', { name: 'Country', exact: true })
+  await country.selectOption('PT')
+  await page.waitForURL(/country=PT/)
+  await country.selectOption('')
+  await page.waitForFunction(() => !new URLSearchParams(location.search).has('country'))
 
   // search a place, choose it with the keyboard: the camera flies into its 3D replay
   await page.getByLabel('Search fires, places or IDs').fill('Monchique')
@@ -334,6 +339,13 @@ try {
   // evidence: equal-scale comparison with a similar record
   await page.getByRole('tab', { name: 'Evidence' }).click()
   await page.locator('.fa-sim').first().waitFor()
+  const imageToggle = page.locator('.fa-scene-card button.btn-sm').first()
+  await imageToggle.waitFor()
+  const previousImageLabel = await imageToggle.innerText()
+  await imageToggle.click()
+  assert.notEqual(await imageToggle.innerText(), previousImageLabel)
+  await imageToggle.click()
+  assert.equal(await imageToggle.innerText(), previousImageLabel)
   await page.locator('.fa-sim button', { hasText: 'Compare' }).first().click()
   await page.waitForURL(/against=/)
   await page.locator('.fa-cmp-pill').waitFor()
@@ -513,6 +525,12 @@ try {
     assert.deepEqual(await page.evaluate(() => window.__atlas.map.getPaintProperty('pnoa', 'raster-opacity').at(-1)), 0.4)
     await row.locator('input[type=checkbox]').uncheck()
     assert.equal(await page.evaluate(() => window.__atlas.map.getLayoutProperty('pnoa', 'visibility')), 'none')
+    const switchBase = page.getByRole('group', { name: 'Basemap' })
+    await switchBase.getByText('Map', { exact: true }).click()
+    await page.waitForURL(/base=map/)
+    await switchBase.getByText('Satellite', { exact: true }).click()
+    await page.waitForFunction(() => !new URLSearchParams(location.search).has('base') && window.__atlas.map.getContainer().dataset.base === 'satellite')
+    assert.equal(await page.evaluate(() => window.__atlas.map.getLayoutProperty('pnoa', 'visibility')), 'none')
     await row.locator('input[type=checkbox]').check()
     if (carolina.scene) {
       // the dated pair stays off until chosen, then one scene at a time is draped over its box
@@ -524,6 +542,7 @@ try {
       assert.equal(await page.evaluate(() => !!window.__atlas.map.getLayer('case-after') && window.__atlas.map.getLayoutProperty('case-after', 'visibility') === 'visible'), false)
       await scene.getByRole('button', { name: /^After/ }).click()
       await page.waitForFunction(() => window.__atlas.map.getLayer('case-after') && window.__atlas.map.getLayoutProperty('case-after', 'visibility') === 'visible')
+      await page.locator('.fa-banner .fa-scene-date', { hasText: '14 Sep 2025' }).waitFor()
       const coords = await page.evaluate(() => window.__atlas.map.getSource('case-after').coordinates)
       const [w, s, e, n] = carolina.scene.bbox
       assert.deepEqual(coords, [[w, n], [e, n], [e, s], [w, s]])

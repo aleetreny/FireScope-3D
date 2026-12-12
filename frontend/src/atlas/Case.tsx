@@ -313,7 +313,7 @@ function Controller({ engine, row, q, go, base, setBase, back }: Props) {
     const c = new AbortController()
     const urls: string[] = []
     const initial = new URLSearchParams(location.search)
-    useCase.setState({ ...fresh(), base: base ?? 'satellite', setBase, go, back, tab: (['layers', 'analysis', 'evidence', 'about'].includes(initial.get('tab') ?? '') ? initial.get('tab') : 'layers') as Tab })
+    useCase.setState({ ...fresh(), base: base ?? 'satellite', setBase, go, back, tab: (['layers', 'analysis', 'evidence', 'about'].includes(initial.get('tab') ?? '') ? initial.get('tab') : 'layers') as Tab }, true)
     if (initial.get('fx') === '1') setLayer('fx', { on: true })
     ;(async () => {
       let steps: Step[] = []
@@ -422,15 +422,15 @@ function Controller({ engine, row, q, go, base, setBase, back }: Props) {
       const stepParam = Number(initial.get('step'))
       const timeParam = Date.parse(initial.get('time') ?? '')
       let clock = end
-      if (dated && stepParam >= 1 && stepParam <= steps.length) clock = times[stepParam - 1]
-      else if (dated && Number.isFinite(timeParam)) clock = Math.min(end, Math.max(start, timeParam))
       const isDelivery = !!delivered && initial.get('clock') === 'delivery'
+      if (dated && Number.isInteger(stepParam) && stepParam >= 1 && stepParam <= steps.length) clock = (isDelivery ? delivered : times)[stepParam - 1]
+      else if (dated && Number.isFinite(timeParam)) clock = Math.min(end, Math.max(start, timeParam))
       const span = Math.max(1, (end - start) / H)
       const speed = SPEEDS.reduce((best, s) => (Math.abs(Math.log(span / 24 / s)) < Math.abs(Math.log(span / 24 / best)) ? s : best), 1)
       const k = !steps.length ? -1 : dated ? stepAt(isDelivery && delivered ? delivered : times, clock) : steps.length - 1
       set({ data: d, clock, k, delivery: isDelivery, speed, error: undefined })
       if (scene && entry.effisId != null) {
-        // the dated pair is the evidence of this record: the after scene is shown first
+        // Keep the sharp aerial reference until the user chooses a dated image.
         const id = entry.effisId
         set({
           images: { ...(scene.before && { surface: effisSceneUrl(id, scene.before.image) }), ...(scene.after && { after: effisSceneUrl(id, scene.after.image) }) },
@@ -499,7 +499,7 @@ function Controller({ engine, row, q, go, base, setBase, back }: Props) {
       engine.select(null)
       engine.setExaggeration(1.25)
       engine.orbit(false)
-      useCase.setState(fresh())
+      useCase.setState(fresh(), true)
     }
   }, [entry?.id, engine]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -610,7 +610,7 @@ function Controller({ engine, row, q, go, base, setBase, back }: Props) {
       const url = images[id]
       engine.setImage(id, url && layers[id].on && data.box ? url : null, data.box, layers[id].opacity)
     }
-  }, [layers, images, data, engine])
+  }, [layers, images, data, engine, base])
   useEffect(() => {
     if (data) engine.setExaggeration(layers.terrain.on ? exaggeration : 0)
   }, [exaggeration, layers.terrain.on, data, engine])
@@ -803,12 +803,14 @@ function Stage({ engine }: { engine: Engine }) {
         </button>
       </div>
     )
-  const scene = data?.analysis?.image
-  const after = data?.analysis?.after
+  const scene: Analysis['image'] = data?.analysis?.image ?? (data?.scene?.before && { date: data.scene.before.time, products: [data.scene.before.item], source: 'Sentinel-2' })
+  const after: Analysis['after'] = data?.analysis?.after ?? (data?.scene?.after && { date: data.scene.after.time, products: [data.scene.after.item], source: 'Sentinel-2' })
+  const visibleScene = afterOn && images.after ? after : scene
+  const satellite = (s: typeof scene) => /landsat/i.test(s?.source ?? '') ? 'Landsat' : 'Sentinel-2'
   const extra = data
     ? [
         data.entry.credit ? data.entry.source + ' · ' + data.entry.credit + (data.entry.license ? ' (' + data.entry.license + ')' : '') : data.entry.source,
-        ...(images.surface || images.after ? ['Contains modified Copernicus Sentinel data ' + (scene?.date ?? '').slice(0, 4)] : []),
+        ...(images.surface || images.after ? [...new Set([scene, after].filter(s => s?.date).map(s => (satellite(s) === 'Landsat' ? 'USGS Landsat ' : 'Contains modified Copernicus Sentinel data ') + s!.date!.slice(0, 4)))] : []),
         ...(data.hotspots.length ? ['NASA FIRMS (MODIS/VIIRS)'] : []),
         ...(data.context?.weather ? ['ERA5 via Open-Meteo'] : []),
         ...(images.land ? ['ESA WorldCover 2021 (CC BY 4.0)'] : []),
@@ -839,9 +841,9 @@ function Stage({ engine }: { engine: Engine }) {
             <span className="pill">{data.steps.length ? 'One mapped perimeter · ' + range(data.entry) : 'Location only · no outline published'}</span>
           )}
           {(surfaceOn && images.surface && scene?.date) || (afterOn && images.after && after?.date) ? (
-            <span className="pill fa-scene" title={(afterOn && after ? after : scene)?.products?.join(', ')}>
-              Sentinel-2{!(afterOn && after?.date) && (scene?.dates?.length ?? 0) > 1 ? ' composite · to ' : ' · '}
-              {when((afterOn && after?.date ? after.date : scene!.date)!)} · {afterOn && after?.date ? 'after' : scene?.relation === 'reference' ? 'reference scene' : 'before the fire'}
+            <span className="pill fa-scene-date" title={visibleScene?.products?.join(', ')}>
+              {satellite(visibleScene)}{!(afterOn && after?.date) && (scene?.dates?.length ?? 0) > 1 ? ' composite · to ' : ' · '}
+              {when(visibleScene!.date!)} · {afterOn && after?.date ? 'after' : scene?.relation === 'reference' ? 'reference scene' : 'before the fire'}
             </span>
           ) : null}
         </div>
@@ -1029,6 +1031,16 @@ function Scale({ engine }: { engine: Engine }) {
 function CaseControls({ engine, phone }: { engine: Engine; phone: boolean }) {
   const [pitch, setPitch] = useState(engine.map.getPitch())
   const orbit = useCase((s) => s.orbit)
+  const [reduceMotion, setReduceMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
+  useEffect(() => {
+    const media = matchMedia('(prefers-reduced-motion: reduce)')
+    const changed = () => {
+      if (media.matches) set({ orbit: false })
+      setReduceMotion(media.matches)
+    }
+    media.addEventListener('change', changed)
+    return () => media.removeEventListener('change', changed)
+  }, [])
   const data = useCase((s) => s.data)
   const ex = useCase((s) => s.exaggeration)
   const terrainOn = useCase((s) => s.layers.terrain.on)
@@ -1081,7 +1093,7 @@ function CaseControls({ engine, phone }: { engine: Engine; phone: boolean }) {
         </div>
       )}
       <div className="ctlgrp">
-        <button className={orbit ? 'on' : ''} aria-pressed={orbit} onClick={() => set({ orbit: !orbit })} title="Orbit slowly around the fire" aria-label="Orbit">
+        <button disabled={reduceMotion} className={orbit ? 'on' : ''} aria-pressed={orbit} onClick={() => set({ orbit: !orbit })} title={reduceMotion ? 'Orbit unavailable with reduced motion' : 'Orbit slowly around the fire'} aria-label="Orbit">
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
             <ellipse cx="8" cy="8" rx="6.5" ry="3.2" />
             <path d="M12.6 5.2l1.4 0.4-.5 1.4" />
@@ -1366,7 +1378,9 @@ function Charts({ data }: { data: Data }) {
   const hasFire = data.hotspots.length > 0
   const hasWx = !!data.context?.weather?.rows?.length
   const hasDays = !!data.signals?.length
-  const [third, setThird] = useState<Third>(hasDays ? 'det' : hasFire ? 'frp' : 'wind')
+  const [requested, setThird] = useState<Third>()
+  const third = requested && (requested === 'det' || requested === 'peak' ? hasDays : requested === 'frp' ? hasFire : hasWx)
+    ? requested : hasDays ? 'det' : hasFire ? 'frp' : 'wind'
   const thirdPts = useMemo((): Pt[] => {
     if (third === 'det' || third === 'peak') {
       // one bar per UTC day with FIRMS detections inside the perimeter
@@ -1450,7 +1464,7 @@ function Charts({ data }: { data: Data }) {
             )}{' '}
             <small>({tm[1]})</small> <span className="prov">{tm[2]}</span>
           </span>
-          <button className="fa-dl" aria-label="Download series" onClick={() => save(third, ['hours_from_start', third], thirdPts.map((p) => [+p.x.toFixed(3), p.y]))}>
+          <button className="fa-dl" disabled={!thirdPts.some(p => p.y != null)} aria-label="Download series" onClick={() => save(third, ['hours_from_start', third], thirdPts.map((p) => [+p.x.toFixed(3), p.y]))}>
             <Icon name="download" size={12} />
           </button>
         </div>
@@ -1556,6 +1570,7 @@ function Single({ data, phone }: { data: Data; phone: boolean }) {
   const prof = data.profile
   const perim = prof?.perimeterM != null ? prof.perimeterM / 1000 : last ? perimeterKm(last.rings) : null
   const sheet = useCase((s) => s.sheet)
+  const go = useCase((s) => s.go)
   return (
     <div className={'bottom fa-bottom single' + (phone ? ' phone' : '')}>
       <div className="fa-single">
@@ -1586,7 +1601,11 @@ function Single({ data, phone }: { data: Data; phone: boolean }) {
         </p>
         <div className="btnrow">
           {e.sequence && (
-            <a className="btn-red" href={'?case=' + e.sequence}>
+            <a className="btn-red" href={'?case=' + e.sequence} onClick={event => {
+              if (!go || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+              event.preventDefault()
+              go({ case: e.sequence, step: undefined, time: undefined, gy: undefined, against: undefined, clock: undefined })
+            }}>
               <Icon name="play" size={11} /> Replay the dated sequence
             </a>
           )}
@@ -1595,9 +1614,9 @@ function Single({ data, phone }: { data: Data; phone: boolean }) {
               Official report ↗
             </a>
           )}
-          <a className="btn-ghost" href={e.url} target="_blank" rel="noreferrer">
+          {e.url && <a className="btn-ghost" href={e.url} target="_blank" rel="noreferrer">
             Source ↗
-          </a>
+          </a>}
           {phone && (
             <button className="btn-ghost" onClick={() => set({ sheet: sheet ? null : 'layers' })}>
               Layers & details
@@ -1723,7 +1742,7 @@ function LayersTab({ data }: { data: Data }) {
   const terrainOn = useCase((s) => s.layers.terrain.on)
   const scene = data.analysis?.image
   const after = data.analysis?.after
-  const research = data.entry.collection === 'europe'
+  const research = data.entry.collection === 'europe' || data.entry.collection === 'incident'
   // the orthophoto covers Spanish ground only (transparent over Portugal and the other neighbours in its rectangle)
   const spanish = data.entry.country === 'ES' || inSpain(data.entry.lon, data.entry.lat)
   return (
@@ -2205,7 +2224,7 @@ function Overview({ data }: { data: Data }) {
   const a = k >= 0 ? data.analysis?.steps[k] : undefined
   const unknown = data.undated?.ha
   return (
-    <Section title="Overview" badge={e.quality ? undefined : undefined}>
+    <Section title="Overview" >
       <dl className="kv">
         <dt>Record</dt>
         <dd>{e.name}</dd>
@@ -2521,7 +2540,7 @@ function Bench({ bench }: { bench: Benchmark }) {
                   <small>{h.testPairs ?? '—'} test pairs</small>
                 </td>
                 {models.map((m) => (
-                  <td key={m}>{num(h.scores?.[m]?.growthBrier, 3)}</td>
+                  <td key={m}>{num(h.scores?.[m]?.brier, 3)}</td>
                 ))}
               </tr>
               <tr className="ci">
@@ -2537,7 +2556,7 @@ function Bench({ bench }: { bench: Benchmark }) {
         </tbody>
       </table>
       <p className="fa-foot">
-        Brier score on newly burnt cells. Differences are small and come from few independent episodes. Protocol and limits in <a href="./methods.html#lab">Methods</a>.
+        All scores and differences use the same observed cells, including previously mapped burns. Differences come from few independent episodes. Protocol and limits in <a href="./methods.html#lab">Methods</a>.
       </p>
     </Section>
   )
@@ -2548,6 +2567,7 @@ function EvidenceTab({ data, engine }: { data: Data; engine: Engine }) {
   const go = useCase((s) => s.go)
   const compare = useCase((s) => s.compare)
   const images = useCase((s) => s.images)
+  const visible = useCase((s) => s.layers)
   const an = data.analysis
   const shown = data.hotspots.filter((p) => data.origin + p.h * H <= clock + 1)
   const sensors = useMemo(() => {
@@ -2568,7 +2588,7 @@ function EvidenceTab({ data, engine }: { data: Data; engine: Engine }) {
   const scene = (label: string, s: Analysis['image'], file: string, id: ImageId) =>
     s && (
       <div className="fa-scene-card">
-        <button className="thumb" style={{ backgroundImage: `url(${labUrl(data.entry.id, file)})` }} onClick={() => setLayer(id, { on: !useCase.getState().layers[id].on })} aria-label={'Toggle ' + label}>
+        <button className="thumb" style={{ backgroundImage: `url(${labUrl(data.entry.id, file)})` }} onClick={() => setLayer(id, { on: !visible[id].on })} aria-label={'Toggle ' + label}>
           <span>{s.date}</span>
         </button>
         <div>
@@ -2578,8 +2598,8 @@ function EvidenceTab({ data, engine }: { data: Data; engine: Engine }) {
           </div>
           <div className="rm mono">{s.products?.join(', ')}</div>
           {images[id] && (
-            <button className="btn-sm" onClick={() => setLayer(id, { on: !useCase.getState().layers[id].on })}>
-              {useCase.getState().layers[id].on ? 'Hide on terrain' : 'Show on terrain'}
+            <button className="btn-sm" onClick={() => setLayer(id, { on: !visible[id].on })}>
+              {visible[id].on ? 'Hide on terrain' : 'Show on terrain'}
             </button>
           )}
         </div>
@@ -2642,9 +2662,9 @@ function EvidenceTab({ data, engine }: { data: Data; engine: Engine }) {
         <dl className="kv">
           <dt>Dataset</dt>
           <dd>
-            <a href={data.entry.url} target="_blank" rel="noreferrer">
+            {data.entry.url ? <a href={data.entry.url} target="_blank" rel="noreferrer">
               {data.entry.source} ↗
-            </a>
+            </a> : data.entry.source}
           </dd>
           {data.entry.credit && (
             <>
@@ -2681,6 +2701,7 @@ function EvidenceTab({ data, engine }: { data: Data; engine: Engine }) {
 }
 
 function AboutTab({ data }: { data: Data }) {
+  const exaggeration = useCase(s => s.exaggeration)
   const e = data.entry
   return (
     <>
@@ -2702,7 +2723,7 @@ function AboutTab({ data }: { data: Data }) {
             fire.
           </p>
         )}
-        <p className="fa-p">The terrain is a public elevation model with the relief exaggerated {useCase.getState().exaggeration.toFixed(1)}× by default; drag with the right button or two fingers to tilt and turn.</p>
+        <p className="fa-p">The terrain is a public elevation model with the relief exaggerated {exaggeration.toFixed(1)}×; drag with the right button or two fingers to tilt and turn.</p>
       </Section>
       {(e.notes || data.notes) && (
         <Section title="Notes on this record">
