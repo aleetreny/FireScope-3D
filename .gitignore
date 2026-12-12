@@ -16,3 +16,5 @@ __pycache__/
 demo/*.mp4
 frontend/public/incidents/
 frontend/public/models/
+frontend/public/atlas/
+data/processed/spain-atlas/cases/

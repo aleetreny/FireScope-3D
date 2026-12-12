@@ -1,0 +1,199 @@
+{
+  "source": "European Commission, JRC / GWIS · GlobFire final perimeters (MODIS MCD64A1 C6.1)",
+  "url": "https://gwis.jrc.ec.europa.eu/apps/country.profile/downloads",
+  "years": [
+    {
+      "year": 2002,
+      "count": 541815,
+      "file": "2002.json",
+      "shown": 1124,
+      "minHa": 1005,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2002.gpkg.gz"
+    },
+    {
+      "year": 2003,
+      "count": 581780,
+      "file": "2003.json",
+      "shown": 1166,
+      "minHa": 1004,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2003.gpkg.gz"
+    },
+    {
+      "year": 2004,
+      "count": 582090,
+      "file": "2004.json",
+      "shown": 1113,
+      "minHa": 1006,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2004.gpkg.gz"
+    },
+    {
+      "year": 2005,
+      "count": 603385,
+      "file": "2005.json",
+      "shown": 1153,
+      "minHa": 1006,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2005.gpkg.gz"
+    },
+    {
+      "year": 2006,
+      "count": 551005,
+      "file": "2006.json",
+      "shown": 1157,
+      "minHa": 1005,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2006.gpkg.gz"
+    },
+    {
+      "year": 2007,
+      "count": 588687,
+      "file": "2007.json",
+      "shown": 1100,
+      "minHa": 1005,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2007.gpkg.gz"
+    },
+    {
+      "year": 2008,
+      "count": 578342,
+      "file": "2008.json",
+      "shown": 1079,
+      "minHa": 1005,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2008.gpkg.gz"
+    },
+    {
+      "year": 2009,
+      "count": 530956,
+      "file": "2009.json",
+      "shown": 1117,
+      "minHa": 1005,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2009.gpkg.gz"
+    },
+    {
+      "year": 2010,
+      "count": 550723,
+      "file": "2010.json",
+      "shown": 1085,
+      "minHa": 1005,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2010.gpkg.gz"
+    },
+    {
+      "year": 2011,
+      "count": 530716,
+      "file": "2011.json",
+      "shown": 1117,
+      "minHa": 1007,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2011.gpkg.gz"
+    },
+    {
+      "year": 2012,
+      "count": 534952,
+      "file": "2012.json",
+      "shown": 1173,
+      "minHa": 1005,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2012.gpkg.gz"
+    },
+    {
+      "year": 2013,
+      "count": 512761,
+      "file": "2013.json",
+      "shown": 1128,
+      "minHa": 1005,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2013.gpkg.gz"
+    },
+    {
+      "year": 2014,
+      "count": 510063,
+      "file": "2014.json",
+      "shown": 1093,
+      "minHa": 1004,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2014.gpkg.gz"
+    },
+    {
+      "year": 2015,
+      "count": 527324,
+      "file": "2015.json",
+      "shown": 1116,
+      "minHa": 1005,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2015.gpkg.gz"
+    },
+    {
+      "year": 2016,
+      "count": 520385,
+      "file": "2016.json",
+      "shown": 1092,
+      "minHa": 1005,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2016.gpkg.gz"
+    },
+    {
+      "year": 2017,
+      "count": 492905,
+      "file": "2017.json",
+      "shown": 1085,
+      "minHa": 1004,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2017.gpkg.gz"
+    },
+    {
+      "year": 2018,
+      "count": 463004,
+      "file": "2018.json",
+      "shown": 1082,
+      "minHa": 1004,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2018.gpkg.gz"
+    },
+    {
+      "year": 2019,
+      "count": 500788,
+      "file": "2019.json",
+      "shown": 1129,
+      "minHa": 1004,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2019.gpkg.gz"
+    },
+    {
+      "year": 2020,
+      "count": 512287,
+      "file": "2020.json",
+      "shown": 1073,
+      "minHa": 1004,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2020.gpkg.gz"
+    },
+    {
+      "year": 2021,
+      "count": 469956,
+      "file": "2021.json",
+      "shown": 1059,
+      "minHa": 1004,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2021.gpkg.gz"
+    },
+    {
+      "year": 2022,
+      "count": 474424,
+      "file": "2022.json",
+      "shown": 1101,
+      "minHa": 1004,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2022.gpkg.gz"
+    },
+    {
+      "year": 2023,
+      "count": 475558,
+      "file": "2023.json",
+      "shown": 1144,
+      "minHa": 1005,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2023.gpkg.gz"
+    },
+    {
+      "year": 2024,
+      "count": 511921,
+      "file": "2024.json",
+      "shown": 1061,
+      "minHa": 1005,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2024.gpkg.gz"
+    },
+    {
+      "year": 2025,
+      "count": 421184,
+      "file": "2025.json",
+      "shown": 1036,
+      "minHa": 1012,
+      "download": "https://gwis.jrc.ec.europa.eu/downloads/country.profile/globfire_2025.gpkg.gz"
+    }
+  ],
+  "notes": "One event per representative point in a 1° cell, by start year. Counts are not burned area or ignition locations. Individual events include the 250 largest worldwide and the largest ≥1,000 ha in each 3° cell. Simplified outer rings only. Dates and hectares come from GWIS. Reprocessed 2002–2025 series, incompatible with earlier GlobFire releases."
+}
