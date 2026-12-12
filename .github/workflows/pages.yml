@@ -42,7 +42,7 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - name: Build with all local data
         working-directory: frontend
-        run: npm run build
+        run: npm run build:offline
       - name: Validate all published event registers
         run: |
           python -m pipeline.atlas.terrain_index --check
@@ -61,6 +61,7 @@ jobs:
           python -m infra.release pack frontend/dist data/cache/staged
           python -m unittest infra.test_integration
           node infra/browser.mjs data/cache/staged
+          rm -r data/cache/staged
       - name: Verify pinned public storage without write credentials
         run: |
           base=$(python -m infra.release base)
@@ -76,7 +77,10 @@ jobs:
           npx --no-install vite build
           node scripts/atlas-test.mjs
       - name: Check strict Pages budget and compiled release pin
-        run: python -m infra.release shell frontend/dist data/cache/pages
+        run: |
+          python -m infra.release shell frontend/dist data/cache/pages
+          npm run build --prefix frontend
+          diff -rq frontend/dist data/cache/pages --exclude=data-base.json
       - uses: actions/upload-pages-artifact@v4
         if: github.event_name != 'schedule'
         with:

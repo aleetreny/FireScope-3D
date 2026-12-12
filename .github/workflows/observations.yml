@@ -32,7 +32,7 @@ jobs:
           compression-level: 0
           retention-days: 90
 
-  # Opt in to durable storage by preparing the year's release and setting the repository variable.
+  # Opt in to durable storage by setting the repository variable.
   preserve:
     if: vars.FIRELINE_PRESERVE_OBSERVATIONS == 'true'
     needs: capture
@@ -43,7 +43,7 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: prospective-${{ github.run_id }}-${{ github.run_attempt }}
-      - name: Append to the pre-existing yearly release without clobbering a day
+      - name: Keep the first verified observation for each day, including on year rollover
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -51,4 +51,12 @@ jobs:
           test "${#files[@]}" = 1 && test -f "${files[0]}" || exit 1
           day=${files[0]#firms-noaa20-}
           tag="observations-${day:0:4}"
-          gh release upload "$tag" "${files[0]}" --repo "$GITHUB_REPOSITORY"
+          if ! gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null; then
+            gh release create "$tag" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --latest=false \
+              --title "Fireline Atlas · NOAA-20 observations ${day:0:4}" \
+              --notes "Daily NASA FIRMS NOAA-20 snapshots with UTC receipt time and provenance. These are thermal detections, not incident boundaries."
+          fi
+          existing=$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[].name')
+          if ! grep -Fxq "${files[0]}" <<< "$existing"; then
+            gh release upload "$tag" "${files[0]}" --repo "$GITHUB_REPOSITORY"
+          fi

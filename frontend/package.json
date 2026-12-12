@@ -6,8 +6,8 @@
   "scripts": {
     "predev": "node scripts/export-static.mjs",
     "dev": "vite",
-    "prebuild": "node scripts/export-static.mjs",
-    "build": "tsc -b && vite build",
+    "build": "tsc -b && node scripts/build-pages.mjs",
+    "build:offline": "node scripts/export-static.mjs && tsc -b && vite build",
     "lint": "eslint .",
     "preview": "vite preview"
   },
