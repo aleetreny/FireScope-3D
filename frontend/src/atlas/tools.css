@@ -47,8 +47,9 @@
 }
 
 /* ---- case map: the illustration label never sits under the legend, nor over the fire on a phone ---- */
-/* desktop: centred in the room left of the legend (capped at 228 px), clear of the compass */
+/* desktop: banner and note share one column, centred in the room left of the legend (capped at 228 px) and clear of the compass */
 .fa .fa-legend { max-width: 228px; }
+.fa:not(.phone) .fa-banner:has(~ .fa-legend) { left: 60px; right: 252px; transform: none; width: fit-content; max-width: none; margin-inline: auto; }
 .fa .fa-fx-note:not(.compact) { left: 60px; right: 252px; transform: none; width: fit-content; max-width: none; margin-inline: auto; }
 .fa .fa-fx-note.below-scene:not(.compact) { top: 72px; }
 .fa .fa-fx-note.below-scene:not(.compact) ~ .fa-cmp-pill { top: 106px; }

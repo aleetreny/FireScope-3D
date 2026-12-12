@@ -65,12 +65,16 @@ export default function Atlas() {
   const [q, setQ] = useState(boot.q)
   const host = useRef<HTMLDivElement>(null)
   const [engine, setEngine] = useState<Engine>()
-  const [ready, setReady] = useState(false)
+  const [mapReady, setMapReady] = useState(false)
+  const [indexReady, setIndexReady] = useState(false)
   const [bootFailed, setBootFailed] = useState(false)
   const [status, setStatus] = useState<Status>()
   const base: Base = q.get('base') === 'map' ? 'map' : 'satellite'
   const worldCam = useRef<{ center: [number, number]; zoom: number; pitch: number; bearing: number }>(undefined)
   const caseId = q.get('case') ?? ''
+  const caseYear = Number(q.get('gy')) || undefined
+  const ready = mapReady && (!!caseId || indexReady)
+  const animateCase = !!caseId && indexReady
 
   const go: Go = useCallback((changes, replace = false) => {
     const next = new URLSearchParams(location.search)
@@ -103,8 +107,8 @@ export default function Atlas() {
     setEngine(e)
     ;(window as unknown as { __atlas: Engine }).__atlas = e
     let alive = true
-    Promise.all([e.ready, corpus.init()]).then(
-      () => alive && setReady(true),
+    e.ready.then(
+      () => alive && setMapReady(true),
       () => alive && setBootFailed(true),
     )
     return () => {
@@ -117,6 +121,18 @@ export default function Atlas() {
   }, [ready, base, engine])
 
   const setBase = useCallback((b: Base) => go({ base: b === 'map' ? 'map' : undefined }, true), [go])
+
+  // A direct case needs only its own collection. Start its lookup while
+  // MapLibre boots, and defer all globe-only indexing until we actually return.
+  useEffect(() => {
+    if (caseId || indexReady) return
+    let live = true
+    corpus.init().then(
+      () => live && setIndexReady(true),
+      () => live && setBootFailed(true),
+    )
+    return () => { live = false }
+  }, [caseId, indexReady])
 
   // the camera lives in the URL while exploring
   useEffect(() => {
@@ -160,7 +176,7 @@ export default function Atlas() {
         location.assign('?incident=' + p.incident)
         return
       }
-      go({ case: p.id, gy: p.year ? String(p.year) : undefined, pick: undefined, step: undefined, t: undefined, against: undefined, clock: undefined })
+      go({ case: p.id, fx: p.steps > 0 ? '1' : undefined, gy: p.year ? String(p.year) : undefined, pick: undefined, step: undefined, t: undefined, against: undefined, clock: undefined })
     },
     [go],
   )
@@ -184,20 +200,20 @@ export default function Atlas() {
   // the opened record
   const [row, setRow] = useState<{ id: string; entry?: Entry; error?: string }>()
   useEffect(() => {
-    if (!caseId || !ready) {
+    if (!caseId) {
       setRow(undefined)
       return
     }
     let alive = true
     setRow({ id: caseId })
     corpus
-      .record(caseId, Number(q.get('gy')) || undefined)
+      .record(caseId, caseYear)
       .then((entry) => alive && setRow(entry ? { id: caseId, entry } : { id: caseId, error: 'This record is absent from the atlas.' }))
       .catch((e) => alive && setRow({ id: caseId, error: e.message }))
     return () => {
       alive = false
     }
-  }, [caseId, ready, q.get('gy')]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [caseId, caseYear])
   useEffect(() => {
     document.title = (row?.entry ? row.entry.name + ' · ' : '') + 'Fireline Atlas · Wildfire history in 3D'
   }, [row])
@@ -212,7 +228,8 @@ export default function Atlas() {
     }
     setTimeout(() => copy(''), 2400)
   }
-  const entry = row?.entry
+  const selected = row?.id === caseId ? row : undefined
+  const entry = selected?.entry
   const inCase = !!caseId
   const unlocated = inCase && entry && (!Number.isFinite(entry.lat) || !Number.isFinite(entry.lon))
   const separateClock = inCase && q.get('tool') === 'twoClocks'
@@ -233,7 +250,7 @@ export default function Atlas() {
               <span aria-hidden="true">←</span> {phone ? '' : 'Atlas'}
             </button>
             <div className="fa-case-title">
-              <b>{entry?.name ?? (row?.error ? 'Record unavailable' : 'Opening…')}</b>
+              <b>{entry?.name ?? (selected?.error ? 'Record unavailable' : 'Opening…')}</b>
               {entry && !phone && !separateClock && (
                 <span className="tb-meta">
                   {entry.collection !== 'spain' && entry.country ? country(entry.country) + ' · ' : ''}
@@ -243,19 +260,14 @@ export default function Atlas() {
             </div>
           </>
         ) : (
-          ready && <Search go={go} open={open} engine={engine!} phone={phone} />
+          ready && <Search go={go} open={open} phone={phone} />
         )}
         <div className="tb-right">
-          {!inCase && !phone && (
-            <>
-              <a className="tb-menu fa-feature" href="?incident=larouco-2025-08" title="Larouco 2025: full 3D reconstruction">
-                <Icon name="layers" /> Larouco 3D
-              </a>
-              <a className="tb-menu fa-feature" href="?incident=pinhao-2019-03-01" title="Pinhão 2019: drone replay">
-                <Icon name="drone" /> Pinhão UAV
-              </a>
-              <span className="tb-sep" />
-            </>
+          {entry && !phone && !unlocated && !separateClock && (
+            <button className="tb-menu fa-feature" onClick={() => go({tool: 'vision'}, true)} title="Analyze your own footage here, without uploading it">
+              <Icon name="video" />
+              {q.get('lang') === 'es' ? 'Analizar vídeo local' : q.get('lang') === 'pt' ? 'Analisar vídeo local' : 'Analyze local video'}
+            </button>
           )}
           <button className="tb-menu" onClick={share} aria-label="Share this view">
             <Icon name="share" /> {phone ? '' : copied || 'Share'}
@@ -283,7 +295,7 @@ export default function Atlas() {
             {engine && ready && !inCase && <World engine={engine} q={q} go={go} open={open} ready={ready} />}
             {engine && ready && inCase && !unlocated && (
               <Suspense fallback={null}>
-                 {separateClock ? <Credits phone={phone} /> : <CaseView slot="stage" engine={engine} />}
+                 {separateClock ? <Credits phone={phone} /> : <CaseView slot="stage" engine={engine} q={q} />}
               </Suspense>
             )}
             {engine && !inCase && <MapControls engine={engine} base={base} setBase={setBase} />}
@@ -291,7 +303,7 @@ export default function Atlas() {
           </div>
           {inCase && !unlocated && !separateClock && engine && (
             <Suspense fallback={<div className="fa-bottom-load" />}>
-              <CaseView slot="bottom" engine={engine} />
+              <CaseView slot="bottom" engine={engine} q={q} />
             </Suspense>
           )}
         </div>
@@ -303,7 +315,7 @@ export default function Atlas() {
       </div>
       {inCase && !unlocated && engine && ready && (
         <Suspense fallback={null}>
-          <CaseView slot="controller" noMosaic={status?.imagery==='fallback'} engine={engine} row={row} q={q} go={go} base={base} setBase={setBase} back={back} />
+          <CaseView slot="controller" noMosaic={status?.imagery==='fallback'} engine={engine} animate={animateCase} row={selected} q={q} go={go} base={base} setBase={setBase} back={back} />
         </Suspense>
       )}
     </div>
@@ -363,6 +375,19 @@ export function Credits({ phone, extra }: { phone: boolean; extra?: string[] }) 
   const ref = useRef<HTMLDivElement>(null)
   useDismiss(open, () => setOpen(false), ref)
   const ortho = useSyncExternalStore(orthoStore.subscribe, orthoStore.get)
+  useEffect(() => {
+    const el = ref.current
+    const stage = el?.closest<HTMLElement>('.fa-stage')
+    if (phone || !stage || !el) return
+    const size = new ResizeObserver(() => {
+      stage.style.setProperty('--fa-credit-h', el.offsetHeight + 'px')
+    })
+    size.observe(el)
+    return () => {
+      size.disconnect()
+      stage.style.removeProperty('--fa-credit-h')
+    }
+  }, [phone])
   const text = (
     <>
       {ortho === 'on' && (
@@ -397,12 +422,12 @@ export function Credits({ phone, extra }: { phone: boolean; extra?: string[] }) 
       )}
     </div>
   ) : (
-    <div className="attribution fa-credits">{text}</div>
+    <div ref={ref} className="attribution fa-credits">{text}</div>
   )
 }
 
-const TRY = ['Larouco', 'Monchique', 'Pedrógão Grande', 'EMSR656']
-function Search({ go, open, engine, phone }: { go: Go; open: (p: Pick) => void; engine: Engine; phone: boolean }) {
+const TRY = ['Larouco', 'Pinhão', 'Monchique', 'EMSR656']
+function Search({ go, open, phone }: { go: Go; open: (p: Pick) => void; phone: boolean }) {
   const [text, setText] = useState(() => new URLSearchParams(location.search).get('q') ?? '')
   const [hits, setHits] = useState<ListRow[]>([])
   // the query the shown hits answer: Enter on newer text searches it first instead of taking a stale hit
@@ -438,7 +463,7 @@ function Search({ go, open, engine, phone }: { go: Go; open: (p: Pick) => void; 
     if (r.incident || r.steps > 1 || !Number.isFinite(r.lon) || !Number.isFinite(r.lat)) open({ id: r.id, incident: r.incident, steps: r.steps, year: r.year })
     else {
       go({ pick: r.id, gy: r.year ? String(r.year) : undefined })
-      engine.flyTo([r.lon, r.lat], 9)
+      // The selected card frames the actual geometry once. No interim world flight.
     }
   }
   if (!expanded)

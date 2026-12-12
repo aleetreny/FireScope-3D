@@ -211,3 +211,18 @@ data/cache/context/env/bin/python -m pipeline.effis_export verify
 # 4. Run unit, adversarial, and integration tests
 data/cache/context/env/bin/python -m pytest -q pipeline/tests/test_effis_export.py
 ```
+
+## Interactive satellite observations
+
+The optional map edition uses the SHA-256 pinned `effis-firms.parquet` above. It holds 656,813 associations in 49,314 EFFIS records. Of these, 30,009 records have more than one UTC acquisition minute. The browser fetches one of 512 gzip files by numeric EFFIS ID modulo 512. Objects are keyed by the same ID. Each observation is an array of epoch minute, longitude, latitude, pixel FRP in MW, satellite and bit flags (1 low confidence, 2 shared across perimeters, 4 before the first mapping day). The browser checks counts against every day of the profile before displaying positions.
+
+The mapped boundary stays fixed. Playback steps through observed minutes at constant screen intervals. Neither the sequence nor the illustrated edge estimates the front, ignition or fire duration. At [Losse](https://fireline-atlas.pages.dev/?case=effis-14935) the four VIIRS observations belong to one minute and three are flagged low confidence. The map groups them without a playback control.
+
+Use a new empty output directory and a full data build with the original profiles. The second command packs the edition locally.
+
+```sh
+python -m pipeline.effis_export.map_passes data/cache/effis-map frontend/dist/atlas/effis-profiles
+python -m distribution.edition pack data/cache/effis-map
+```
+
+The public companion edition is `003107ed6e0b59d941564890e8ec6b1dc7e1c7165003fb394c09c4a8e1ae30fe`. Without network access the original daily profiles remain available in a complete offline installation.

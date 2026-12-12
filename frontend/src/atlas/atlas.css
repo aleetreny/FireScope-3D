@@ -462,3 +462,11 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 0 4px; border: 1px s
 .fa-inview { line-height: 1.25; }
 .fa .fa-ctl button:disabled, .fa .fa-dl:disabled { opacity: .45; cursor: default; }
 .fa-sheet .fa-bars button s { max-height: calc(100% - 18px); }
+
+/* Protect both the map attribution and regional imagery credit as controls resize. */
+.fa.in-case:not(.phone) .fa-rortho-credit { bottom: calc(var(--fa-credit-h, 36px) + 10px); }
+.fa.in-case.phone .fa-rortho-credit { bottom: 55px; left: 38px; max-width: calc(100% - 52px); }
+.fa.in-case.phone .fa-stage:has(.fa-flight) .fa-credits.phone { bottom: 56px; }
+.fa.in-case.phone .fa-stage:has(.fa-flight) .fa-rortho-credit { bottom: 60px; }
+.fa.in-case.phone .fa-stage:has(.fa-pnoa-phone) .fa-rortho-credit { bottom: 81px; }
+.fa.in-case.phone .fa-stage:has(.fa-credits-pop) .fa-rortho-credit { visibility: hidden; }

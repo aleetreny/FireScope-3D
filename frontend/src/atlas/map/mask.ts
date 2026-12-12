@@ -7,6 +7,7 @@
 import type { Box, GoferStep, Point } from '../data'
 import { RAMP } from './engine'
 import { gridField, type Field } from './firefx'
+import { cellRings } from './cellRings'
 
 export interface Mask {
   size: number
@@ -124,6 +125,8 @@ export interface Painter {
   readonly anchors: (Point | undefined)[]
   readonly bearings: (number | null)[]
   draw(k: number, opts: DrawOptions): void
+  /** Locator and camera only, computed from the visible step on demand. */
+  inspectionRings(k: number): Point[][]
   /** step at which the cell under a point joined the extent shown at the current step, or null */
   stepAt(lon: number, lat: number): number | null
   /** the extent at step `k` for the illustrated fire; `rec[i]` is the recency (0–1) of step i */
@@ -187,6 +190,13 @@ export class MaskPainter implements Painter {
     this.advance(k)
     const { on, since } = this
     return gridField(this.mask.size, this.mask.size, this.mask.box, k, rec, (i) => (on[i] ? since[i] : -1))
+  }
+  inspectionRings(k: number) {
+    const { size, offsets, changes, box } = this.mask
+    // Independent snapshot. Do not move the replay cursor during React render.
+    const on = new Uint8Array(size * size)
+    for (let i = 0; i < offsets[k + 1]; i++) on[changes[i]] ^= 1
+    return cellRings(size, size, box, i => !!on[i])
   }
   draw(k: number, opts: DrawOptions) {
     this.advance(k)
@@ -341,6 +351,9 @@ export class DayPainter implements Painter {
   field(k: number, rec: ArrayLike<number>): Field {
     const pix = this.pix
     return gridField(this.w, this.h, this.box, k, rec, (i) => pix[i])
+  }
+  inspectionRings(k: number) {
+    return cellRings(this.w, this.h, this.box, i => this.pix[i] >= 0 && this.pix[i] <= k)
   }
   draw(k: number, opts: DrawOptions) {
     this.k = k

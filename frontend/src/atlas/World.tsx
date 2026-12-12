@@ -135,7 +135,10 @@ export default function World({ engine, q, go, open, ready }: Props) {
       if (p.totals) setTotals(p.totals)
       if (p.state === 'ready') refresh()
     })
-    if (layers.includes('scar')) corpus.load('effis').then(() => corpus.load('spain')).catch(() => {})
+    if (layers.includes('scar')) {
+      corpus.load('effis').catch(() => {})
+      corpus.load('spain').catch(() => {})
+    }
     if (layers.includes('event')) corpus.load('world', gy).catch(() => {})
     if (layers.includes('expanded')) corpus.load('expanded', undefined, filter.expandedSources).catch(() => {})
     else
@@ -268,8 +271,8 @@ export default function World({ engine, q, go, open, ready }: Props) {
         const hasPos = Number.isFinite(row.lon) && Number.isFinite(row.lat)
         engine.select(rings ?? null, hasPos ? [row.lon, row.lat] : undefined)
         const b = rings && bounds([{ rings, time: '', ha: 0 }])
-        if (b) engine.flyToBox(b, { maxZoom: 14, pitch: Math.max(engine.map.getPitch(), 35), duration: 2200, extra: 70 })
-        else if (hasPos) engine.flyTo([row.lon, row.lat], 11, { pitch: 30 })
+        if (b) engine.flyToBox(b, { maxZoom: 14, pitch: Math.max(engine.map.getPitch(), 35), duration: 480, extra: 70 })
+        else if (hasPos) engine.flyTo([row.lon, row.lat], 11, { pitch: 30, duration: 480 })
       })
       .catch((e) => !c.signal.aborted && setSelected({ id: pick, error: e.message }))
     return () => c.abort()
@@ -560,7 +563,7 @@ function Selected({ sel, onClose, onOpen, go }: { go: Go; sel: { id: string; row
               <button className="btn-red" onClick={() => onOpen(r)}>
                 <Icon name="layers" size={13} /> Open in 3D
               </button>
-            ) : r.collection === 'expanded' ? (
+            ) : r.collection === 'expanded' || (Number.isFinite(r.lat) && Number.isFinite(r.lon)) ? (
               <button className="btn-red" onClick={() => onOpen(r)}>
                 <Icon name="layers" size={13} /> Open record
               </button>
@@ -569,7 +572,7 @@ function Selected({ sel, onClose, onOpen, go }: { go: Go; sel: { id: string; row
               <a className="btn-ghost" href={'?case=' + r.sequence} onClick={event => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
                 event.preventDefault()
-                go({ case: r.sequence, pick: undefined, gy: undefined, step: undefined, time: undefined, against: undefined })
+                go({ case: r.sequence, fx: '1', pick: undefined, gy: undefined, step: undefined, time: undefined, against: undefined })
               }}>
                 Replay the dated sequence →
               </a>

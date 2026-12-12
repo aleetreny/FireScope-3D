@@ -1,7 +1,7 @@
 // An opened record. The globe's camera flies down onto real terrain and the cream dashboard of the
 // original replays wraps it: timeline, charts, key events, layers, analysis and evidence.
 // Times are those of the source maps; nothing is interpolated between two maps.
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
+import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { create } from 'zustand'
 import { Icon } from '../components/Icon'
 import { MiniChart, type Pt } from '../components/MiniChart'
@@ -14,15 +14,13 @@ import ourenseDeliveries from './ourense-delivery.json'
 import { corpus } from './corpus'
 import { dailySeries, EDITION_URL, METHODS_URL, workedCase } from './daily'
 import {
-  analysis as loadAnalysis,
+  caseExtras,
   area,
   benchmark,
   bounds,
   country,
   dataUrl,
   EFFIS_COVER,
-  effisProfile,
-  effisScene,
   effisSceneUrl,
   firmsSats,
   getStudy,
@@ -32,13 +30,10 @@ import {
   goferUrl,
   haShort,
   km,
-  lab,
   labUrl,
   n,
   neighbours,
   range,
-  research,
-  spectral as loadSpectral,
   when,
   type Analysis,
   type Benchmark,
@@ -64,6 +59,11 @@ import { RegionalOrtho, RegionalOrthoControl, useRegionalOrtho } from './Regiona
 import { ToolBar, ToolBody, toolFrom, localeFrom } from './Tools'
 import type { Locale, ToolId } from '../contracts/atlasV2'
 import { SceneFinder } from './SceneFinder'
+import { translate } from '../i18n/field'
+import { GroundStrip } from './GroundStrip'
+
+const Flight = lazy(() => import('../modules/flight'))
+const closeFlight = () => set({ flight: false })
 
 // ---------------------------------------------------------------- state shared by the four slots
 type Tab = 'layers' | 'analysis' | 'evidence' | 'about'
@@ -130,6 +130,7 @@ interface State {
   layers: Record<LayerKey, Layer>
   exaggeration: number
   orbit: boolean
+  flight: boolean
   hover: CaseHover | null
   images: Partial<Record<ImageId, string>>
   peaks: Summit[]
@@ -172,6 +173,7 @@ const fresh = (): State => ({
   layers: structuredClone(LAYERS0),
   exaggeration: 1.6,
   orbit: false,
+  flight: false,
   hover: null,
   images: {},
   peaks: [],
@@ -297,6 +299,7 @@ function weatherSeries(ctx: Context | undefined, field: string) {
 
 // ---------------------------------------------------------------- the slots
 interface Props {
+  animate?: boolean
   noMosaic?: boolean
   slot: 'controller' | 'stage' | 'bottom' | 'panel'
   engine: Engine
@@ -309,13 +312,13 @@ interface Props {
 }
 export default function CaseView(p: Props) {
   if (p.slot === 'controller') return <Controller {...p} />
-  if (p.slot === 'stage') return <Stage engine={p.engine} />
-  if (p.slot === 'bottom') return <Bottom />
+  if (p.slot === 'stage') return <Stage engine={p.engine} locale={localeFrom(p.q)} />
+  if (p.slot === 'bottom') return <Bottom engine={p.engine} locale={localeFrom(p.q)} />
   return <Panel engine={p.engine} q={p.q} />
 }
 
 // ================================================================ controller: data, engine, clock
-function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props) {
+function Controller({ engine, row, q, go, base, setBase, back, noMosaic, animate }: Props) {
   const entry = row?.entry
   const data = useCase((s) => s.data)
   const k = useCase((s) => s.k)
@@ -347,7 +350,8 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props
       let painter: Painter | undefined
       let undatedCells: Data['undatedCells']
       let hourly: Awaited<ReturnType<typeof goferStudy>> | undefined
-      const rec = entry.collection === 'gofer' ? (await gofer()).find((r) => r.id === entry.id) : undefined
+      const extras = entry.collection === 'gofer' ? undefined : caseExtras(entry, c.signal).catch(() => undefined)
+      const rec = entry.collection === 'gofer' ? entry.gofer ?? (await gofer()).find((r) => r.id === entry.id) : undefined
       if (entry.collection === 'gofer') {
         if (!rec) throw Error('This hourly reconstruction is not published in this release.')
         hourly = await goferStudy(rec, c.signal)
@@ -378,7 +382,16 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props
         const out = days.conflicting + days.unobserved
         if (out) undatedCells = { conflicting: days.conflicting, unobserved: days.unobserved, ha: (entry.ha * out) / total }
       }
-      const flags = rec ? { imagery: !!hourly?.before } : ((await lab())[entry.id] ?? {})
+      if (c.signal.aborted) return
+      const b: Box = painter ? painter.extent : (bounds(steps) ?? entry.bbox ?? [entry.lon - 0.01, entry.lat - 0.01, entry.lon + 0.01, entry.lat + 0.01])
+      // Frame a direct link immediately. Start tile requests before lab metadata arrives.
+      engine.setInsets({ top: 40, right: 0, bottom: currentLayout() === 'phone' ? 84 : 48, left: 0 })
+      const small = (b[2] - b[0]) * Math.cos((entry.lat * Math.PI) / 180) < 0.01
+      const frame = () => engine.flyToBox(b, { pitch: small ? 52 : 60, bearing: -12, maxZoom: small ? 17 : 15.2, duration: animate ? 450 : 0, extra: small ? 90 : 36 })
+      const detail = entry.collection === 'europe'
+      if (detail) frame()
+      const extra = detail ? await extras : undefined
+      const flags = rec ? { imagery: !!hourly?.before } : extra?.flags ?? {}
       const [an, sp] = rec
         ? [
             {
@@ -389,17 +402,11 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props
             } as Analysis,
             undefined,
           ]
-        : await Promise.all([loadAnalysis(entry.id, c.signal).catch(() => undefined), loadSpectral(entry.id, c.signal).catch(() => undefined)])
-      const [profile, scene] =
-        entry.collection === 'effis' && entry.effisId != null
-          ? await Promise.all([effisProfile(entry, c.signal).catch(() => undefined), effisScene(entry.effisId, c.signal).catch(() => undefined)])
-          : [undefined, undefined]
+        : [extra?.analysis, extra?.spectral]
       if (c.signal.aborted) return
       const context: Context | undefined = rec
         ? { bbox: rec.bbox, weather: hourly?.weather ? { ...hourly.weather, url: hourly.weather.url ?? '' } : undefined, terrain: hourly?.terrain }
-        : scene
-          ? { ...study?.context, bbox: scene.bbox, weather: scene.weather ?? study?.context?.weather }
-          : study?.context
+        : study?.context
       const times = steps.map((s) => Date.parse(s.time))
       const delivered = steps.length > 1 && steps.every(s => s.delivered && Number.isFinite(parseInstant(s.delivered)))
         ? steps.map(s => parseInstant(s.delivered!)) : undefined
@@ -421,7 +428,6 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props
         start = Math.min(start, ...delivered)
         end = Math.max(end, ...delivered)
       }
-      const b = painter ? painter.extent : (bounds(steps) ?? (entry.bbox ? entry.bbox : [entry.lon - 0.01, entry.lat - 0.01, entry.lon + 0.01, entry.lat + 0.01]))
       const d: Data = {
         entry,
         steps,
@@ -432,7 +438,7 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props
         analysis: an,
         spectral: sp,
         box: context?.bbox,
-        frame: b as Box,
+        frame: b,
         times,
         delivered,
         start,
@@ -447,8 +453,7 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props
         signals: entry.collection === 'world' ? entry.signals : undefined,
         anchors: painter?.anchors,
         bearings: painter?.bearings,
-        profile,
-        scene,
+
       }
       // where to start: a step or time from the link, else the full record
       const stepParam = Number(initial.get('step'))
@@ -462,12 +467,21 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props
       const view = onAxis(d, isDelivery)
       const k = !steps.length ? -1 : dated ? stepAt(view.times, clock) : steps.length - 1
       set({ data: view, clock, k, delivery: isDelivery, speed, error: undefined })
-      if (scene && entry.effisId != null) {
-        // Keep the sharp aerial reference until the user chooses a dated image.
+      // Profiles and dated imagery must never keep a real perimeter off the terrain.
+      if (entry.collection === 'effis' && entry.effisId != null) {
         const id = entry.effisId
-        set({
-          images: { ...(scene.before && { surface: effisSceneUrl(id, scene.before.image) }), ...(scene.after && { after: effisSceneUrl(id, scene.after.image) }) },
-
+        extras?.then(result => {
+          const current = useCase.getState().data
+          if (!result || !current || current.entry !== entry || c.signal.aborted) return
+          const { profile, scene } = result
+          const context = scene ? { ...current.context, bbox: scene.bbox, weather: scene.weather ?? current.context?.weather } : current.context
+          set({
+            data: { ...current, context, box: context?.bbox, profile, scene },
+            images: {
+              ...(scene?.before && { surface: effisSceneUrl(id, scene.before.image) }),
+              ...(scene?.after && { after: effisSceneUrl(id, scene.after.image) }),
+            },
+          })
         })
       }
 
@@ -480,17 +494,14 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props
       engine.setThermal(hotspots)
       engine.setExaggeration(useCase.getState().exaggeration)
       if (!steps.length) engine.select(null, [entry.lon, entry.lat])
-      // the map controls (and on a phone the credit above them) keep the bottom of the burn clear
-      engine.setInsets({ top: 40, right: 0, bottom: currentLayout() === 'phone' ? 84 : 48, left: 0 })
-      const small = (b[2] - b[0]) * Math.cos((entry.lat * Math.PI) / 180) < 0.01
-      engine.flyToBox(b as Box, { pitch: small ? 52 : 60, bearing: -12, maxZoom: small ? 17 : 15.2, duration: 2800, extra: small ? 90 : 36 })
+      if (!detail) frame()
 
       // detections around an hourly reconstruction arrive after it opens
       if (rec)
         goferThermal(rec.id, c.signal)
           .then((th) => {
             const cur = useCase.getState().data
-            if (!th || c.signal.aborted || cur?.entry.id !== rec.id) return
+            if (!th || c.signal.aborted || !cur || cur.entry.id !== rec.id) return
             const spots: Hotspot[] = th.thermal
               .map(([time, lon, lat, frp, sensor]) => ({ time, lon, lat, frp: frp ?? 0, sensor, h: (Date.parse(time) - origin) / H }))
               .filter((p) => Number.isFinite(p.h) && p.h >= (cur.start - origin) / H - 24 && p.h <= (cur.end - origin) / H)
@@ -593,7 +604,7 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props
   }, [fxOn, data, go])
   useEffect(() => {
     // long reconstructions keep only the detections of the last 18 hours on the map
-    if (data) engine.setThermalClock((clock - data.origin) / H, data.unit === 'hour' ? 18 : Infinity)
+    if (data && data.entry.collection !== 'effis') engine.setThermalClock((clock - data.origin) / H, data.unit === 'hour' ? 18 : Infinity)
   }, [clock, data, engine])
 
   // playback: a continuous clock at a chosen pace, or one map after another
@@ -714,7 +725,7 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props
 
   const separateClock = toolFrom(q) === 'twoClocks'
   useEffect(() => {
-    if (separateClock) set({ playing:false, orbit:false, hover:null })
+    if (separateClock) set({ playing:false, orbit:false, flight:false, hover:null })
   }, [separateClock])
   // keyboard: space plays, arrows walk the maps (unless the map or a field has focus)
   useEffect(() => {
@@ -737,7 +748,13 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic }: Props
 }
 
 // ================================================================ stage: everything drawn over the map
-function Stage({ engine }: { engine: Engine }) {
+function Stage({ engine, locale }: { engine: Engine; locale: Locale }) {
+  const flight = useCase(s => s.flight)
+  const clock = useCase(s => s.clock)
+  const playing = useCase(s => s.playing)
+  useEffect(closeFlight, [clock])
+  useEffect(() => { if (playing) closeFlight() }, [playing])
+  useEffect(() => () => closeFlight(), [])
   const layout = useLayout()
   const phone = layout === 'phone'
   const data = useCase((s) => s.data)
@@ -765,6 +782,11 @@ function Stage({ engine }: { engine: Engine }) {
     return [...want].sort((a, b) => a - b)
   }, [data])
   const steps = data?.steps
+  const painter = data?.painter
+  const flightRings = useMemo(() => {
+    if (!flight || k < 0) return undefined
+    return painter ? painter.inspectionRings(k) : steps?.[k]?.rings
+  }, [flight, k, painter, steps])
   const given = data?.anchors
   const anchors = useMemo(() => given ?? (steps ? steps.map((s, i) => (i ? head(s, steps[i - 1]) : centroid(s.rings))) : []), [steps, given])
   const marks = useRef<Map<number, { el: HTMLElement; off: () => void }>>(new Map())
@@ -875,7 +897,7 @@ function Stage({ engine }: { engine: Engine }) {
     ? [
         data.entry.credit ? data.entry.source + ' · ' + data.entry.credit + (data.entry.license ? ' (' + data.entry.license + ')' : '') : data.entry.source,
         ...(images.surface || images.after ? [...new Set([scene, after].filter(s => s?.date).map(s => (satellite(s) === 'Landsat' ? 'USGS Landsat ' : 'Contains modified Copernicus Sentinel data ') + s!.date!.slice(0, 4)))] : []),
-        ...(data.hotspots.length ? ['NASA FIRMS (MODIS/VIIRS)'] : []),
+        ...(data.hotspots.length || data.profile?.firms?.length ? ['NASA FIRMS (MODIS/VIIRS)'] : []),
         ...(data.context?.weather ? ['ERA5 via Open-Meteo'] : []),
         ...(images.land ? ['ESA WorldCover 2021 (CC BY 4.0)'] : []),
       ]
@@ -947,7 +969,12 @@ function Stage({ engine }: { engine: Engine }) {
       )}
       {data && !phone && <Legend data={data} />}
       {hover && data && !phone && <CaseTip h={hover} data={data} />}
-      <CaseControls engine={engine} phone={phone} />
+      {data && flight ? (
+        <Suspense fallback={<button className="fa-opening" onClick={closeFlight}>Cancel virtual flight</button>}>
+          <Flight engine={engine} entry={data.entry} frame={data.frame} locale={locale} phone={phone}
+            rings={flightRings} onClose={closeFlight} />
+        </Suspense>
+      ) : <CaseControls engine={engine} phone={phone} locale={locale} />}
       <Credits phone={phone} extra={extra} />
     </>
   )
@@ -976,7 +1003,7 @@ function Compass({ engine }: { engine: Engine }) {
 }
 
 function Legend({ data }: { data: Data }) {
-  const fire = useCase((s) => s.layers.fire.on) && data.hotspots.length > 0
+  const fire = useCase((s) => s.layers.fire.on) && (data.hotspots.length > 0 || !!data.profile?.firms?.length)
   const undatedOn = useCase((s) => s.layers.undated.on)
   const land = useCase((s) => s.layers.land.on && !!s.images.land)
   const dnbr = useCase((s) => s.layers.dnbr.on && !!s.images.dnbr)
@@ -1103,7 +1130,9 @@ function Scale({ engine }: { engine: Engine }) {
   )
 }
 
-function CaseControls({ engine, phone }: { engine: Engine; phone: boolean }) {
+function CaseControls({ engine, phone, locale }: { engine: Engine; phone: boolean; locale: Locale }) {
+  const t = translate(locale)
+  const flight = t('Vuelo virtual 3D', 'Virtual 3D flight', 'Voo virtual 3D')
   const [pitch, setPitch] = useState(engine.map.getPitch())
   const orbit = useCase((s) => s.orbit)
   const [reduceMotion, setReduceMotion] = useState(() => matchMedia('(prefers-reduced-motion: reduce)').matches)
@@ -1133,6 +1162,15 @@ function CaseControls({ engine, phone }: { engine: Engine; phone: boolean }) {
   return (
     <div className="mapctl fa-ctl case">
       {!phone && <Scale engine={engine} />}
+      {data && <div className="ctlgrp">
+        <button className="fa-fly" title={flight} aria-label={flight} onClick={() => {
+          engine.orbit(false)
+          if (!terrainOn) setLayer('terrain', { on: true })
+          set({ playing: false, orbit: false, sheet: null, hover: null, flight: true })
+        }}>
+          <Icon name="drone" size={15} /> {phone ? t('Vuelo', 'Fly', 'Voo') : flight}
+        </button>
+      </div>}
       <div className="ctlgrp" role="group" aria-label="View">
         <button className={pitch < 5 ? 'on' : ''} aria-pressed={pitch < 5} onClick={() => engine.map.easeTo({ pitch: 0, duration: 900 })}>
           2D
@@ -1188,7 +1226,7 @@ function CaseControls({ engine, phone }: { engine: Engine; phone: boolean }) {
 }
 
 // ================================================================ bottom: timeline, charts, key events
-function Bottom() {
+function Bottom({ engine, locale }: { engine: Engine; locale: Locale }) {
   const layout = useLayout()
   const data = useCase((s) => s.data)
   const error = useCase((s) => s.error)
@@ -1199,7 +1237,7 @@ function Bottom() {
         <div className="fa-skel" />
       </div>
     )
-  if (!data.dated) return <Single data={data} phone={layout === 'phone'} />
+  if (!data.dated) return <Single key={data.entry.id} engine={engine} locale={locale} data={data} phone={layout === 'phone'} />
   if (layout === 'phone') return <PhoneBar data={data} />
   return (
     <div className="bottom fa-bottom">
@@ -1649,7 +1687,9 @@ function Events({ data, flat }: { data: Data; flat?: boolean }) {
   )
 }
 
-function Single({ data, phone }: { data: Data; phone: boolean }) {
+function Single({ data, phone, engine, locale }: { data: Data; phone: boolean; engine: Engine; locale: Locale }) {
+  const fireOn = useCase(s => s.layers.fire.on)
+  const t = translate(locale)
   const e = data.entry
   const last = data.steps[data.steps.length - 1]
   const prof = data.profile
@@ -1677,11 +1717,13 @@ function Single({ data, phone }: { data: Data; phone: boolean }) {
             <div className="l">Source</div>
           </div>
         </div>
+        <GroundStrip {...{engine, locale, phone, fireOn}} entry={e} frame={data.frame} profile={prof} />
         <p className="fa-single-note">
-          {last ? 'One published outline, without dated growth. ' : 'Only a location is published for this record. '}
-          {prof?.first && (!prof.last || prof.last === prof.first) ? 'EFFIS mapped it once; the time has no published zone and is not the ignition time. ' : ''}
-          {data.scene ? 'A dated Sentinel-2 pair can be draped on the terrain from Layers. ' : ''}
-          {e.sequence ? 'A dated sequence of the same fire exists.' : 'Nothing is animated because no times inside the fire are known.'}
+          {last ? t('Un perímetro, sin avance fechado. ', 'One outline, no dated spread. ', 'Um perímetro, sem progressão datada. ') :
+            t('Solo hay una ubicación. ', 'Only a location is published. ', 'Só existe uma localização. ')}
+          {prof?.firms?.length ? t('Los puntos son detecciones dentro de la huella final. Su relación con el incendio es incierta.', 'Points show detections within the final outline. Their link to this fire is uncertain.', 'Os pontos são deteções dentro do perímetro final. A ligação ao incêndio é incerta.') :
+            prof?.first ? t('La fecha de EFFIS indica cartografía, no ignición.', 'EFFIS dates refer to mapping, not ignition.', 'A data EFFIS indica cartografia, não ignição.') : null}
+          {data.scene && t(' Imágenes Sentinel-2 en Capas.', ' Sentinel-2 pair in Layers.', ' Imagens Sentinel-2 em Camadas.')}
           {e.notes && <span className="fa-single-src"> {e.notes}</span>}
         </p>
         <div className="btnrow">
@@ -1689,7 +1731,7 @@ function Single({ data, phone }: { data: Data; phone: boolean }) {
             <a className="btn-red" href={'?case=' + e.sequence} onClick={event => {
               if (!go || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
               event.preventDefault()
-              go({ case: e.sequence, step: undefined, time: undefined, gy: undefined, against: undefined, clock: undefined })
+              go({ case: e.sequence, fx: '1', step: undefined, time: undefined, gy: undefined, against: undefined, clock: undefined })
             }}>
               <Icon name="play" size={11} /> Replay the dated sequence
             </a>
@@ -1924,7 +1966,7 @@ function LayersTab({ data }: { data: Data }) {
             note={FX_NOTE(data)}
           />
         )}
-        {(data.hotspots.length > 0 || research) && <LayerRow id="fire" label="Satellite detections"  swatch="radial-gradient(circle,#fff3b0 0 20%,#ffb02e 35%,#e0461c 60%,#2a1a12 62%)" slider={false} available={data.hotspots.length > 0} note="NASA FIRMS active fire detections, shown only once their acquisition time is reached" />}
+        {(data.hotspots.length > 0 || data.profile?.firms?.length || research) ? <LayerRow id="fire" label="Satellite detections"  swatch="radial-gradient(circle,#fff3b0 0 20%,#ffb02e 35%,#e0461c 60%,#2a1a12 62%)" slider={false} available={!!(data.hotspots.length || data.profile?.firms?.length)} note={data.dated ? "NASA FIRMS active fire detections, shown only once their acquisition time is reached" : "NASA FIRMS observations inside the final outline. Attribution is uncertain."} /> : null}
         {research && <LayerRow id="land" label="Land cover 2021"  swatch="conic-gradient(#006400 0 30%,#ffbb22 0 55%,#ffff4c 0 75%,#f096ff 0)" available={!!images.land} />}
         {research && <LayerRow id="dnbr" label="dNBR change"  swatch={'linear-gradient(90deg,' + DNBR.map((d) => d[1]).join(',') + ')'} available={!!images.dnbr} note="Post-event spectral change between the two Sentinel-2 scenes. Not a burn-severity map." />}
         {data.undated && <LayerRow id="undated" label={'Unknown timing · ' + haShort(data.undated.ha)} swatch="#62cce4" slider={false} />}
@@ -2707,7 +2749,7 @@ function EvidenceTab({ data, engine }: { data: Data; engine: Engine }) {
   const [similar, setSimilar] = useState<ReturnType<typeof neighbours>>()
   useEffect(() => {
     let alive = true
-    research()
+    corpus.research()
       .then((all) => alive && setSimilar(neighbours(data.entry, all)))
       .catch(() => alive && setSimilar([]))
     return () => {
