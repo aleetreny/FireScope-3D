@@ -2,6 +2,30 @@
 
 The site and the data have separate lifetimes. A Pages build contains its own JS, CSS, fonts, local WASM and HTML, the service worker and a small public release pin. Data trees `atlas/`, `incidents/`, `models/` and optional `media/` keep their original relative paths beneath an immutable HTTPS edition. Local builds still contain everything. No cloud credentials are used by the Pages jobs.
 
+## Secondary Cloudflare Pages deployment
+
+GitHub Pages remains the canonical link. The separate direct upload to
+https://fireline-atlas.pages.dev/ consumes the same Vite output and R2 edition.
+The ONNX runtime exceeds the [single-file limit](https://developers.cloudflare.com/pages/platform/limits/).
+The mirror stages a gzip copy and uses a [single Pages route](https://developers.cloudflare.com/pages/functions/routing/)
+to serve it at the original URL with the WebAssembly MIME type. Other paths are static.
+No model, user video or credential belongs in the staging directory.
+
+From the repository root with a verified checkout, Node and an authenticated Wrangler, use a fresh output directory per release.
+
+```sh
+export GITHUB_SHA="$(git rev-parse HEAD)"
+out="data/cache/cloudflare-pages/$GITHUB_SHA"
+npm run build --prefix frontend
+node infra/cloudflare-pages.mjs "$out"
+node infra/check-mirror.mjs "$out"
+wrangler pages deploy "$out" --project-name fireline-atlas --branch main --commit-hash "$GITHUB_SHA"
+node infra/check-mirror.mjs "$out" https://fireline-atlas.pages.dev/
+```
+
+The last check compares the SHA-256 of the HTTP-decoded runtime with the GitHub Pages build.
+The two deployments have independent histories. When rolling back, select the matching build on each host.
+
 ## Build and reproduce
 
 Run from the repository root with Python 3.11+ (CI uses 3.13), Node 22 and Chrome. Use a fresh ignored staging directory for each release.

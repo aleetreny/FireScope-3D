@@ -1,0 +1,37 @@
+// Compare the ONNX runtime as consumed by the browser, after HTTP decoding.
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { readFileSync, existsSync } from 'node:fs'
+import { gunzipSync } from 'node:zlib'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import worker from './wasm-worker.mjs'
+
+const root = fileURLToPath(new URL('../', import.meta.url))
+const path = resolve(root, process.argv[2] || 'data/cache/cloudflare-pages')
+const origin = process.argv[3]
+const hash = data => createHash('sha256').update(data).digest('hex')
+const routes = resolve(path, '_routes.json')
+const files = existsSync(routes) ? JSON.parse(readFileSync(routes)).include : []
+for (const name of files) {
+  const expected = hash(readFileSync(root + 'frontend/dist' + name))
+  const url = new URL(name, origin || 'https://mirror.invalid')
+  const env = { ASSETS: { fetch: async address => {
+    assert.equal(address, url.href + '.bin')
+    return new Response(readFileSync(path + name + '.bin'))
+  } } }
+  for (const encoding of ['identity', 'gzip']) {
+    const req = new Request(url, { headers: { 'Accept-Encoding': encoding } })
+    const res = await worker.fetch(req, env)
+    assert.equal(res.headers.get('Content-Type'), 'application/wasm')
+    const raw = Buffer.from(await res.arrayBuffer())
+    assert.equal(hash(res.headers.get('Content-Encoding') === 'gzip' ? gunzipSync(raw) : raw), expected)
+  }
+  if (origin) {
+    const res = await fetch(url)
+    assert.equal(res.status, 200)
+    assert.equal(res.headers.get('Content-Type'), 'application/wasm')
+    assert.equal(hash(new Uint8Array(await res.arrayBuffer())), expected)
+  }
+  console.log('Verified', url.href, expected)
+}
