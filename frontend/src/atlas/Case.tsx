@@ -60,6 +60,8 @@ import { ToolBar, ToolBody, toolFrom, localeFrom } from './Tools'
 import type { Locale, ToolId } from '../contracts/atlasV2'
 import { SceneFinder } from './SceneFinder'
 import { translate } from '../i18n/field'
+import { crop, fetchPhoto, type Photo, type Side } from './sceneLayer'
+import { twilight } from './map/lighting'
 import { GroundStrip } from './GroundStrip'
 
 const Flight = lazy(() => import('../modules/flight'))
@@ -131,6 +133,11 @@ interface State {
   exaggeration: number
   orbit: boolean
   flight: boolean
+  observation?: Side
+  photo?: Photo
+  photoTint?: number
+  photoIssue?: 'absent' | 'failed'
+  fxPreference?: boolean
   hover: CaseHover | null
   images: Partial<Record<ImageId, string>>
   peaks: Summit[]
@@ -150,9 +157,9 @@ const LAYERS0: Record<LayerKey, Layer> = {
   surface: { on: false, opacity: 1 },
   after: { on: false, opacity: 1 },
   // the burn is a translucent tint under the hillshade: the photo's texture stays readable through it
-  scar: { on: true, opacity: 0.6 },
+  scar: { on: true, opacity: 0.45 },
   front: { on: true, opacity: 1 },
-  // illustrated fire: off until chosen, and always labelled as an illustration
+  // Enable the illustrated presentation on real terrain, with a persistent label.
   fx: { on: false, opacity: 0.9 },
   iso: { on: true, opacity: 1 },
   fire: { on: true, opacity: 1 },
@@ -234,8 +241,17 @@ function togglePlay() {
   set({ playing: !s.playing })
 }
 const setLayer = (key: LayerKey, p: Partial<Layer>) => {
-  const layers = useCase.getState().layers
-  set({ layers: { ...layers, [key]: { ...layers[key], ...p } } })
+  const {layers,photo} = useCase.getState()
+  if (key === 'scar' && photo && p.opacity != null) {
+    set({photoTint: p.opacity})
+    return
+  }
+  const resetPhoto = p.on && ['surface','after','dnbr','land','fx'].includes(key)
+  set({
+    ...(key === 'fx' && p.on != null ? {fxPreference:p.on} : {}),
+    ...(resetPhoto ? {observation:undefined, photo:undefined, photoIssue:undefined} : {}),
+    layers: { ...layers, [key]: { ...layers[key], ...p } },
+  })
 }
 
 // ---------------------------------------------------------------- formatting
@@ -300,6 +316,7 @@ function weatherSeries(ctx: Context | undefined, field: string) {
 // ---------------------------------------------------------------- the slots
 interface Props {
   animate?: boolean
+  terrainReady?: boolean
   noMosaic?: boolean
   slot: 'controller' | 'stage' | 'bottom' | 'panel'
   engine: Engine
@@ -318,7 +335,7 @@ export default function CaseView(p: Props) {
 }
 
 // ================================================================ controller: data, engine, clock
-function Controller({ engine, row, q, go, base, setBase, back, noMosaic, animate }: Props) {
+function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noMosaic, animate }: Props) {
   const entry = row?.entry
   const data = useCase((s) => s.data)
   const k = useCase((s) => s.k)
@@ -344,6 +361,7 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic, animate
     const initial = new URLSearchParams(location.search)
     useCase.setState({ ...fresh(), base: base ?? 'satellite', setBase, go, back, tab: (['layers', 'analysis', 'evidence', 'about'].includes(initial.get('tab') ?? '') ? initial.get('tab') : 'layers') as Tab }, true)
     if (initial.get('fx') === '1') setLayer('fx', { on: true })
+    else if (initial.get('render') === 'measured' || initial.get('fx') === '0') set({ fxPreference:false })
     ;(async () => {
       let steps: Step[] = []
       let study: Awaited<ReturnType<typeof getStudy>> | undefined
@@ -387,7 +405,7 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic, animate
       // Frame a direct link immediately. Start tile requests before lab metadata arrives.
       engine.setInsets({ top: 40, right: 0, bottom: currentLayout() === 'phone' ? 84 : 48, left: 0 })
       const small = (b[2] - b[0]) * Math.cos((entry.lat * Math.PI) / 180) < 0.01
-      const frame = () => engine.flyToBox(b, { pitch: small ? 52 : 60, bearing: -12, maxZoom: small ? 17 : 15.2, duration: animate ? 450 : 0, extra: small ? 90 : 36 })
+      const frame = () => engine.flyToBox(b, { focus: true, pitch: small ? 52 : 60, bearing: -12, maxZoom: small ? 17 : 15.2, duration: animate ? 450 : 0, extra: small ? 90 : 36 })
       const detail = entry.collection === 'europe'
       if (detail) frame()
       const extra = detail ? await extras : undefined
@@ -466,6 +484,8 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic, animate
       const speed = SPEEDS.reduce((best, s) => (Math.abs(Math.log(span / 24 / s)) < Math.abs(Math.log(span / 24 / best)) ? s : best), 1)
       const view = onAxis(d, isDelivery)
       const k = !steps.length ? -1 : dated ? stepAt(view.times, clock) : steps.length - 1
+      // A single extent has no measured front. Keep the actual ground visible.
+      if (!dated) setLayer('scar', { opacity:0.3 })
       set({ data: view, clock, k, delivery: isDelivery, speed, error: undefined })
       // Profiles and dated imagery must never keep a real perimeter off the terrain.
       if (entry.collection === 'effis' && entry.effisId != null) {
@@ -587,7 +607,22 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic, animate
   }, [k, data?.painter, data?.steps, data?.order, layers.missing.on, layers.front.on, layers.undated.on]) // eslint-disable-line react-hooks/exhaustive-deps
   // the illustrated fire is drawn from the extent of the current step, never from a later one
   const rings = useRef<{ data: Data; field: RingsField } | undefined>(undefined)
-  const fxOn = layers.fx.on
+  const photo = useCase(s => s.photo)
+  const photoTint = useCase(s => s.photoTint ?? 0.05)
+  const fxPreference = useCase(s => s.fxPreference)
+  const fxOn = layers.fx.on && !photo
+  const daylight = layers.surface.on || layers.after.on || layers.land.on || layers.dnbr.on || !!photo
+  const singleOutline = data?.steps.length === 1
+  useEffect(() => {
+    if (!(fxOn || singleOutline) || !data?.steps.length || daylight || base !== 'satellite' || toolFrom(q) === 'twoClocks') return
+    return twilight(engine.map, singleOutline ? 0.46 : 0.58)
+  }, [engine, data?.steps, fxOn, singleOutline, daylight, base, q?.get('tool')]) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (terrainReady && data?.dated && fxPreference == null && !layers.fx.on && !photo &&
+        !layers.surface.on && !layers.after.on && !layers.dnbr.on && !layers.land.on && base === 'satellite' &&
+        !matchMedia('(prefers-reduced-motion: reduce)').matches && toolFrom(q) !== 'twoClocks')
+      set({ layers: { ...layers, fx: { ...layers.fx, on:true } } })
+  }, [terrainReady, data, fxPreference, layers, photo, base, q])
   useEffect(() => {
     if (!data || !fxOn || !data.steps.length) return engine.setFxField(null)
     const at = data.dated ? k : data.steps.length - 1
@@ -600,8 +635,8 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic, animate
     engine.setFxField(rings.current.field.at(at, rec, !data.dated))
   }, [k, data, fxOn, engine])
   useEffect(() => {
-    if (data && go) go({ fx: fxOn ? '1' : undefined }, true)
-  }, [fxOn, data, go])
+    if (data && go) go({ fx: layers.fx.on ? '1' : undefined, render: fxPreference === false ? 'measured' : undefined }, true)
+  }, [layers.fx.on, fxPreference, data, go])
   useEffect(() => {
     // long reconstructions keep only the detections of the last 18 hours on the map
     if (data && data.entry.collection !== 'effis') engine.setThermalClock((clock - data.origin) / H, data.unit === 'hour' ? 18 : Infinity)
@@ -656,9 +691,9 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic, animate
   useEffect(() => {
     if (!data) return
     const vis: [CaseLayer, boolean][] = [
-      ['fx', layers.fx.on && data.steps.length > 0],
+      ['fx', fxOn && data.steps.length > 0],
       ['scar', layers.scar.on],
-      ['front', layers.front.on],
+      ['front', data.dated ? layers.front.on : layers.scar.on],
       ['iso', layers.iso.on],
       ['fire', layers.fire.on],
       ['undated', layers.undated.on],
@@ -670,7 +705,7 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic, animate
       ['compare', layers.compare.on && !!useCase.getState().compare],
     ]
     for (const [id, on] of vis) engine.setCaseVisible(id, on)
-    engine.setCaseOpacity('scar', layers.scar.opacity)
+    engine.setCaseOpacity('scar', photo ? photoTint : layers.scar.opacity)
     engine.setCaseOpacity('fx', layers.fx.opacity)
     engine.setCaseOpacity('sat', layers.sat.opacity)
     engine.setCaseOpacity('pnoa', layers.pnoa.opacity)
@@ -679,7 +714,7 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic, animate
       const url = images[id]
       engine.setImage(id, url && layers[id].on && data.box ? url : null, data.box, layers[id].opacity)
     }
-  }, [layers, images, data, engine, base])
+  }, [layers, images, data, engine, base, fxOn, photo, photoTint])
   useEffect(() => {
     if (data) engine.setExaggeration(layers.terrain.on ? exaggeration : 0)
   }, [exaggeration, layers.terrain.on, data, engine])
@@ -725,7 +760,7 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic, animate
 
   const separateClock = toolFrom(q) === 'twoClocks'
   useEffect(() => {
-    if (separateClock) set({ playing:false, orbit:false, flight:false, hover:null })
+    if (separateClock) set({ playing:false, orbit:false, flight:false, hover:null, observation:undefined, photo:undefined, photoIssue:undefined })
   }, [separateClock])
   // keyboard: space plays, arrows walk the maps (unless the map or a field has focus)
   useEffect(() => {
@@ -744,11 +779,80 @@ function Controller({ engine, row, q, go, base, setBase, back, noMosaic, animate
     return () => window.removeEventListener('keydown', key)
   }, [separateClock])
   // regional orthophotos (Portugal, France, United States) live as long as the record is open
-  return data && !separateClock ? <RegionalOrtho engine={engine} entry={data.entry} base={base ?? 'satellite'} /> : null
+  return data && !separateClock ? <>
+    <RegionalOrtho engine={engine} entry={data.entry} base={base ?? 'satellite'} />
+    <SatelliteOverlay engine={engine} entry={data.entry} frame={data.frame} key={data.entry.id} />
+  </> : null
 }
 
 // ================================================================ stage: everything drawn over the map
+// Manual inspection of a dated optical image. It never advances the clock.
+function SatelliteOverlay({ engine, entry, frame }: {engine: Engine; entry: Entry; frame: Box}) {
+  const side = useCase(s => s.observation)
+  const cache = useRef<Partial<Record<Side,Photo>>>({})
+  useEffect(() => {
+    if (!side) return
+    const c = new AbortController()
+    const timeout = setTimeout(() => c.abort('timeout'), 25000)
+    const load = async () => {
+      const photo = cache.current[side] ?? await fetchPhoto(entry, frame, side, c.signal)
+      c.signal.throwIfAborted()
+      if (!photo) { set({ photoIssue:'absent' }); return }
+      cache.current[side] = photo
+      const [w,s,e,n] = photo.box
+      const map = engine.map
+      // Mark the edge of the acquisition and distinguish the undated base.
+      map.addLayer({ id:'inspection-exterior', type:'background', paint:{'background-color':'#101722','background-opacity':0.54} },'case-missing')
+      map.addSource('inspection-scene', { type:'canvas', canvas: photo.canvas, animate:false, coordinates:[[w,n],[e,n],[e,s],[w,s]] })
+      map.addLayer({ id:'inspection-scene', type:'raster', source:'inspection-scene', paint:{'raster-fade-duration':0} }, 'case-missing')
+      set({photo, photoIssue:undefined, sheet:null, playing:false})
+    }
+    load().catch(() => {
+      if (!c.signal.aborted || c.signal.reason === 'timeout') set({ photoIssue:'failed' })
+    }).finally(() => clearTimeout(timeout))
+    return () => {
+      clearTimeout(timeout)
+      c.abort()
+      const map = engine.map
+      if (map.getLayer('inspection-scene')) map.removeLayer('inspection-scene')
+      if (map.getLayer('inspection-exterior')) map.removeLayer('inspection-exterior')
+      if (map.getSource('inspection-scene')) map.removeSource('inspection-scene')
+    }
+  }, [engine, side, entry, frame])
+  return null
+}
+
+function choosePhoto(observation?: Side) {
+  set({ observation, photo:undefined, photoIssue:undefined })
+}
+function PhotoButtons({ data, locale }: {data: Data; locale: Locale}) {
+  const t = translate(locale)
+  const current = useCase(s => s.observation)
+  const photo = useCase(s => s.photo)
+  const issue = useCase(s => s.photoIssue)
+  const start = data.entry.start
+  if (!start || !crop(data.frame)) return null
+  if (+start.slice(0,4) < 2016) return <p className="fa-muted">Sentinel-2 · {t('Fecha anterior a 2016. Consulta Landsat en Escenas.', 'Before 2016. See Landsat in Satellite scenes.', 'Antes de 2016. Consulte Landsat em Cenas.')}</p>
+  return <div className="fa-history">
+    <div className="fa-line"><b>Sentinel-2</b>
+      <div className="seg">{(['before','after'] as const).map(side =>
+        <button key={side} data-photo={side} className={current === side ? 'on' : ''} aria-pressed={current === side}
+          onClick={() => choosePhoto(current === side ? undefined : side)}>
+          {side === 'before' ? t('Antes','Before','Antes') : t('Después','After','Depois')}
+        </button>)}</div>
+    </div>
+    {current && <div className="fa-history-info" role="status">
+      {photo ? <><a target="_blank" rel="noreferrer" href={photo.scene.url}>{photo.scene.platform} · {photo.scene.time.slice(0,10)} ↗</a> · {Math.floor(100 * photo.usable)}% {t('útil. Gris excluido.', 'usable. Grey excluded.', 'útil. Cinzento excluído.')}</>
+      : issue === 'absent' ? t('Sin una escena con 80 % de píxeles utilizables.', 'No scene with 80% usable pixels.', 'Sem cena com 80% de píxeis úteis.')
+      : issue === 'failed' ? t('Servicio sin respuesta. Prueba de nuevo.', 'Imagery unavailable. Please retry.', 'Serviço indisponível. Tente de novo.')
+      : t('Comprobando nubes y cobertura…', 'Checking clouds and coverage…', 'A verificar nuvens e cobertura…')}
+      <button onClick={() => choosePhoto()} aria-label={t('Cerrar escena','Close scene','Fechar cena')}>×</button>
+    </div>}
+  </div>
+}
+
 function Stage({ engine, locale }: { engine: Engine; locale: Locale }) {
+  const t = translate(locale)
   const flight = useCase(s => s.flight)
   const clock = useCase(s => s.clock)
   const playing = useCase(s => s.playing)
@@ -767,7 +871,8 @@ function Stage({ engine, locale }: { engine: Engine; locale: Locale }) {
   const images = useCase((s) => s.images)
   const surfaceOn = useCase((s) => s.layers.surface.on)
   const afterOn = useCase((s) => s.layers.after.on)
-  const fxOn = useCase((s) => s.layers.fx.on)
+  const photo = useCase(s => s.photo)
+  const fxOn = useCase((s) => s.layers.fx.on) && !photo
   const back = useCase((s) => s.back)
   const go = useCase((s) => s.go)
   const delivery = useCase((s) => s.delivery)
@@ -897,6 +1002,7 @@ function Stage({ engine, locale }: { engine: Engine; locale: Locale }) {
     ? [
         data.entry.credit ? data.entry.source + ' · ' + data.entry.credit + (data.entry.license ? ' (' + data.entry.license + ')' : '') : data.entry.source,
         ...(images.surface || images.after ? [...new Set([scene, after].filter(s => s?.date).map(s => (satellite(s) === 'Landsat' ? 'USGS Landsat ' : 'Contains modified Copernicus Sentinel data ') + s!.date!.slice(0, 4)))] : []),
+        ...(photo ? ['Contains modified Copernicus Sentinel data ' + photo.scene.time.slice(0,4) + ' · Microsoft Planetary Computer'] : []),
         ...(data.hotspots.length || data.profile?.firms?.length ? ['NASA FIRMS (MODIS/VIIRS)'] : []),
         ...(data.context?.weather ? ['ERA5 via Open-Meteo'] : []),
         ...(images.land ? ['ESA WorldCover 2021 (CC BY 4.0)'] : []),
@@ -926,9 +1032,9 @@ function Stage({ engine, locale }: { engine: Engine; locale: Locale }) {
                   : `Map ${(data.order?.[k] ?? k) + 1} of ${data.steps.length} · ${delivery ? 'delivered' : 'acquired'} ${stamp(activeTimes(data, delivery)[k])} UTC`}
             </span>
           ) : (
-            <span className="pill">{data.steps.length ? 'One mapped perimeter · ' + range(data.entry) : 'Location only · no outline published'}</span>
+            <span className="pill">{data.steps.length ? t('Perímetro único', 'One mapped perimeter', 'Perímetro único') + ' · ' + range(data.entry) : t('Solo ubicación, sin perímetro','Location only · no outline published','Só localização, sem perímetro')}</span>
           )}
-          {sceneShown ? (
+          {photo ? <button className="pill fa-scene-date" onClick={() => choosePhoto()}>{photo.scene.platform} · {photo.scene.time.slice(0,10)} ×</button> : sceneShown ? (
             <span className="pill fa-scene-date" title={visibleScene?.products?.join(', ')}>
               {satellite(visibleScene)}{!(afterOn && after?.date) && (scene?.dates?.length ?? 0) > 1 ? ' composite · to ' : ' · '}
               {when(visibleScene!.date!)} · {afterOn && after?.date ? 'after' : scene?.relation === 'reference' ? 'reference scene' : 'before the fire'}
@@ -936,21 +1042,10 @@ function Stage({ engine, locale }: { engine: Engine; locale: Locale }) {
           ) : null}
         </div>
       )}
-      {data && fxOn && data.steps.length > 0 && (
+      {data && phone && fxOn && data.steps.length > 0 && (
         <div className={'fa-fx-note' + (phone ? ' compact' : '') + (sceneShown ? ' below-scene' : '')} role="note" title={FX_NOTE(data)}>
           <Icon name="flame" size={11} />
-          {/* on a phone the label stays on one line beside the banner, so it never covers the fire it describes */}
-          <span>
-            {phone ? (
-              <>
-                <b>Illustration</b> · not observed behaviour
-              </>
-            ) : (
-              <>
-                <b>Illustration</b> of {data.dated ? "this step's mapped extent" : 'the mapped perimeter'} · not observed fire behaviour
-              </>
-            )}
-          </span>
+          <span><b>{t('Fuego ilustrado','Fire illustration','Fogo ilustrado')}</b></span>
           <button aria-label="Turn off the illustrated fire" onClick={() => setLayer('fx', { on: false })}>
             <Icon name="x" size={11} />
           </button>
@@ -967,7 +1062,7 @@ function Stage({ engine, locale }: { engine: Engine; locale: Locale }) {
           </button>
         </div>
       )}
-      {data && !phone && <Legend data={data} />}
+      {data && !phone && <Legend data={data} locale={locale} />}
       {hover && data && !phone && <CaseTip h={hover} data={data} />}
       {data && flight ? (
         <Suspense fallback={<button className="fa-opening" onClick={closeFlight}>Cancel virtual flight</button>}>
@@ -1002,25 +1097,34 @@ function Compass({ engine }: { engine: Engine }) {
   )
 }
 
-function Legend({ data }: { data: Data }) {
+function Legend({ data, locale }: { data: Data; locale: Locale }) {
+  const t = translate(locale)
+  const scar = useCase(s => s.layers.scar.on)
+  const front = useCase(s => s.layers.front.on)
   const fire = useCase((s) => s.layers.fire.on) && (data.hotspots.length > 0 || !!data.profile?.firms?.length)
   const undatedOn = useCase((s) => s.layers.undated.on)
   const land = useCase((s) => s.layers.land.on && !!s.images.land)
   const dnbr = useCase((s) => s.layers.dnbr.on && !!s.images.dnbr)
-  const fx = useCase((s) => s.layers.fx.on)
+  const fx = useCase(s => s.layers.fx.on && !s.photo)
   if (!data.steps.length) return null
   return (
     <div className="fa-legend" aria-label="Legend">
       {fx ? (
         <>
-          <div className="fa-legend-h">Illustration</div>
-          <div className="fa-legend-row">
-            <i className="char" /> {data.dated ? 'Burned by this step' : 'Mapped perimeter'}
+          <div className="fa-fx-note fa-legend-h" role="note" title={FX_NOTE(data)}>
+            <Icon name="flame" size={12} />
+            <b>{t('Fuego ilustrado','Fire illustration','Fogo ilustrado')}</b>
+            <button aria-label="Turn off the illustrated fire" onClick={() => setLayer('fx', { on: false })}>
+              <Icon name="x" size={11} />
+            </button>
           </div>
-          <div className="fa-legend-row">
-            <i className="glow" /> {data.dated ? 'Glow on the newest mapped edge' : 'Glow along the outline'}
-          </div>
-          <div className="fa-legend-note">Not observed intensity, spread or smoke</div>
+          {scar && <div className="fa-legend-row">
+            <i className="char" /> {data.dated ? t('Área en este paso','Burned by this step','Área neste passo') : t('Perímetro','Mapped perimeter','Perímetro')}
+          </div>}
+          {(data.dated ? front : scar) && <div className="fa-legend-row">
+            <i className="glow" /> {data.dated ? t('Borde más reciente','Newest mapped edge','Limite mais recente') : t('Contorno ilustrado','Glow along the outline','Contorno ilustrado')}
+          </div>}
+          <div className="fa-legend-note">{t('Sin medida de intensidad o velocidad','No observed intensity or spread rate','Sem medição de intensidade ou velocidade')}</div>
         </>
       ) : data.dated ? (
         <>
@@ -1031,12 +1135,12 @@ function Legend({ data }: { data: Data }) {
             <span>{day(data.times[data.times.length - 1])}</span>
           </div>
         </>
-      ) : (
+      ) : scar && (
         <div className="fa-legend-row">
-          <i style={{ background: RAMP[3][1] }} /> Mapped perimeter
+          <i className="char" /> {t('Perímetro cartografiado','Mapped perimeter','Perímetro cartografado')}
         </div>
       )}
-      {data.dated && !fx && (
+      {data.dated && !fx && front && (
         <div className="fa-legend-row">
           <i className="front" /> {data.unit === 'hour' ? 'Edge at this hour' : data.unit === 'day' ? 'Edge on this day' : 'Newest map'}
         </div>
@@ -1048,7 +1152,7 @@ function Legend({ data }: { data: Data }) {
       )}
       {fire && (
         <div className="fa-legend-row">
-          <i className="fire" /> Satellite detection
+          <i className="fire" /> {t('Detección por satélite','Satellite detection','Deteção por satélite')}
         </div>
       )}
       {land && (
@@ -1148,7 +1252,7 @@ function CaseControls({ engine, phone, locale }: { engine: Engine; phone: boolea
   const data = useCase((s) => s.data)
   const ex = useCase((s) => s.exaggeration)
   const terrainOn = useCase((s) => s.layers.terrain.on)
-  const fx = useCase((s) => s.layers.fx.on)
+  const fx = useCase(s => s.layers.fx.on && !s.photo)
   useEffect(() => {
     const f = () => setPitch(engine.map.getPitch())
     engine.map.on('pitch', f)
@@ -1156,7 +1260,7 @@ function CaseControls({ engine, phone, locale }: { engine: Engine; phone: boolea
       engine.map.off('pitch', f)
     }
   }, [engine])
-  const frame = () => data && engine.flyToBox(data.frame, { pitch: Math.max(45, pitch), bearing: engine.map.getBearing(), maxZoom: 16, duration: 1400, extra: 36 })
+  const frame = () => data && engine.flyToBox(data.frame, { focus: true, pitch: Math.max(45, pitch), bearing: engine.map.getBearing(), maxZoom: 16, duration: 1400, extra: 36 })
   const full = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch?.(() => {})
   const exs = [1, 1.6, 2.5, 3.5]
   return (
@@ -1702,19 +1806,24 @@ function Single({ data, phone, engine, locale }: { data: Data; phone: boolean; e
         <div className="kpis fa-kpis">
           <div>
             <div className="v">{prof?.areaHa != null ? num(prof.areaHa, prof.areaHa < 10 ? 2 : prof.areaHa < 100 ? 1 : 0) + ' ha' : e.ha ? haShort(e.ha) : '—'}</div>
-            <div className="l">{prof?.areaHa != null ? 'Geometry area · EFFIS ' + n(e.ha) + ' ha rounded' : last ? 'Mapped area' : 'Reported area'}</div>
+            <div className="l">{prof?.areaHa != null ? phone ? t('Área medida','Geometry area','Área medida') : t('Área medida · EFFIS ≈ ', 'Geometry area · EFFIS ', 'Área medida · EFFIS ≈ ') + n(e.ha) + (locale === 'en' ? ' ha rounded' : ' ha') : last ? t('Área cartografiada', 'Mapped area', 'Área cartografada') : t('Área publicada', 'Reported area', 'Área publicada')}</div>
           </div>
           <div>
             <div className="v">{perim ? (perim < 1 ? num(perim * 1000) + ' m' : num(perim, perim < 10 ? 1 : 0) + ' km') : '—'}</div>
-            <div className="l">{prof?.perimeterM != null ? 'Geodesic perimeter' : 'Perimeter of the outline'}</div>
+            <div className="l">{prof?.perimeterM != null ? t('Perímetro geodésico','Geodesic perimeter','Perímetro geodésico') : t('Longitud del contorno','Perimeter of the outline','Comprimento do contorno')}</div>
           </div>
           <div>
-            <div className="v fa-v-date">{prof?.first ? published(prof.first) : range(e)}</div>
-            <div className="l">{e.collection === 'world' ? 'MODIS burn dates' : e.collection === 'effis' ? (prof?.first ? 'First satellite mapping · no zone' : 'Satellite mapping dates') : 'Dates in the source'}</div>
+            <div className="v fa-v-date">{prof?.first ? published(prof.first, true) : range(e)}</div>
+            <div className="l">{e.collection === 'world' ? 'MODIS burn dates' : e.collection === 'effis' ? (prof?.first ? isMidnight(prof.first) ? t('Primer mapa EFFIS','First EFFIS map','Primeiro mapa EFFIS') : t('Primer mapa EFFIS · zona horaria sin indicar','First EFFIS map · time zone unknown','Primeiro mapa EFFIS · fuso desconhecido') : t('Cartografía satelital','Satellite mapping dates','Cartografia de satélite')) : t('Fechas publicadas','Dates in the source','Datas publicadas')}</div>
           </div>
           <div>
-            <div className="v fa-v-src">{e.source.split(' · ')[0]}</div>
-            <div className="l">Source</div>
+            {prof?.firms ? <>
+              <div className="v">{n(prof.firms.reduce((sum,row) => sum + row[1],0))}</div>
+              <div className="l">{t('Detecciones FIRMS · total','FIRMS detections · total','Deteções FIRMS · total')}</div>
+            </> : <>
+              <div className="v fa-v-src">{e.source.split(' · ')[0]}</div>
+              <div className="l">{t('Fuente','Source','Fonte')}</div>
+            </>}
           </div>
         </div>
         <GroundStrip {...{engine, locale, phone, fireOn}} entry={e} frame={data.frame} profile={prof} />
@@ -1724,7 +1833,7 @@ function Single({ data, phone, engine, locale }: { data: Data; phone: boolean; e
           {prof?.firms?.length ? t('Los puntos son detecciones dentro de la huella final. Su relación con el incendio es incierta.', 'Points show detections within the final outline. Their link to this fire is uncertain.', 'Os pontos são deteções dentro do perímetro final. A ligação ao incêndio é incerta.') :
             prof?.first ? t('La fecha de EFFIS indica cartografía, no ignición.', 'EFFIS dates refer to mapping, not ignition.', 'A data EFFIS indica cartografia, não ignição.') : null}
           {data.scene && t(' Imágenes Sentinel-2 en Capas.', ' Sentinel-2 pair in Layers.', ' Imagens Sentinel-2 em Camadas.')}
-          {e.notes && <span className="fa-single-src"> {e.notes}</span>}
+          {e.notes && (!prof?.cover || (prof.naturaPct != null && (prof.naturaPct > 100 || prof.naturaPct < 0))) && <span className="fa-single-src"> {e.notes}</span>}
         </p>
         <div className="btnrow">
           {e.sequence && (
@@ -1742,11 +1851,11 @@ function Single({ data, phone, engine, locale }: { data: Data; phone: boolean; e
             </a>
           )}
           {e.url && <a className="btn-ghost" href={e.url} target="_blank" rel="noreferrer">
-            Source ↗
+            {t('Fuente','Source','Fonte')} ↗
           </a>}
           {phone && (
             <button className="btn-ghost" onClick={() => set({ sheet: sheet ? null : 'layers' })}>
-              Layers & details
+              {t('Capas y detalles','Layers & details','Camadas e detalhes')}
             </button>
           )}
         </div>
@@ -1812,7 +1921,7 @@ function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
       ) : sheet === 'events' ? (
         <Events data={data} flat />
       ) : (
-        <TabBody tab={sheet as Tab} data={data} engine={engine} />
+        <TabBody tab={sheet as Tab} data={data} engine={engine} locale={locale} />
       )
     return (
       <div className={'fa-psheet' + (tool ? ' tool-map' + (expanded?' expanded':'') : '')} role="dialog" aria-label="Details">
@@ -1848,16 +1957,16 @@ function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
           ))}
       </div>
       {bar}
-      <div className="scroll" key={tool ?? tab}>{active ?? (data ? <TabBody tab={research || tab === 'about' ? tab : 'layers'} data={data} engine={engine} /> : <div className="fa-skel tall" />)}</div>
+      <div className="scroll" key={tool ?? tab}>{active ?? (data ? <TabBody tab={research || tab === 'about' ? tab : 'layers'} data={data} engine={engine} locale={locale} /> : <div className="fa-skel tall" />)}</div>
     </aside>
   )
 }
 
-function TabBody({ tab, data, engine }: { tab: Tab; data: Data; engine: Engine }) {
+function TabBody({ tab, data, engine, locale }: { tab: Tab; data: Data; engine: Engine; locale: Locale }) {
   if (tab === 'analysis') return <AnalysisTab data={data} />
   if (tab === 'evidence') return <EvidenceTab data={data} engine={engine} />
   if (tab === 'about') return <AboutTab data={data} />
-  return <LayersTab data={data} />
+  return <LayersTab data={data} locale={locale} />
 }
 
 function Section({ title, sub, badge, children, act, className }: { title: ReactNode; sub?: ReactNode; badge?: string; children: ReactNode; act?: ReactNode; className?: string }) {
@@ -1882,8 +1991,10 @@ const FX_NOTE = (d: Data) =>
   ' Flame size, flicker, glow and embers are not observations: no intensity, rate or direction of spread, smoke or timing is shown.'
 
 function LayerRow({ id, label, swatch, available = true, slider = true, note }: { id: LayerKey; label: ReactNode; swatch: string; available?: boolean; slider?: boolean; note?: string }) {
-  const l = useCase((s) => s.layers[id])
-  const on = l.on && available
+  const layer = useCase(s => s.layers[id])
+  const tint = useCase(s => s.photo ? (s.photoTint ?? 0.05) : null)
+  const l = tint != null && id === 'scar' ? { ...layer, opacity:tint } : layer
+  const on = l.on && available && !(tint != null && id === 'fx')
   return (
     <label className={'layer' + (on ? '' : ' off') + (slider ? '' : ' toggle') + (available ? '' : ' na')} title={note}>
       <input type="checkbox" className="cb" checked={on} disabled={!available} onChange={(e) => setLayer(id, { on: e.target.checked })} />
@@ -1901,7 +2012,7 @@ function LayerRow({ id, label, swatch, available = true, slider = true, note }: 
   )
 }
 
-function LayersTab({ data }: { data: Data }) {
+function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
   const images = useCase((s) => s.images)
   const base = useCase((s) => s.base)
   const setBase = useCase((s) => s.setBase)
@@ -1938,6 +2049,7 @@ function LayersTab({ data }: { data: Data }) {
           />
         )}
         <RegionalOrthoControl entry={data.entry} />
+        {!data.scene && !images.surface && !images.after && <PhotoButtons data={data} locale={locale} />}
         {(research || data.unit === 'hour' || !!data.scene?.before) && (
           <LayerRow
             id="surface"
@@ -1955,7 +2067,7 @@ function LayersTab({ data }: { data: Data }) {
             available={!!images.after}
           />
         )}
-        {data.steps.length > 0 && <LayerRow id="scar" label={data.unit === 'day' ? 'Burned cells by day' : data.dated ? 'Burned area' : 'Mapped perimeter'} swatch={data.dated ? rampCss : RAMP[3][1]} />}
+        {data.steps.length > 0 && <LayerRow id="scar" label={data.unit === 'day' ? 'Burned cells by day' : data.dated ? 'Burned area' : 'Mapped perimeter'} swatch={data.dated ? rampCss : 'linear-gradient(125deg,#453332,#a68968)'} />}
         {data.dated && <LayerRow id="front" label={data.unit === 'hour' ? 'Edge at this hour' : data.unit === 'day' ? 'Edge on this day' : 'Newest map outline'} swatch="linear-gradient(90deg,#ff6a1a,#ffe7b5,#ff6a1a)" slider={false} />}
         {data.dated && data.unit === 'map' && <LayerRow id="iso" label="Earlier map outlines" swatch="repeating-linear-gradient(0deg,#3b2a20 0 5px,#ffd9a0 5px 6px)" slider={false} />}
         {data.steps.length > 0 && (
@@ -2058,7 +2170,9 @@ const EFFIS_EXPORT_DL = 'https://github.com/aleetreny/fireline-atlas/releases/do
 const EFFIS_ZIPS = new Set(['281119'])
 const hhmm = (v: number) => pad2(Math.floor(v / 100)) + ':' + pad2(v % 100)
 /** '2025-09-10 12:27:00' → '10 Sep 2025 · 12:27' (as published, no time zone) */
-const published = (t: string | null) => (t ? dmy(t) + (t.length > 10 ? ' · ' + t.slice(11, 16) : '') : '—')
+// Preserve EFFIS midnight source stamps in the detailed record. They may be date-only.
+const isMidnight = (t: string) => t.length === 10 || /^[T ]00:00(?::00(?:\.0+)?)?Z?$/.test(t.slice(10))
+const published = (t: string | null, brief = false) => (t ? dmy(t) + (t.length > 10 && !(brief && isMidnight(t)) ? ' · ' + t.slice(11, 16) : '') : '—')
 const metres = (m: number | null) => (m == null ? '—' : m < 1000 ? num(m) + ' m' : num(m / 1000, m < 10000 ? 2 : 1) + ' km')
 function saveJson(name: string, value: unknown) {
   const a = document.createElement('a')

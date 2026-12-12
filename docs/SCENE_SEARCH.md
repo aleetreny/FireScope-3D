@@ -8,6 +8,19 @@ Informe generado de verificación en vivo: `data/cache/scene-search/REPORT.md` y
 
 El atlas muestra una ortofoto nacional o el mosaico Sentinel-2 2016 como referencia geográfica de fondo y solo dispone de pares procesados antes/después para una fracción de los incendios. Para los millones de registros restantes, `sceneSearch.ts` permite que el navegador consulte **bajo demanda** (solo cuando el usuario lo solicita) archivos STAC públicos y sin clave, devolviendo hasta **3 escenas anteriores** y **3 escenas posteriores** a las fechas del incendio para cualquier coordenada `(lon, lat)` del planeta desde el **25 de julio de 1972** hasta hoy.
 
+## Ver una escena en el terreno
+
+El control **Antes / Después** es independiente del buscador de miniaturas. Para fichas fechadas desde 2016, `sceneLayer.ts` solicita bajo demanda un recorte georreferenciado de Sentinel-2 L2A. Las ortofotos de referencia pueden corresponder a otro año. El visor identifica cada adquisición histórica por plataforma, fecha y enlace al producto.
+
+1. `sentinelCandidates` busca en el catálogo de Planetary Computer durante los 45 días anteriores al inicio o posteriores al final del intervalo documentado. Excluye los días del propio intervalo. Prueba hasta ocho candidatos por lado. El buscador independiente conserva la posibilidad de consultar Landsat y Earth Search.
+2. La vista usa un recorte cuadrado en EPSG:3857 de unos 2 a 112 km de lado, con un máximo de 1.280 píxeles. Las dos fechas comparten encuadre. Si el recorte cruza el antimeridiano, queda fuera de Mercator o excede el tamaño máximo, el usuario puede consultar las escenas por separado.
+3. El navegador pide la clasificación SCL y después, si alcanza el umbral, la imagen RGB del mismo producto. Acepta píxeles opacos con SCL 4, 5 o 6. Hace falta al menos un 80 % útil sobre **todo el recorte**. Un incendio pequeño puede quedar cubierto por nubes aunque el recorte pase la prueba. No se combinan fechas para rellenar huecos.
+4. La primera escena válida se coloca sobre el relieve. Las zonas excluidas se marcan en gris. El fundido del 10 % exterior queda fuera del encuadre del incendio. El porcentaje se calcula antes del fundido. El aviso de servicio inaccesible se distingue de la ausencia de un candidato válido. Los cambios de color por sí solos no acreditan severidad.
+
+En Losse (`effis-14935`) la consulta de control encontró una adquisición posterior del 15 de marzo de 2018 con 97 % útil. Ninguna de las ocho candidatas anteriores alcanzó el umbral. La disponibilidad y el orden pueden variar si el proveedor reprocesa su archivo.
+
+Las pruebas de recorte, máscara y bordes se ejecutan desde `frontend/` con `node --experimental-strip-types --test src/atlas/sceneLayer.test.mjs`.
+
 ## Contrato fijo para la integración en el dashboard
 
 ```ts

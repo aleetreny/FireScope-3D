@@ -133,7 +133,7 @@ function Passes({ engine, profile, id, locale, fireOn }: Pick<Props, 'engine'|'l
     {size > 1 && <div className="fg-controls">
       <button type="button" aria-label={playing ? t('Pausar detecciones', 'Pause detections', 'Pausar deteções') : t('Reproducir detecciones', 'Play detections', 'Reproduzir deteções')}
         disabled={!fireOn} onClick={() => { if (position === size - 1) move(0); run(!playing) }}>{playing ? 'Ⅱ' : '▶'}</button>
-      <input aria-label={t('Minuto observado', 'Observed minute', 'Minuto observado')} aria-valuetext={label}
+      <input className="rng" aria-label={t('Minuto observado', 'Observed minute', 'Minuto observado')} aria-valuetext={label}
         type="range" min={0} max={size-1} value={position} onChange={e => { run(false); move(+e.target.value) }} />
       <span>{position+1} / {size}</span>
     </div>}

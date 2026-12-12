@@ -519,7 +519,7 @@ export class Engine {
       [t, b] = fit(top, bottom, h)
     return { top: t, right: r, bottom: b, left: l }
   }
-  flyToBox(box: Box, opts: { pitch?: number; bearing?: number; maxZoom?: number; duration?: number; extra?: number } = {}) {
+  flyToBox(box: Box, opts: { pitch?: number; bearing?: number; maxZoom?: number; duration?: number; extra?: number; focus?: boolean } = {}) {
     const [w, s, e, n] = box
     const map = this.map
     map.off('moveend', this.settle)
@@ -528,14 +528,20 @@ export class Engine {
     this.settleTries = 2
     // An immediate fit (direct link or reduced motion) emits moveend
     // synchronously. Never leave a fit listener on the next user flight.
+    const options = {
+      padding: this.pad(opts.extra ?? 40), pitch: opts.pitch ?? map.getPitch(), bearing: opts.bearing ?? map.getBearing(),
+      maxZoom: opts.maxZoom ?? 15.5, duration: reduced() ? 0 : (opts.duration ?? 2600), essential: true, curve: 1.5,
+    }
+    // The planar fit leaves much of the stage empty when pitched. Recover some
+    // of that space only on wide displays with room at both sides of the fire.
+    const size = map.getContainer()
+    const focus = opts.focus && size.clientWidth > 850 && size.clientWidth > size.clientHeight * 1.4
+    const camera = focus && map.cameraForBounds([[w,s],[e,n]], options)
     map.once('moveend', this.settle)
-    map.fitBounds(
-      [
-        [w, s],
-        [e, n],
-      ],
-      { padding: this.pad(opts.extra ?? 40), pitch: opts.pitch ?? map.getPitch(), bearing: opts.bearing ?? map.getBearing(), maxZoom: opts.maxZoom ?? 15.5, duration: reduced() ? 0 : (opts.duration ?? 2600), essential: true, curve: 1.5 },
-    )
+    if (camera && camera.zoom != null) {
+      const zoom = Math.min(options.maxZoom, camera.zoom + 0.4)
+      map.flyTo({ ...camera, zoom, pitch: options.pitch, bearing: options.bearing, duration: options.duration, essential: true, curve: options.curve })
+    } else map.fitBounds([[w,s],[e,n]], options)
   }
   private settleBox?: Box
   private settleTries = 0
@@ -595,7 +601,8 @@ export class Engine {
   private caseRank: 'i' | 'deliveryRank' = 'i'
   private scarColor(): ExpressionSpecification {
     const ramp: ExpressionSpecification = ['interpolate', ['linear'], ['get', this.caseRank === 'i' ? 'f' : 'fd'], ...RAMP.flat()]
-    return ['interpolate', ['linear'], ['coalesce', ['feature-state', 'fresh'], 0], 0, ramp, 1, '#fff0b8']
+    return ['case', ['==', ['get', 'outline'], true], '#291c1a',
+      ['interpolate', ['linear'], ['coalesce', ['feature-state', 'fresh'], 0], 0, ramp, 1, '#fff0b8']]
   }
   private addCaseLayers() {
     const map = this.map
@@ -614,7 +621,7 @@ export class Engine {
       source: 'case',
       filter: ['<=', ['get', 'i'], -1],
       layout: { 'fill-sort-key': ['-', 0, ['get', 'i']] },
-      paint: { 'fill-color': this.scarColor(), 'fill-opacity': 0.8, 'fill-antialias': true },
+      paint: { 'fill-color': this.scarColor(), 'fill-opacity': 0.8, 'fill-opacity-transition': {duration:0}, 'fill-antialias': true },
     }, fills)
     map.addLayer({ id: 'case-iso', type: 'line', source: 'case', filter: ['<', ['get', 'i'], -1], paint: { 'line-color': '#ffd9a0', 'line-width': ['interpolate', ['linear'], ['zoom'], 8, 0.4, 14, 1.1], 'line-opacity': 0.55 } }, below)
     map.addLayer({ id: 'case-undated', type: 'fill', source: 'case-undated', layout: { visibility: 'none' }, paint: { 'fill-color': '#62cce4', 'fill-opacity': 0.5, 'fill-outline-color': '#a9eeff' } }, fills)
@@ -629,6 +636,14 @@ export class Engine {
     const age: ExpressionSpecification = ['-', 0, ['get', 'h']]
     map.addLayer({ id: 'case-fire-glow', type: 'circle', source: 'case-fire', filter: ['<=', ['get', 'h'], -1e9], paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 7, 14, 22], 'circle-color': '#ff7a1c', 'circle-blur': 1, 'circle-opacity': ['interpolate', ['linear'], age, 0, 0.75, 6, 0.3, 24, 0], 'circle-pitch-alignment': 'map' } })
     map.addLayer({
+      id: 'case-fire-ring', type: 'circle', source: 'case-fire', filter: ['<=', ['get', 'h'], -1e9],
+      paint: {
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, 4, 14, 9],
+        'circle-opacity': 0, 'circle-stroke-color': '#ffce85', 'circle-stroke-width': 1.2,
+        'circle-pitch-alignment': 'viewport', 'circle-pitch-scale': 'viewport',
+      },
+    })
+    map.addLayer({
       id: 'case-fire',
       type: 'circle',
       source: 'case-fire',
@@ -639,7 +654,7 @@ export class Engine {
         'circle-opacity': ['interpolate', ['linear'], age, 0, 1, 48, 0.55],
         'circle-stroke-color': 'rgba(40,12,4,0.65)',
         'circle-stroke-width': 0.6,
-        'circle-pitch-alignment': 'map',
+        'circle-pitch-alignment': 'viewport', 'circle-pitch-scale': 'viewport',
       },
     })
   }
@@ -689,7 +704,7 @@ export class Engine {
       const f = steps.length > 1 ? (Number.isFinite(t1 - t0) && t1 > t0 ? (Date.parse(s.time) - t0) / (t1 - t0) : i / (steps.length - 1)) : 0.85
       const polys = polygons(s.rings)
       const axis = delivered && order ? { deliveryRank: order.indexOf(i), fd: (delivered[i] - first) / (span || 1) } : {}
-      if (polys.length) features.push({ type: 'Feature', id: i, properties: { i, f, ...axis }, geometry: { type: 'MultiPolygon', coordinates: polys } })
+      if (polys.length) features.push({ type: 'Feature', id: i, properties: { i, f, outline: steps.length === 1, ...axis }, geometry: { type: 'MultiPolygon', coordinates: polys } })
     })
     src.setData({ type: 'FeatureCollection', features })
     this.caseSteps = steps.length
@@ -736,7 +751,7 @@ export class Engine {
       iso: ['case-iso'],
       undated: ['case-undated'],
       missing: ['case-missing'],
-      fire: ['case-fire', 'case-fire-glow'],
+      fire: ['case-fire', 'case-fire-glow', 'case-fire-ring'],
       compare: ['case-cmp', 'case-cmp-fill'],
       surface: ['case-surface'],
       after: ['case-after'],
@@ -797,7 +812,7 @@ export class Engine {
     if (map.getSource('case-mask')) map.removeSource('case-mask')
     map.addSource('case-mask', { type: 'canvas', canvas, coordinates, animate: false })
     // above every draped image, under the vector burn and the hillshade
-    map.addLayer({ id: 'case-mask', type: 'raster', source: 'case-mask', paint: { 'raster-fade-duration': 0, 'raster-opacity': opacity, 'raster-resampling': 'linear' } }, 'case-scar')
+    map.addLayer({ id: 'case-mask', type: 'raster', source: 'case-mask', paint: { 'raster-fade-duration': 0, 'raster-opacity': opacity, 'raster-opacity-transition': {duration:0}, 'raster-resampling': 'linear' } }, 'case-scar')
     if (this.fx.enabled || this.caseVis.scar === false) map.setLayoutProperty('case-mask', 'visibility', 'none')
   }
   /** Illustrated fire: its char and contour replace the scientific fill, edge and bitmap while it is on. */
@@ -833,8 +848,8 @@ export class Engine {
     if (this.map.getLayer('case-fire')) {
       this.map.setPaintProperty('case-fire', 'circle-radius', [
         'interpolate', ['linear'], ['zoom'],
-        8, ['interpolate', ['linear'], ['get', 'frp'], 0, 1.6 * scale, 100, 3.2 * scale],
-        14, ['interpolate', ['linear'], ['get', 'frp'], 0, 4 * scale, 100, 8 * scale],
+        8, ['interpolate', ['linear'], ['get', 'frp'], 0, 1.2 * scale, 100, 2.1 * scale],
+        14, ['interpolate', ['linear'], ['get', 'frp'], 0, 2 * scale, 100, 4 * scale],
       ])
       // dense pixel grids read as heat at regional scale; single dots come back when zoomed in
       this.map.setPaintProperty('case-fire-glow', 'circle-radius', ['interpolate', ['linear'], ['zoom'], 8, this.fireDense ? 4 : 7, 14, this.fireDense ? 12 : 22])
@@ -867,8 +882,9 @@ export class Engine {
     if (lo !== this.fireCount || from !== this.fireFrom) {
       this.fireCount = lo
       this.fireFrom = from
-      map.setFilter('case-fire', ['all', ['>=', ['get', 'i'], from], ['<', ['get', 'i'], lo]])
-      map.setFilter('case-fire-glow', ['all', ['<', ['get', 'i'], lo], ['>', ['get', 'h'], hours - 24]])
+      for (const layer of ['case-fire', 'case-fire-ring', 'case-fire-glow']) {
+        map.setFilter(layer, ['all', ['>=', ['get', 'i'], from], ['<', ['get', 'i'], lo]])
+      }
     }
     map.setPaintProperty('case-fire', 'circle-color', ['interpolate', ['linear'], age, 0, '#fff3b0', 3, '#ffb02e', 12, '#e0461c', 36, '#7a3418'])
     const fade: ExpressionSpecification = ['interpolate', ['linear'], age, 0, 1, 24, 0.75, 72, 0.22]
@@ -876,6 +892,8 @@ export class Engine {
     const glow: ExpressionSpecification = this.fireDense ? ['interpolate', ['linear'], age, 0, 0.2, 4, 0.08, 12, 0] : ['interpolate', ['linear'], age, 0, 0.75, 6, 0.3, 24, 0]
     map.setPaintProperty('case-fire', 'circle-opacity', this.fireDense ? ['interpolate', ['linear'], ['zoom'], 10.8, 0, 12.4, fade] : fade)
     map.setPaintProperty('case-fire', 'circle-stroke-opacity', this.fireDense ? ['interpolate', ['linear'], ['zoom'], 10.8, 0, 12.4, ring] : ring)
+    map.setPaintProperty('case-fire-ring', 'circle-stroke-opacity', this.fireDense || lo - from > 300
+      ? ['interpolate', ['linear'], ['zoom'], 12.4, 0, 14.5, ring] : ring)
     map.setPaintProperty('case-fire-glow', 'circle-opacity', glow)
     return lo
   }

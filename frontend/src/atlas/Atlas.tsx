@@ -82,7 +82,7 @@ export default function Atlas() {
       for (const key of ['aoi','axis','cutoff']) next.delete(key)
     }
     if ('case' in changes && changes.case !== next.get('case')) {
-      for (const key of ['time','t','step','tool','tab','fx','clock','against','aoi','cutoff','axis']) next.delete(key)
+      for (const key of ['time','t','step','tool','tab','fx','render','clock','against','aoi','cutoff','axis']) next.delete(key)
     }
     for (const [key, value] of Object.entries(changes)) {
       if (value == null || value === '') next.delete(key)
@@ -176,7 +176,7 @@ export default function Atlas() {
         location.assign('?incident=' + p.incident)
         return
       }
-      go({ case: p.id, fx: p.steps > 0 ? '1' : undefined, gy: p.year ? String(p.year) : undefined, pick: undefined, step: undefined, t: undefined, against: undefined, clock: undefined })
+      go({ case: p.id, gy: p.year ? String(p.year) : undefined, pick: undefined, step: undefined, t: undefined, against: undefined, clock: undefined })
     },
     [go],
   )
@@ -315,7 +315,7 @@ export default function Atlas() {
       </div>
       {inCase && !unlocated && engine && ready && (
         <Suspense fallback={null}>
-          <CaseView slot="controller" noMosaic={status?.imagery==='fallback'} engine={engine} animate={animateCase} row={selected} q={q} go={go} base={base} setBase={setBase} back={back} />
+          <CaseView slot="controller" terrainReady={status?.terrain==='ok'} noMosaic={status?.imagery==='fallback'} engine={engine} animate={animateCase} row={selected} q={q} go={go} base={base} setBase={setBase} back={back} />
         </Suspense>
       )}
     </div>

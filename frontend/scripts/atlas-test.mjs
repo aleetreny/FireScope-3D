@@ -363,7 +363,7 @@ try {
   await burned.locator('input[type=checkbox]').check()
   await checkIllustration(page, false)
   await page.getByRole('button', { name: '2D' }).click()
-  await page.getByRole('button', { name: '3D' }).click()
+  await page.getByRole('button', { name: '3D', exact: true }).click()
   // analysis: one row per map
   await page.getByRole('tab', { name: 'Analysis' }).click()
   await page.waitForURL(/tab=analysis/)
@@ -604,7 +604,7 @@ try {
   await page.getByText(/Degenerate source geometry/).waitFor()
   await page.goto(url + '?atlas=effis&case=effis-269636')
   await page.getByText(/outside 0–100%/).waitFor()
-  await page.goto(url + '?atlas=europe&case=ourense&clock=delivery&time=2025-08-26T22:30:00Z')
+  await page.goto(url + '?atlas=europe&case=ourense&clock=delivery&time=2025-08-26T22:30:00Z&render=measured')
   await caseReady(page)
   await page.locator('.fa-clock button[aria-pressed=true]', { hasText: 'Delivered' }).waitFor()
   // The eighth acquisition was delivered fourth. The seventh was not

@@ -720,6 +720,7 @@ function rankCandidates(
   refMs: number,
   windowStartMs: number,
   windowEndMs: number,
+  limit = MAX_PER_SIDE,
 ): Scene[] {
   const byDayAndConstellation = new Map<string, Candidate>()
 
@@ -824,7 +825,7 @@ function rankCandidates(
   }
 
   const ranked = [...byDay.values()].sort(compareCandidates)
-  return ranked.slice(0, MAX_PER_SIDE).map((c) => c.scene)
+  return ranked.slice(0, limit).map((c) => c.scene)
 }
 
 function isBetterSameDayTile(a: Candidate, b: Candidate): boolean {
@@ -1035,4 +1036,19 @@ export async function searchScenes(
       },
     )
   })
+}
+
+// Keep the registered terrain layers separate from the mixed-sensor catalogue.
+// Only a verified Sentinel L2A item can supply the co-registered SCL and RGB pair.
+export async function sentinelCandidates(query: SceneQuery, side: Side, signal: AbortSignal) {
+  const lon = normalizeLon(query.lon), lat = normalizeLat(query.lat)
+  const start = parseIsoBound(query.start), end = parseIsoBound(query.end)
+  if (lon == null || lat == null || !start || !end || start.startMs < Date.UTC(2016,0,1)) return []
+  const first = Math.min(start.startMs, end.startMs), last = Math.max(start.endMs, end.endMs)
+  const before = side === 'before'
+  const from = before ? first - 45 * DAY_MS : last + 1
+  const to = Math.min(Date.now(), before ? first - 1 : last + 45 * DAY_MS)
+  if (from > to) return []
+  const features = await fetchStacSearch('pc', side, ['sentinel-2-l2a'], lon, lat, from, to, { remaining: 1 }, signal)
+  return rankCandidates(features.filter(f => f?.collection === 'sentinel-2-l2a'), 'pc', side, lon, lat, before ? first : last, from, to, 8)
 }

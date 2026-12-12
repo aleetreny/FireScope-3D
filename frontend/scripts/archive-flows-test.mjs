@@ -382,7 +382,7 @@ try {
     await page.locator('.fa-fx-note button').click()
     await page.waitForFunction(() => !window.__atlas.fx.enabled && !window.__atlas.map.getLayer('case-fx-flames'))
     await page.getByRole('button', { name: '2D' }).click()
-    await page.getByRole('button', { name: '3D' }).click()
+    await page.getByRole('button', { name: '3D', exact: true }).click()
 
     // Located point-only record (ICS-209 MINTO): pick -> Open record -> sel-point -> Back
     await page.goto(url + '?pick=1999_AK-AIC-B251_MINTO')

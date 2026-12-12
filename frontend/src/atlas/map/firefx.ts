@@ -245,7 +245,8 @@ void main() {
   // light: added to the ground
   float t = u_time;
   float fl = clamp(2.0 * fxNoise(q * 1.1 + vec2(0.0, -t * 0.8)) * fxNoise(q * 3.3 + vec2(t * 0.55, 0.0)), 0.0, 1.2);
-  float act = exp(-D / u_band) * heat;          // 1 on this step's edge, fading inside, outside and with age
+  float edgeNoise = smoothstep(0.24, 0.73, fxNoise(q * 0.28));
+  float act = exp(-D / (u_band * mix(1.0, 0.66, u_single))) * heat * mix(1.0, 0.24 + 0.76 * edgeNoise, u_single);          // 1 on this step's edge, fading inside, outside and with age
   // thin contour where the extent crosses one half, about a pixel wide at any zoom: dim on older edges
   float aa = max(fwidth(f.r), 1e-3);
   float line = 1.0 - smoothstep(0.6 * aa, 1.7 * aa, abs(f.r - 0.5));
@@ -255,7 +256,7 @@ void main() {
   float hot = burned * act * act;
   vec3 fire = mix(vec3(1.0, 0.30, 0.04), vec3(1.0, 0.80, 0.42), hot) * hot * sparkle * (0.45 + 0.85 * fl) * 1.3;
   // heat haze over unburned ground beside the active edge
-  fire += vec3(1.0, 0.34, 0.06) * (1.0 - burned) * exp(-D / (u_band * 1.6)) * heat * 0.38 * (0.6 + 0.6 * fl);
+  fire += vec3(1.0, 0.34, 0.06) * (1.0 - burned) * exp(-D / (u_band * 1.6)) * heat * mix(0.38, 0.12, u_single) * (0.6 + 0.6 * fl);
   // scattered embers on recently burned ground, a few more behind the active edge
   float emb = smoothstep(0.86, 0.98, fxNoise(q * 9.0 + vec2(t * 0.15, 0.0))) * smoothstep(0.4, 0.8, fxNoise(q * 1.7 - t * 0.05)) * keep(px, 9.0);
   fire += vec3(1.0, 0.42, 0.09) * emb * burned * f.b * (0.35 + 0.9 * heat * exp(-D / (u_band * 4.0)));
@@ -582,8 +583,8 @@ export class FireFx {
     const cellM = this.sizeM[0] / w
     const H = this.heightM
     const nFlames = Math.min(coarse ? 360 : 900, Math.round((front.length * cellM) / (H * 0.55)))
-    const nEmbers = Math.min(coarse ? 260 : 700, Math.max(nFlames, Math.round(inner.length * 0.008)))
-    const nGlow = Math.min(coarse ? 70 : 180, Math.ceil(nFlames / 5))
+    const nEmbers = single ? 0 : Math.min(coarse ? 260 : 700, Math.max(nFlames, Math.round(inner.length * 0.008)))
+    const nGlow = Math.min(coarse ? 70 : 180, Math.ceil(nFlames / (single ? 14 : 5)))
     let seed = (w * 73856093) ^ (h * 19349663) ^ front.length
     const rnd = () => {
       seed |= 0
@@ -620,7 +621,7 @@ export class FireFx {
       for (let t = 0; t < 4 && !single && rnd() * 255 > d[c * 4 + 2]; t++) c = front[Math.floor(rnd() * front.length)]
       return c
     }
-    const heatOf = (c: number) => (single ? 1 : d[c * 4 + 2] / 255)
+    const heatOf = (c: number) => (single ? 0.25 : d[c * 4 + 2] / 255)
     if (front.length) {
       for (let j = 0; j < nFlames; j++) {
         const c = pick()

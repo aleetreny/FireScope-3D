@@ -67,3 +67,11 @@
 
 /* ---- single outline on a phone: the first mapping date and time are read whole, never cut ---- */
 .fa .fa-bottom.single.phone .fa-kpis .v.fa-v-date { white-space: normal; overflow: visible; font-size: 14px; line-height: 1.25; }
+
+/* Compact desktop rail. Keep visible names on touch devices. */
+@media (hover: hover) and (min-width: 1025px) {
+  .fa .fa-tool-bar.shelf { padding-block: 5px 7px; row-gap: 4px; }
+  .fa .fa-shelf { grid-template-columns: repeat(8, minmax(0,1fr)); gap: 3px; }
+  .fa .fa-shelf button { padding: 8px 0; }
+  .fa .fa-shelf button span { display: none; }
+}
