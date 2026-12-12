@@ -38,6 +38,7 @@ jobs:
           python3 -m pip install numpy pillow
           cd ..
           python3 -m pipeline.atlas.validate
+          python3 -m pipeline.chronicle.validate
           node pipeline/global_atlas/verify_chains.mjs
       - name: Run atlas workflows in Chrome
         run: node scripts/atlas-test.mjs

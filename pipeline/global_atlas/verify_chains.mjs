@@ -14,7 +14,8 @@ assert.equal(index.version, 'FLA1')
 assert.equal(index.years.length, 24)
 for (const meta of index.years) {
   const key = meta.year + '.bin'
-  const points = read('points', key)
+  const rawPoints = read('points', key)
+  const points = rawPoints[0] === 0x1f && rawPoints[1] === 0x8b && rawPoints.length !== 16 * meta.count ? gunzipSync(rawPoints) : rawPoints
   const packed = read('shapes', key)
   assert.equal(hash(points), meta.pointsSHA256)
   assert.equal(hash(packed), meta.sha256)

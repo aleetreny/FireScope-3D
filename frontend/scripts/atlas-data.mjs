@@ -2,7 +2,7 @@
 import { execFileSync } from 'node:child_process'
 import { gzipSync } from 'node:zlib'
 import { createHash } from 'node:crypto'
-import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -10,6 +10,8 @@ const data = fileURLToPath(new URL('../../data/', import.meta.url))
 const dest = fileURLToPath(new URL('../public/atlas/', import.meta.url))
 const release = 'https://github.com/aleetreny/fireline-atlas/releases/download/'
 const assets = [
+  ['chronicle/days.zip', 'days', '0dcafb8cfb5808843109257f0dc4055cd9e3ef4efc8aa4fab4ed962c6bf124d7', 'atlas-chronicle-v1'],
+  ['chronicle/signals.zip', 'signals', '241650f3b7c825c334c36161d691a0286371dd508dad44cea8de2756986775a2', 'atlas-chronicle-v1'],
   ['global-geometry/shapes.zip', 'shapes', 'ef580472b608e9c62e9ddb4faa8a89fb14a1de5b637f9446b630ba46fe6df022', 'atlas-shapes-v1'],
   ['lab/lab.zip', 'lab', 'ac72ff875c8eb4a73b69d1d9878dde4bcbad001d5e049ae710bdc779bee1b857', 'atlas-lab-v2'],
   ['global-atlas/globfire-points.zip', 'points', '3bcc611abeffb0fa76fd5f674250248ea947870a58e65ea88bcebecd802b297e'],
@@ -54,11 +56,39 @@ for (const [year, entries] of Object.entries(seams)) {
   writeFileSync(path, JSON.stringify(annual))
 }
 
+// Release 2 predates the explicit availability and composite-date fields.
+const availability = join(dest, 'lab/index.json')
+const flags = JSON.parse(readFileSync(availability, 'utf8'))
+for (const [id, record] of Object.entries(flags)) {
+  record.spectral = existsSync(join(dest, 'lab', id, 'spectral.json'))
+}
+writeFileSync(availability, JSON.stringify(flags))
+
 // The full California thermal archive is a separate, optional download per episode.
 // Store gzip bytes explicitly so the static build stays below the Pages size limit.
 const gofer = join(dest, 'lab/gofer')
 for (const { id } of JSON.parse(readFileSync(join(gofer, 'index.json'), 'utf8')).records) {
+  const manifest = join(gofer, id, 'before.json')
+  const photo = JSON.parse(readFileSync(manifest, 'utf8'))
+  if (!photo.date && photo.dates?.length) {
+    const dates = [...photo.dates].sort()
+    photo.dateRange = [dates[0], dates.at(-1)]
+    photo.date = dates.at(-1)
+    writeFileSync(manifest, JSON.stringify(photo))
+  }
   const thermal = join(gofer, id, 'thermal.json')
   writeFileSync(thermal + '.gz', gzipSync(readFileSync(thermal), { level: 9 }))
   rmSync(thermal)
+}
+
+// Compress only fetch-based data. The client checks the gzip magic for both
+// compressed and uncompressed copies. Keep public analysis JSON directly readable.
+for (const dir of ['points', 'countries', 'effis', 'spain-atlas', 'spain-atlas/cases', 'global-atlas', 'euro-atlas/cases']) {
+  for (const file of readdirSync(join(dest, dir))) {
+    if (!/\.(json|bin)$/.test(file) || (dir === 'global-atlas' && file === 'index.json')) continue
+    const path = join(dest, dir, file)
+    const original = readFileSync(path)
+    writeFileSync(path + '.packed', gzipSync(original, { level: 6 }))
+    renameSync(path + '.packed', path)
+  }
 }

@@ -11,6 +11,7 @@ Fireline Atlas helps wildfire analysts, researchers and instructors study histor
 | Source | Coverage in the releases | What it can establish |
 |---|---|---|
 | [GlobFire](docs/GLOBAL_GEOMETRY.md) | 12,567,011 event records with final perimeters, 2002–2025 | Final mapped extent at roughly 463 m resolution. There are no intermediate maps in this source. |
+| [Daily estimates and thermal evidence](docs/CHRONICLE.md) | 10,357,151 multi-date GlobFire records, 143,384,347 FIRMS links | Retrospective MODIS burned cells, coverage gaps, thermal acquisition times and confidence. [Open an example in Ourense](https://aleetreny.github.io/fireline-atlas/?case=21391187&gy=2025) or [inspect its GIS files](https://github.com/aleetreny/fireline-atlas/releases/download/atlas-chronicle-v1/event-2025-21391187.zip). |
 | [EFFIS](docs/ATLAS_DATA.md) | 109,675 records, February 2016 to 11 December 2026 | Dated satellite products, cover classes and source identifiers. Two degenerate records have locations only. |
 | [Spain](docs/SPAIN_ATLAS.md) | 10,654 perimeters, 302 approximate historical points and 151 links to 148 reports | Bombers, MITECO / EGIF and Spanish EFFIS evidence. The 9,557 Spanish EFFIS records also appear in EFFIS. |
 | [European and Mediterranean studies](docs/EURO_ATLAS.md) | 258 records, 1,348 dated maps, 238 multi-map sequences | Terrain, 258 pairs of dated satellite images, weather and 256 cloud-screened spectral comparisons. |
@@ -81,7 +82,7 @@ npm run build    # → dist/, what GitHub Pages serves (relative paths, works un
 
 `npm run dev` and `npm run build` first run `scripts/export-static.mjs`. It publishes `data/processed/` and `media/` as incident packages, and fetches MobileCLIP's text encoder at a pinned revision, checking its hashes.
 
-The first build needs Node 22, curl, unzip and a network connection. The atlas exporter verifies and caches three derived archives from the GitHub release, totalling about 168 MB. The full site occupies about 636 MB and loads data on demand. No API keys are needed to serve it.
+The first build needs Node 22, curl, unzip and a network connection. The atlas exporter verifies and caches seven derived archives from GitHub releases, totalling about 724 MB. The full site occupies about 968 MB and loads data on demand. No API keys are needed to serve it.
 
 ## Rebuild the data
 

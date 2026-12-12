@@ -10,7 +10,8 @@ from PIL import Image
 
 
 def load(path):
-    return json.loads(path.read_bytes())
+    data = path.read_bytes()
+    return json.loads(gzip.decompress(data) if data.startswith(b"\x1f\x8b") else data)
 
 
 def validate(site, base):

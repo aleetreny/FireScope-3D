@@ -1,4 +1,5 @@
 """Verify expanded release assets after staging, before a Pages upload."""
+import gzip
 import json
 from pathlib import Path
 
@@ -8,8 +9,13 @@ from pipeline.lab.validate import validate
 SITE = Path(__file__).resolve().parents[2] / "frontend/public/atlas"
 
 
+def decoded(path):
+    data = (SITE/path).read_bytes()
+    return gzip.decompress(data) if data.startswith(b"\x1f\x8b") else data
+
+
 def read(path):
-    return json.loads((SITE/path).read_bytes())
+    return json.loads(decoded(path))
 
 
 def main():
@@ -18,8 +24,8 @@ def main():
     for info in read("global-atlas/index.json")["years"]:
         y = str(info["year"])
         a = read(f"global-atlas/{y}.json")
-        pts = np.fromfile(SITE/f"points/{y}.bin", dtype="<u2").reshape(-1,8)
-        country = np.fromfile(SITE/f"countries/{y}.bin", dtype="u1")
+        pts = np.frombuffer(decoded(f"points/{y}.bin"), dtype="<u2").reshape(-1,8)
+        country = np.frombuffer(decoded(f"countries/{y}.bin"), dtype="u1")
         assert len(pts) == len(country) == info["count"] == sum(r[2] for r in a["grid"])
         assert country.max() < len(codes) and (pts[:,4] <= pts[:,5]).all()
         unknown += int((country == 0).sum())
