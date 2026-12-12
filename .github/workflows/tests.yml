@@ -72,7 +72,7 @@ jobs:
       - run: |
           python -m pip wheel --no-deps ./sdk -w data/cache/wheels
           python -m pip install data/cache/wheels/*.whl
-          python -m unittest infra.test_release
+          python -m unittest infra.test_release distribution.test_packaging
           npm ci --prefix infra
           node infra/loader-test.mjs
           if test -f distribution/reader.test.mjs; then node --test distribution/reader.test.mjs; fi
