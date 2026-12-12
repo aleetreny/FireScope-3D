@@ -4,8 +4,8 @@ import { assetUrl } from '../lib/edition'
 export type Point = [number, number]
 export type Box = [number, number, number, number]
 /** Source collection of a record. `incident` marks the two original replays (Larouco, Pinhão);
- * `gofer` the hourly California reconstructions of GOFER-Combined. */
-export type Collection = 'europe' | 'spain' | 'effis' | 'world' | 'incident' | 'gofer'
+ * `gofer` the hourly California reconstructions of GOFER-Combined; `expanded` the on-demand regional archives. */
+export type Collection = 'europe' | 'spain' | 'effis' | 'world' | 'incident' | 'gofer' | 'expanded'
 /** How much a record can show: a dated sequence, one outline, or only a location. */
 export type Kind = 'replay' | 'perimeter' | 'point'
 export interface Step {
@@ -72,6 +72,12 @@ export interface Entry {
   signals?: [number, number, number, number, number, number | null][]
   /** GlobFire: uncertainty of the burn dates (event-quality/YYYY.bin); null when no cell has a unique date */
   dateQA?: DateQA | null
+  /** Expanded register sub-source identifier (e.g. 'icnf', 'ca', 'au', 'mtbs', 'nifc', 'feds', 'nbac', 'cems', 'ics209'). */
+  sourceId?: string
+  /** Official source aliases and incident codes preserved from the source archive. */
+  aliases?: string[]
+  /** Exact temporal precision preserved from the source record. */
+  temporalGranularity?: 'timestamp' | 'date' | 'year' | 'unknown'
 }
 interface Scene {
   date: string
@@ -212,20 +218,31 @@ export const json = async <T>(path: string, signal?: AbortSignal): Promise<T> =>
   if (!r.ok) throw new Error('Could not load ' + path + ' (HTTP ' + r.status + ')')
   return parse(r)
 }
-async function optional<T>(path: string, signal?: AbortSignal): Promise<T | undefined> {
+async function optionalStatus<T>(path: string, signal?: AbortSignal): Promise<{ value: T | undefined; transient: boolean }> {
   try {
     const r = await fetch(base + path, { signal })
-    if (!r.ok || !/json|gzip|octet/.test(r.headers.get('content-type') ?? 'json')) return undefined
-    return (await parse(r)) as T
+    if (r.status === 404 || r.status === 410) return { value: undefined, transient: false }
+    if (!r.ok) return { value: undefined, transient: r.status >= 500 || r.status === 408 || r.status === 429 }
+    if (!/json|gzip|octet/.test(r.headers.get('content-type') ?? 'json')) return { value: undefined, transient: false }
+    return { value: (await parse(r)) as T, transient: false }
   } catch (e) {
     if (signal?.aborted) throw e
-    return undefined
+    return { value: undefined, transient: true }
   }
 }
+async function optional<T>(path: string, signal?: AbortSignal): Promise<T | undefined> {
+  return (await optionalStatus<T>(path, signal)).value
+}
 let labIndex: Promise<Record<string, LabFlags>> | undefined
-/** Flags per record for the optional scientific layer. Absent file means no flags. */
+/** Flags per record for the optional scientific layer. Absent file means no flags; transient failures are not cached. */
 export function lab(): Promise<Record<string, LabFlags>> {
-  labIndex ??= optional<Record<string, LabFlags>>('lab/index.json').then((v) => (v && typeof v === 'object' ? v : {}))
+  if (!labIndex) {
+    const p = optionalStatus<Record<string, LabFlags>>('lab/index.json').then(({ value, transient }) => {
+      if (transient && labIndex === p) labIndex = undefined
+      return value && typeof value === 'object' ? value : {}
+    })
+    labIndex = p
+  }
   return labIndex
 }
 export async function analysis(id: string, signal?: AbortSignal): Promise<Analysis | undefined> {
@@ -244,7 +261,13 @@ export async function spectral(id: string, signal?: AbortSignal): Promise<Spectr
 export const labUrl = (id: string, file: string) => base + 'lab/' + id + '/' + file
 let bench: Promise<Benchmark | undefined> | undefined
 export function benchmark() {
-  bench ??= optional<Benchmark>('lab/benchmark.json').then((b) => (b && Array.isArray(b.summary) ? b : undefined))
+  if (!bench) {
+    const p = optionalStatus<Benchmark>('lab/benchmark.json').then(({ value, transient }) => {
+      if (transient && bench === p) bench = undefined
+      return value && Array.isArray(value.summary) ? value : undefined
+    })
+    bench = p
+  }
   return bench
 }
 
@@ -279,11 +302,17 @@ export interface GoferStep {
   departed?: number
 }
 let goferIndex: Promise<GoferRecord[]> | undefined
-/** The California reconstructions, or none when the companion product is not published. */
+/** The California reconstructions, or none when the companion product is not published; transient failures are not cached. */
 export function gofer(): Promise<GoferRecord[]> {
-  goferIndex ??= optional<{ records?: GoferRecord[] }>('lab/gofer/index.json').then((v) =>
-    Array.isArray(v?.records) ? v.records.filter((r) => r && r.id && Array.isArray(r.bbox) && r.width > 0 && r.steps > 1) : [],
-  )
+  if (!goferIndex) {
+    const p = optionalStatus<{ records?: GoferRecord[] }>('lab/gofer/index.json').then(({ value, transient }) => {
+      if (transient && goferIndex === p) goferIndex = undefined
+      return Array.isArray(value?.records)
+        ? value.records.filter((r) => r && r.id && Array.isArray(r.bbox) && r.width > 0 && r.steps > 1)
+        : []
+    })
+    goferIndex = p
+  }
   return goferIndex
 }
 export const goferEntry = (r: GoferRecord): Entry => ({

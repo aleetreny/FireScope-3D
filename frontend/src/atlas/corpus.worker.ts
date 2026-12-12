@@ -19,6 +19,7 @@ import {
   type World,
 } from './data'
 import type { CorpusFilter, Hist, LayerId, ListRow, Request, Response, ViewResult } from './corpus'
+import { CompactClusterIndex, expandedStore, type ExpandedSearchHit } from './expanded'
 
 declare const self: DedicatedWorkerGlobalScope
 const post = (m: Response) => self.postMessage(m)
@@ -34,9 +35,45 @@ let spainRows: Entry[] = []
 let world: { year: number; grid: [number, number, number][]; ids: Uint32Array; ha: Uint32Array; start: Uint16Array; end: Uint16Array; lon: Float32Array; lat: Float32Array; cc: Uint8Array; codes: string[]; outlines: Map<number, { rings: Point[][] }>; url: string } | undefined
 let worldIndex: World | undefined
 
-const SRC = { research: 0, incident: 1, effis: 2, spain: 3, world: 4, gofer: 5 } as const
+const SRC = { research: 0, incident: 1, effis: 2, spain: 3, world: 4, gofer: 5, expanded: 6, expandedSearch: 7 } as const
 const ref = (src: number, i: number) => src * 1e7 + i
 const unref = (r: number) => [Math.floor(r / 1e7), r % 1e7] as const
+
+let expandedSlots: { sourceId: string; offset: number; count: number }[] = []
+const expandedSearchRing: Entry[] = []
+let expandedSearchCursor = 0
+
+function stashExpandedSearch(hit: ExpandedSearchHit): number {
+  const idx = expandedSearchCursor
+  expandedSearchCursor = (expandedSearchCursor + 1) & 255
+  expandedSearchRing[idx] = {
+    id: hit.id,
+    name: hit.name,
+    country: hit.country,
+    lat: hit.lat,
+    lon: hit.lon,
+    start: hit.start,
+    end: hit.end,
+    ha: hit.ha,
+    source: hit.source,
+    url: '',
+    steps: hit.steps,
+    file: '',
+    collection: 'expanded',
+    sourceId: hit.sourceId,
+  }
+  return ref(SRC.expandedSearch, idx)
+}
+
+function expandedEntryAt(i: number): Entry | undefined {
+  for (let s = 0; s < expandedSlots.length; s++) {
+    const slot = expandedSlots[s]
+    if (i >= slot.offset && i < slot.offset + slot.count) {
+      return expandedStore.pointEntry(slot.sourceId, i - slot.offset)
+    }
+  }
+  return undefined
+}
 
 function entry(r: number): Entry | undefined {
   const [src, i] = unref(r)
@@ -46,6 +83,8 @@ function entry(r: number): Entry | undefined {
   if (src === 3) return spainRows[i]
   if (src === 4 && world && i < world.ids.length) return worldEntry(i)
   if (src === 5) return goferRows[i]
+  if (src === 6) return expandedEntryAt(i)
+  if (src === 7) return expandedSearchRing[i]
 }
 const day = (y: number, d: number) => new Date(Date.UTC(y, 0, 1) + 86400000 * d).toISOString().slice(0, 10)
 function worldEntry(i: number): Entry {
@@ -102,7 +141,7 @@ function push(t: Table, r: number, lon: number, lat: number, ha: number, yr: num
   t.cc[k] = cc
 }
 const tables: Partial<Record<LayerId, Table>> = {}
-const indexes: Partial<Record<LayerId, Supercluster>> = {}
+const indexes: Partial<Record<LayerId, Supercluster | CompactClusterIndex>> = {}
 const kept: Partial<Record<LayerId, Uint32Array>> = {}
 let filter: CorpusFilter = { year: null, minHa: 0, country: '' }
 
@@ -128,6 +167,42 @@ function rebuildTables() {
     for (let i = 0; i < w.ids.length; i++) push(ev, ref(SRC.world, i), w.lon[i], w.lat[i], w.ha[i], w.year, w.ha[i], w.codes[w.cc[i]])
     tables.event = ev
   }
+  rebuildExpandedTable()
+}
+
+function rebuildExpandedTable() {
+  const manifest = expandedStore.getManifest()
+  if (!manifest || !expandedStore.hasAnyPoints()) {
+    expandedSlots = []
+    delete tables.expanded
+    delete indexes.expanded
+    delete kept.expanded
+    return
+  }
+  const allow = filter.expandedSources?.length ? new Set(filter.expandedSources) : null
+  const active: { sourceId: string; pts: NonNullable<ReturnType<typeof expandedStore.getLoadedSource>> }[] = []
+  let total = 0
+  for (const sm of manifest.sources) {
+    if (allow && !allow.has(sm.id)) continue
+    const pts = expandedStore.getLoadedSource(sm.id)
+    if (!pts) continue
+    active.push({ sourceId: sm.id, pts })
+    total += pts.count
+  }
+  const ex = table(total)
+  const slots: { sourceId: string; offset: number; count: number }[] = []
+  const codes = manifest.countries
+  let offset = 0
+  for (const { sourceId, pts } of active) {
+    slots.push({ sourceId, offset, count: pts.count })
+    const { lon, lat, ha, year, cc } = pts
+    for (let i = 0; i < pts.count; i++) {
+      push(ex, ref(SRC.expanded, offset + i), lon[i], lat[i], ha[i], year[i], ha[i], codes[cc[i]] ?? '')
+    }
+    offset += pts.count
+  }
+  expandedSlots = slots
+  tables.expanded = ex
 }
 
 // GlobFire holds one year at a time: the year filter picks which file is loaded, not which rows stay.
@@ -138,6 +213,18 @@ function reindex(layers: LayerId[]) {
   for (const id of layers) {
     const t = tables[id]
     if (!t) continue
+    if (id === 'expanded') {
+      // Zero-GC typed-array spatial grid for 684k+ regional archive points (~2.7 MB RAM vs >300 MB for GeoJSON Supercluster).
+      const ids: number[] = []
+      for (let k = 0; k < t.n; k++) {
+        if (!keep(id, t, k) || !Number.isFinite(t.lon[k]) || !Number.isFinite(t.lat[k])) continue
+        ids.push(k)
+      }
+      const keptArr = Uint32Array.from(ids)
+      indexes[id] = new CompactClusterIndex(t.lon, t.lat, t.ha, keptArr, 60, 3)
+      kept[id] = keptArr
+      continue
+    }
     const ids: number[] = []
     const pts: GeoJSON.Feature<GeoJSON.Point, { k: number; ha: number }>[] = []
     for (let k = 0; k < t.n; k++) {
@@ -162,7 +249,7 @@ function reindex(layers: LayerId[]) {
 
 function histogram(): Hist {
   const out: Hist = {}
-  for (const id of ['replay', 'scar'] as LayerId[]) {
+  for (const id of ['replay', 'scar', 'expanded'] as LayerId[]) {
     const t = tables[id]
     if (!t) continue
     const h: Record<number, number> = {}
@@ -226,44 +313,114 @@ function view(bbox: [number, number, number, number], zoom: number, layers: Laye
 function listRow(r: number, layer: LayerId): ListRow | undefined {
   const e = entry(r)
   if (!e) return
-  return { ref: r, layer, id: e.id, name: e.name, country: e.country, start: e.start, end: e.end, ha: e.ha, steps: e.steps, collection: e.collection, source: e.source, report: !!e.report, sequence: e.sequence, year: e.year, incident: e.incident, location: e.location, lon: e.lon, lat: e.lat }
+  const hasPosition = Number.isFinite(e.lon) && Number.isFinite(e.lat)
+  return { ref: r, layer, id: e.id, name: e.name, country: e.country, start: e.start, end: e.end, ha: e.ha, steps: e.steps, collection: e.collection, source: e.source, report: !!e.report, sequence: e.sequence, year: e.year, incident: e.incident, location: e.location, lon: e.lon, lat: e.lat, sourceId: e.sourceId, hasPosition }
 }
 
-// ---- search: names, places, tags and IDs across every loaded register ----
-function search(q: string, limit = 24): ListRow[] {
-  const keys = plain(q).trim().split(/\s+/).filter(Boolean)
+// ---- search: names, places, tags, aliases and IDs across loaded registers + on-demand expanded index ----
+async function search(q: string, limit = 28): Promise<ListRow[]> {
+  const fullPlain = plain(q).trim()
+  const keys = fullPlain.split(/\s+/).filter(Boolean)
   if (!keys.length) return []
-  const hits: { r: number; layer: LayerId; score: number }[] = []
-  const add = (r: number, layer: LayerId, text: string, weight: number) => {
+  const hits: { row: ListRow; score: number }[] = []
+  const seenIds = new Set<string>()
+  const rawHits: { r: number; layer: LayerId; score: number }[] = []
+  const add = (r: number, layer: LayerId, id: string, text: string, weight: number) => {
     const t = plain(text)
     if (!keys.every((k) => t.includes(k))) return
+    const exactId = plain(id) === fullPlain ? 35 : 0
     const starts = t.startsWith(keys[0]) ? 2 : 0
-    hits.push({ r, layer, score: weight + starts })
+    rawHits.push({ r, layer, score: weight + starts + exactId })
   }
-  researchRows.forEach((e, i) => add(ref(SRC.research, i), e.steps > 1 ? 'replay' : 'scar', [e.name, e.id, e.source, e.tags?.join(' '), e.start.slice(0, 4), e.country].join(' '), 10 + (e.steps > 1 ? 5 : 0)))
-  incidentRows.forEach((e, i) => add(ref(SRC.incident, i), 'replay', [e.name, e.id, e.location, 'replay 3d'].join(' '), 20))
-  goferRows.forEach((e, i) => add(ref(SRC.gofer, i), 'replay', [e.name, e.id, e.location, e.source, 'hourly usa united states', e.start.slice(0, 4)].join(' '), 16))
-  spainRows.forEach((e, i) => add(ref(SRC.spain, i), 'scar', [e.name, e.id, e.source, e.tags?.join(' '), e.start.slice(0, 4)].join(' '), 4 + (e.report ? 2 : 0)))
-  for (let i = 0; i < effisRows.length && hits.length < 4000; i++) {
+  researchRows.forEach((e, i) => add(ref(SRC.research, i), e.steps > 1 ? 'replay' : 'scar', e.id, [e.name, e.id, e.source, e.tags?.join(' '), e.start.slice(0, 4), e.country].join(' '), 10 + (e.steps > 1 ? 5 : 0)))
+  incidentRows.forEach((e, i) => add(ref(SRC.incident, i), 'replay', e.id, [e.name, e.id, e.location, 'replay 3d'].join(' '), 20))
+  goferRows.forEach((e, i) => add(ref(SRC.gofer, i), 'replay', e.id, [e.name, e.id, e.location, e.source, 'hourly usa united states', e.start.slice(0, 4)].join(' '), 16))
+  spainRows.forEach((e, i) => add(ref(SRC.spain, i), 'scar', e.id, [e.name, e.id, e.source, e.tags?.join(' '), e.start.slice(0, 4)].join(' '), 4 + (e.report ? 2 : 0)))
+  for (let i = 0; i < effisRows.length && rawHits.length < 4000; i++) {
     const r = effisRows[i]
-    add(ref(SRC.effis, i), 'scar', r[2] + ' ' + r[3] + ' ' + r[0] + ' ' + r[4].slice(0, 4), 3 + Math.min(2, Math.log10(1 + r[6]) / 2))
+    add(ref(SRC.effis, i), 'scar', 'effis-' + r[0], r[2] + ' ' + r[3] + ' ' + r[0] + ' ' + r[4].slice(0, 4), 3 + Math.min(2, Math.log10(1 + r[6]) / 2))
   }
   if (world && /^#?\d{3,}$/.test(q.trim())) {
     const id = q.trim().replace('#', '')
     for (let i = 0; i < world.ids.length; i++) if (String(world.ids[i]).startsWith(id)) {
-      hits.push({ r: ref(SRC.world, i), layer: 'event', score: String(world.ids[i]) === id ? 30 : 1 })
-      if (hits.length > 4000) break
+      rawHits.push({ r: ref(SRC.world, i), layer: 'event', score: String(world.ids[i]) === id ? 30 : 1 })
+      if (rawHits.length > 4000) break
     }
   }
-  hits.sort((a, b) => b.score - a.score)
-  return hits.slice(0, limit).map((h) => listRow(h.r, h.layer)!).filter(Boolean)
+  rawHits.sort((a, b) => b.score - a.score)
+  for (const h of rawHits.slice(0, limit)) {
+    const row = listRow(h.r, h.layer)
+    if (!row || seenIds.has(row.id)) continue
+    seenIds.add(row.id)
+    hits.push({ row, score: h.score })
+  }
+
+  // On-demand search over the 9 expanded archives (isolated so failures never affect existing hits)
+  const expHits = await expandedStore.search(q, limit).catch(() => [])
+  for (const eh of expHits) {
+    if (seenIds.has(eh.id)) continue
+    seenIds.add(eh.id)
+    const r = stashExpandedSearch(eh)
+    hits.push({
+      score: eh.score,
+      row: {
+        ref: r,
+        layer: 'expanded',
+        id: eh.id,
+        name: eh.name,
+        country: eh.country,
+        start: eh.start,
+        end: eh.end,
+        ha: eh.ha,
+        steps: eh.steps,
+        collection: 'expanded',
+        source: eh.source,
+        report: false,
+        lon: eh.lon,
+        lat: eh.lat,
+        sourceId: eh.sourceId,
+        hasPosition: eh.hasPosition,
+      },
+    })
+  }
+
+  hits.sort((a, b) => b.score - a.score || b.row.ha - a.row.ha)
+  return hits.slice(0, limit).map((h) => h.row)
 }
 
 // ---- loading ----
 let base = ''
 const loaded = new Set<string>()
 const loading = new Map<string, Promise<void>>()
-function load(name: 'research' | 'effis' | 'spain' | 'world', year?: number): Promise<void> {
+function load(name: 'research' | 'effis' | 'spain' | 'world' | 'expanded', year?: number, sources?: string[]): Promise<void> {
+  if (name === 'expanded') {
+    const wanted = sources?.length ? [...new Set(sources)].sort() : []
+    const key = 'expanded:' + (wanted.length ? wanted.join(',') : 'all')
+    if (loaded.has(key)) {
+      rebuildExpandedTable()
+      reindex(['expanded'])
+      return Promise.resolve()
+    }
+    if (!loading.has(key)) {
+      const task = (async () => {
+        post({ type: 'progress', name: 'expanded', state: 'loading' })
+        await expandedStore.loadPoints(wanted.length ? wanted : undefined)
+        loaded.add(key)
+        rebuildExpandedTable()
+        reindex(['expanded'])
+        post({ type: 'progress', name: 'expanded', state: 'ready', hist: histogram(), totals: totals() })
+      })()
+      loading.set(key, task)
+      task
+        .catch((e) => {
+          post({ type: 'progress', name: 'expanded', state: 'error', message: String(e?.message ?? e) })
+        })
+        .finally(() => {
+          if (loading.get(key) === task) loading.delete(key)
+        })
+    }
+    return loading.get(key)!
+  }
   const key = name === 'world' ? 'world:' + year : name
   if (loaded.has(key)) return Promise.resolve()
   if (!loading.has(key)) {
@@ -309,6 +466,7 @@ function spainMap() {
   if (spainDup.size) spainRows = all.filter((r) => !r.id.startsWith('es-effis-'))
 }
 function totals() {
+  const manifest = expandedStore.getManifest()
   return {
     replay: tables.replay?.n ?? 0,
     scar: tables.scar?.n ?? 0,
@@ -318,6 +476,8 @@ function totals() {
     research: researchRows.length,
     hourly: goferRows.length,
     worldYear: world?.year,
+    expanded: tables.expanded?.n ?? manifest?.total,
+    expandedBySource: manifest ? Object.fromEntries(manifest.sources.map((s) => [s.id, s.count])) : undefined,
   }
 }
 async function binary(file: string) {
@@ -616,6 +776,14 @@ async function record(id: string, year?: number): Promise<Entry | undefined> {
         }
     }
   }
+  // On-demand direct ID lookup in the 9 expanded registers (works even when expanded layer is OFF)
+  try {
+    return await expandedStore.getRecord(id)
+  } catch (e) {
+    // Absence of the optional expanded dataset (HTTP 404) should resolve cleanly as not found.
+    if (/HTTP 404/.test(String((e as Error)?.message ?? e))) return undefined
+    throw e
+  }
 }
 
 self.onmessage = async (ev: MessageEvent<Request>) => {
@@ -624,15 +792,16 @@ self.onmessage = async (ev: MessageEvent<Request>) => {
     if (m.type === 'init') {
       base = m.base
       setBase(m.base)
+      expandedStore.setBase(m.base)
       await load('research')
       post({ type: 'reply', id: m.id, value: true })
     } else if (m.type === 'load') {
-      await load(m.name, m.year)
+      await load(m.name, m.year, m.sources)
       post({ type: 'reply', id: m.id, value: totals() })
     } else if (m.type === 'filter') {
       filter = m.filter
       rebuildTables()
-      reindex(['replay', 'scar', 'event'])
+      reindex(['replay', 'scar', 'event', 'expanded'])
       post({ type: 'reply', id: m.id, value: { hist: histogram(), totals: totals() } })
     } else if (m.type === 'view') {
       post({ type: 'reply', id: m.id, value: view(m.bbox, m.zoom, m.layers, m.limit) })
@@ -650,7 +819,7 @@ self.onmessage = async (ev: MessageEvent<Request>) => {
       }
       post({ type: 'reply', id: m.id, value: leaves.length ? [w, s, e, n] : null })
     } else if (m.type === 'search') {
-      post({ type: 'reply', id: m.id, value: search(m.q) })
+      post({ type: 'reply', id: m.id, value: await search(m.q) })
     } else if (m.type === 'entry') {
       post({ type: 'reply', id: m.id, value: entry(m.ref) ?? null })
     } else if (m.type === 'record') {

@@ -79,7 +79,7 @@ function setOrtho(v: Ortho) {
   for (const f of orthoSubs) f()
 }
 
-const CORPUS: LayerId[] = ['event', 'scar', 'replay']
+const CORPUS: LayerId[] = ['event', 'expanded', 'scar', 'replay']
 const LABELS = ['water-name', 'place-village', 'place-town', 'place-city', 'place-state', 'place-country']
 const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -350,6 +350,10 @@ export class Engine {
     map.addLayer({ id: 'event-cluster', type: 'circle', source: 'c-event', filter: cluster, paint: { 'circle-radius': size(4.5, 10, 19), 'circle-color': '#e9b154', 'circle-opacity': 0.42, 'circle-stroke-color': '#ffdc9c', 'circle-stroke-width': 0.8, 'circle-stroke-opacity': 0.7, 'circle-pitch-alignment': 'map' } })
     map.addLayer({ id: 'event-point', type: 'circle', source: 'c-event', filter: single, paint: { 'circle-radius': ['interpolate', ['linear'], ['zoom'], 3, 2, 9, 3.4, 13, 5], 'circle-color': '#ffc95e', 'circle-opacity': 0.85, 'circle-stroke-color': '#3a2408', 'circle-stroke-width': 0.6, 'circle-pitch-alignment': 'map' } })
     map.addLayer({ id: 'event-count', type: 'symbol', source: 'c-event', filter: ['>=', ['get', 'n'], 100], layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Regular'], 'text-size': 9.5, 'text-allow-overlap': false, 'text-ignore-placement': false, 'text-padding': 4 }, paint: { 'text-color': '#fff6e2', 'text-halo-color': 'rgba(40,24,6,0.75)', 'text-halo-width': 1 } })
+    // on-demand regional archives (ICNF, Canada, AU, MTBS, NIFC, FEDS, NBAC, CEMS, ICS-209)
+    map.addLayer({ id: 'expanded-cluster', type: 'circle', source: 'c-expanded', filter: cluster, paint: { 'circle-radius': size(5.5, 13, 23), 'circle-color': '#2d9ab8', 'circle-opacity': 0.42, 'circle-stroke-color': '#9fe3f5', 'circle-stroke-width': 1, 'circle-stroke-opacity': 0.78, 'circle-pitch-alignment': 'map' } })
+    map.addLayer({ id: 'expanded-point', type: 'circle', source: 'c-expanded', filter: single, paint: { 'circle-radius': ['interpolate', ['linear'], ['ln', ['+', 2, ['get', 'ha']]], 0.7, 2.3, 7, 4.1, 12, 7], 'circle-color': '#45c0de', 'circle-opacity': 0.9, 'circle-stroke-color': '#0d2f3a', 'circle-stroke-width': 0.8, 'circle-pitch-alignment': 'map' } })
+    map.addLayer({ id: 'expanded-count', type: 'symbol', source: 'c-expanded', filter: ['>=', ['get', 'n'], 20], layout: { 'text-field': ['get', 'label'], 'text-font': ['Noto Sans Bold'], 'text-size': 10, 'text-allow-overlap': false, 'text-ignore-placement': false, 'text-padding': 4 }, paint: { 'text-color': '#ecfbff', 'text-halo-color': 'rgba(10,36,46,0.82)', 'text-halo-width': 1 } })
     // perimeters and burn scars
     map.addLayer({ id: 'scar-cluster', type: 'circle', source: 'c-scar', filter: cluster, paint: { 'circle-radius': size(7, 16, 28), 'circle-color': '#f0743a', 'circle-opacity': 0.42, 'circle-stroke-color': '#ffc29a', 'circle-stroke-width': 1.2, 'circle-stroke-opacity': 0.8, 'circle-pitch-alignment': 'map' } })
     map.addLayer({ id: 'scar-point', type: 'circle', source: 'c-scar', filter: single, paint: { 'circle-radius': ['interpolate', ['linear'], ['ln', ['+', 2, ['get', 'ha']]], 0.7, 2.6, 7, 4.6, 12, 8], 'circle-color': '#ff7a35', 'circle-opacity': 0.92, 'circle-stroke-color': '#2b1208', 'circle-stroke-width': 0.9, 'circle-pitch-alignment': 'map' } })
@@ -388,11 +392,13 @@ export class Engine {
   }
   showCorpus(on: boolean) {
     this.corpusOn = on
-    for (const l of this.map.getStyle().layers) if (/^(event|scar|replay)-/.test(l.id)) this.map.setLayoutProperty(l.id, 'visibility', on ? 'visible' : 'none')
+    for (const l of this.map.getStyle().layers) if (/^(event|expanded|scar|replay)-/.test(l.id)) this.map.setLayoutProperty(l.id, 'visibility', on ? 'visible' : 'none')
     if (!on) this.setHover(null)
   }
   private pickable() {
-    return this.corpusOn ? ['replay-point', 'replay-cluster', 'scar-point', 'scar-cluster', 'event-point', 'event-cluster'] : []
+    return this.corpusOn
+      ? ['replay-point', 'replay-cluster', 'scar-point', 'scar-cluster', 'expanded-point', 'expanded-cluster', 'event-point', 'event-cluster']
+      : []
   }
   private nearest(e: MapMouseEvent, pad: number): MapGeoJSONFeature | undefined {
     const layers = this.pickable().filter((l) => this.map.getLayer(l))
@@ -400,7 +406,7 @@ export class Engine {
     const { x, y } = e.point
     const found = this.map.queryRenderedFeatures([[x - pad, y - pad], [x + pad, y + pad]], { layers })
     if (!found.length) return
-    const rank = (f: MapGeoJSONFeature) => (f.layer.id.startsWith('replay') ? 0 : f.layer.id.startsWith('scar') ? 1 : 2)
+    const rank = (f: MapGeoJSONFeature) => (f.layer.id.startsWith('replay') ? 0 : f.layer.id.startsWith('scar') ? 1 : f.layer.id.startsWith('expanded') ? 2 : 3)
     let best: MapGeoJSONFeature | undefined, score = Infinity
     for (const f of found) {
       const [lon, lat] = (f.geometry as GeoJSON.Point).coordinates

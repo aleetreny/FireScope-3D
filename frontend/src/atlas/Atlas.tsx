@@ -276,8 +276,8 @@ export default function Atlas() {
               </div>
             )}
             {status && (status.imagery === 'fallback' || status.vector === 'fallback') && (
-              <div className="fa-offline" role="status" title="Live map services did not answer. Showing the Natural Earth relief shipped with the atlas.">
-                Offline basemap · Natural Earth
+              <div className="fa-offline" role="status" title="A live basemap service did not answer. Archived terrain and imagery are used where available.">
+                {phone?'Offline basemap':'Offline basemap · Natural Earth'}
               </div>
             )}
             {engine && ready && !inCase && <World engine={engine} q={q} go={go} open={open} ready={ready} />}
@@ -303,7 +303,7 @@ export default function Atlas() {
       </div>
       {inCase && !unlocated && engine && ready && (
         <Suspense fallback={null}>
-          <CaseView slot="controller" engine={engine} row={row} q={q} go={go} base={base} setBase={setBase} back={back} />
+          <CaseView slot="controller" noMosaic={status?.imagery==='fallback'} engine={engine} row={row} q={q} go={go} base={base} setBase={setBase} back={back} />
         </Suspense>
       )}
     </div>

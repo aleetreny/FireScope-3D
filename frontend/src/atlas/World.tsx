@@ -3,6 +3,7 @@ import { Icon } from '../components/Icon'
 import { useLayout } from '../lib/layout'
 import { corpus, type CorpusFilter, type Hist, type LayerId, type ListRow, type Totals } from './corpus'
 import { area, bounds, country, getStudy, haShort, json, n, range, short, type Entry } from './data'
+import { EXPANDED_SOURCES } from './expanded'
 import type { Engine, Hover } from './map/engine'
 import type { Go } from './Atlas'
 
@@ -10,8 +11,11 @@ const LAYERS: { id: LayerId; label: string; hint: string }[] = [
   { id: 'replay', label: 'Dated replays', hint: 'Fires with dated maps you can play on 3D terrain' },
   { id: 'scar', label: 'Burn scars', hint: 'EFFIS, Spanish archives and single research perimeters' },
   { id: 'event', label: 'Satellite events', hint: 'GlobFire: every MODIS burned-area event of one year, worldwide' },
+  { id: 'expanded', label: 'Regional archives', hint: 'ICNF, Canada, Australia, MTBS, NIFC, FEDS, NBAC, CEMS and ICS-209 (loaded on demand)' },
 ]
+const VALID_EXPANDED_SOURCES = new Set<string>(EXPANDED_SOURCES.map((s) => s.id))
 export const FIRST_YEAR = 2000,
+  ARCHIVE_FIRST_YEAR = 1898,
   LAST_YEAR = 2026,
   WORLD_YEARS: [number, number] = [2002, 2025]
 
@@ -22,13 +26,25 @@ export function parseLayers(q: URLSearchParams, phone: boolean): LayerId[] {
   if (legacy === 'world') return ['replay', 'scar', 'event']
   return phone ? ['replay', 'scar'] : ['replay', 'scar', 'event']
 }
+export function parseExpandedSources(q: URLSearchParams): string[] | undefined {
+  const raw = q.get('sources')
+  if (!raw) return undefined
+  const picked = raw
+    .split(',')
+    .map((s) => s.trim().toLowerCase())
+    .filter((s) => VALID_EXPANDED_SOURCES.has(s))
+  const unique = [...new Set(picked)]
+  return unique.length && unique.length < EXPANDED_SOURCES.length ? unique : undefined
+}
 export function parseFilter(q: URLSearchParams): CorpusFilter {
   const y = Number(q.get('year'))
   const legacyWorld = q.get('atlas') === 'world'
+  const expandedSources = parseExpandedSources(q)
   return {
-    year: Number.isInteger(y) && y >= FIRST_YEAR && y <= LAST_YEAR && !legacyWorld ? y : legacyWorld && y ? y : null,
+    year: Number.isInteger(y) && y >= ARCHIVE_FIRST_YEAR && y <= LAST_YEAR && !legacyWorld ? y : legacyWorld && y ? y : null,
     minHa: Math.max(0, Number(q.get('min')) || 0),
     country: /^[A-Z]{2}$/.test(q.get('country') ?? '') ? q.get('country')! : '',
+    expandedSources,
   }
 }
 /** The GlobFire year on show: the chosen year when it has a register, else the latest. */
@@ -78,6 +94,8 @@ export default function World({ engine, q, go, open, ready }: Props) {
   }, [])
   const [selected, setSelected] = useState<{ id: string; row?: Entry; error?: string }>()
   const filterKey = JSON.stringify(filter)
+  const sourcesKey = filter.expandedSources?.join(',') ?? ''
+  const filterSeq = useRef(0)
   const moving = useRef(0)
 
   // the floating cards cover part of the map: camera moves keep targets clear of them
@@ -92,7 +110,17 @@ export default function World({ engine, q, go, open, ready }: Props) {
       const key = p.name === 'world' ? 'event' : p.name
       setLoading((s) => {
         const next = { ...s }
-        if (p.state === 'loading') next[key] = p.name === 'world' ? 'GlobFire ' + p.year : p.name === 'effis' ? 'EFFIS burn scars' : p.name === 'spain' ? 'Spanish archives' : 'records'
+        if (p.state === 'loading')
+          next[key] =
+            p.name === 'world'
+              ? 'GlobFire ' + p.year
+              : p.name === 'effis'
+                ? 'EFFIS burn scars'
+                : p.name === 'spain'
+                  ? 'Spanish archives'
+                  : p.name === 'expanded'
+                    ? 'regional archives'
+                    : 'records'
         else if (p.state === 'error') next[key] = 'error: ' + p.message
         else delete next[key]
         return next
@@ -103,12 +131,22 @@ export default function World({ engine, q, go, open, ready }: Props) {
     })
     if (layers.includes('scar')) corpus.load('effis').then(() => corpus.load('spain')).catch(() => {})
     if (layers.includes('event')) corpus.load('world', gy).catch(() => {})
+    if (layers.includes('expanded')) corpus.load('expanded', undefined, filter.expandedSources).catch(() => {})
+    else
+      setLoading((s) => {
+        if (!s.expanded) return s
+        const next = { ...s }
+        delete next.expanded
+        return next
+      })
     return off
-  }, [ready, layers.join(), gy]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, layers.join(), gy, sourcesKey]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!ready) return
+    const seq = ++filterSeq.current
     corpus.filter(filter).then(({ hist, totals }) => {
+      if (seq !== filterSeq.current) return
       setHist(hist)
       setTotals(totals)
       refresh()
@@ -215,10 +253,11 @@ export default function World({ engine, q, go, open, ready }: Props) {
           }
         }
         if (c.signal.aborted) return
-        engine.select(rings ?? null, [row.lon, row.lat])
+        const hasPos = Number.isFinite(row.lon) && Number.isFinite(row.lat)
+        engine.select(rings ?? null, hasPos ? [row.lon, row.lat] : undefined)
         const b = rings && bounds([{ rings, time: '', ha: 0 }])
         if (b) engine.flyToBox(b, { maxZoom: 14, pitch: Math.max(engine.map.getPitch(), 35), duration: 2200, extra: 70 })
-        else engine.flyTo([row.lon, row.lat], 11, { pitch: 30 })
+        else if (hasPos) engine.flyTo([row.lon, row.lat], 11, { pitch: 30 })
       })
       .catch((e) => !c.signal.aborted && setSelected({ id: pick, error: e.message }))
     return () => c.abort()
@@ -228,13 +267,21 @@ export default function World({ engine, q, go, open, ready }: Props) {
     const next = layers.includes(id) ? layers.filter((l) => l !== id) : [...layers, id]
     go({ layers: LAYERS.map((l) => l.id).filter((l) => next.includes(l)).join(',') || 'none' }, true)
   }
+  const toggleSource = (id: string) => {
+    const current = filter.expandedSources ?? []
+    const next = current.length === 0 ? [id] : current.includes(id) ? current.filter((s) => s !== id) : [...current, id]
+    go({ sources: next.length && next.length < EXPANDED_SOURCES.length ? next.join(',') : undefined }, true)
+  }
   const openRow = (r: ListRow) => {
     if (r.incident || r.steps > 1) open({ id: r.id, incident: r.incident, steps: r.steps, year: r.year })
+    else if (!Number.isFinite(r.lon) || !Number.isFinite(r.lat)) open({ id: r.id, steps: r.steps, year: r.year })
     else go({ pick: r.id, gy: r.year ? String(r.year) : undefined })
   }
   const busyText = Object.values(loading).filter((v) => !v.startsWith('error'))
   const failed = Object.values(loading).filter((v) => v.startsWith('error'))
   const totalOf = (id: LayerId) => (id === 'event' ? (totals?.worldYear === gy ? totals.event : undefined) : totals?.[id])
+  const expandedOn = layers.includes('expanded')
+  const activeSources = filter.expandedSources ?? []
 
   const panel = (
     <>
@@ -245,16 +292,49 @@ export default function World({ engine, q, go, open, ready }: Props) {
           const total = totalOf(l.id)
           return (
             <button key={l.id} className={'fa-chip ' + l.id + (on ? ' on' : '')} aria-pressed={on} title={l.hint} onClick={() => toggle(l.id)}>
-              <i />
+              <i style={l.id === 'expanded' && on ? { background: '#38aec9', boxShadow: '0 0 0 1px #1e788e' } : undefined} />
               <span>
                 {l.label}
                 {l.id === 'event' && <em> · {gy}</em>}
+                {l.id === 'expanded' && on && activeSources.length > 0 && <em> · {activeSources.length}/{EXPANDED_SOURCES.length}</em>}
               </span>
-              <b>{on && view.counts[l.id] != null ? short(view.counts[l.id]!) : total != null ? short(total) : '…'}</b>
+              <b>{on && view.counts[l.id] != null ? short(view.counts[l.id]!) : total != null ? short(total) : l.id === 'expanded' && !on ? 'Off' : '…'}</b>
             </button>
           )
         })}
       </section>
+      {expandedOn && (
+        <div
+          role="group"
+          aria-label="Regional archive sources"
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 4, padding: '2px 12px 6px' }}
+        >
+          <button
+            className="fa-pill"
+            aria-pressed={activeSources.length === 0}
+            style={activeSources.length === 0 ? { background: '#2d9ab8', color: '#fff' } : undefined}
+            onClick={() => go({ sources: undefined }, true)}
+          >
+            All 9
+          </button>
+          {EXPANDED_SOURCES.map((s) => {
+            const picked = activeSources.includes(s.id)
+            const cnt = totals?.expandedBySource?.[s.id]
+            return (
+              <button
+                key={s.id}
+                className="fa-pill"
+                aria-pressed={picked}
+                title={s.region + ' · ' + s.label + (cnt != null ? ' (' + n(cnt) + ' records)' : '')}
+                style={picked ? { background: '#2d9ab8', color: '#fff' } : undefined}
+                onClick={() => toggleSource(s.id)}
+              >
+                {s.label}
+              </button>
+            )
+          })}
+        </div>
+      )}
       <div className="fa-filters">
         <span className="fa-inview" aria-live="polite">
           {n(Object.entries(view.counts).reduce((a, [, v]) => a + (v ?? 0), 0))} records in view
@@ -336,18 +416,19 @@ export default function World({ engine, q, go, open, ready }: Props) {
 
 function Row({ r, onOpen, engine }: { r: ListRow; onOpen: (r: ListRow) => void; engine: Engine }) {
   const replay = r.incident || r.steps > 1
+  const hasPos = Number.isFinite(r.lon) && Number.isFinite(r.lat)
   return (
     <button
       className={'fa-row ' + r.layer}
       role="listitem"
       onClick={() => onOpen(r)}
-      onMouseEnter={() => engine.highlight([r.lon, r.lat], r.steps > 1 || r.incident ? 9 : 5)}
+      onMouseEnter={() => hasPos && engine.highlight([r.lon, r.lat], r.steps > 1 || r.incident ? 9 : 5)}
       onMouseLeave={() => engine.highlight(null)}
-      onFocus={() => engine.highlight([r.lon, r.lat], 6)}
+      onFocus={() => hasPos && engine.highlight([r.lon, r.lat], 6)}
       onBlur={() => engine.highlight(null)}
       title={replay ? 'Open the 3D replay' : 'Show this record'}
     >
-      <i className="fa-dot" />
+      <i className="fa-dot" style={r.layer === 'expanded' ? { background: '#45c0de' } : undefined} />
       <span className="fa-row-main">
         <b>{r.name}</b>
         <small>
@@ -368,7 +449,14 @@ function Row({ r, onOpen, engine }: { r: ListRow; onOpen: (r: ListRow) => void; 
 }
 
 function Tip({ h }: { h: Hover }) {
-  const what = h.layer === 'replay' ? ['dated replay', 'dated replays'] : h.layer === 'scar' ? ['burn scar', 'burn scars'] : ['satellite event', 'satellite events']
+  const what =
+    h.layer === 'replay'
+      ? ['dated replay', 'dated replays']
+      : h.layer === 'scar'
+        ? ['burn scar', 'burn scars']
+        : h.layer === 'expanded'
+          ? ['regional record', 'regional records']
+          : ['satellite event', 'satellite events']
   return (
     <div className="hovertip fa-tip" style={{ left: h.x, top: h.y }}>
       {h.n > 1 ? (
@@ -421,7 +509,7 @@ function Selected({ sel, onClose, onOpen, go }: { go: Go; sel: { id: string; row
               Source<b>{r.source.split(' · ')[0]}</b>
             </span>
             <span>
-              Position<b>{r.lat.toFixed(3)}°, {r.lon.toFixed(3)}°</b>
+              Position<b>{Number.isFinite(r.lat) && Number.isFinite(r.lon) ? r.lat.toFixed(3) + '°, ' + r.lon.toFixed(3) + '°' : 'Unavailable'}</b>
             </span>
           </div>
           {r.notes && <p className="fa-note">{r.notes}</p>}
@@ -429,6 +517,10 @@ function Selected({ sel, onClose, onOpen, go }: { go: Go; sel: { id: string; row
             {r.steps > 0 || r.rings ? (
               <button className="btn-red" onClick={() => onOpen(r)}>
                 <Icon name="layers" size={13} /> Open in 3D
+              </button>
+            ) : r.collection === 'expanded' ? (
+              <button className="btn-red" onClick={() => onOpen(r)}>
+                <Icon name="layers" size={13} /> Open record
               </button>
             ) : null}
             {r.sequence && (
@@ -457,7 +549,8 @@ function Selected({ sel, onClose, onOpen, go }: { go: Go; sel: { id: string; row
 
 function Years({ hist, filter, go, gy, layers }: { hist: Hist; filter: CorpusFilter; go: Go; gy: number; layers: LayerId[] }) {
   const years = useMemo(() => Array.from({ length: LAST_YEAR - FIRST_YEAR + 1 }, (_, i) => FIRST_YEAR + i), [])
-  const total = (y: number) => (hist.scar?.[y] ?? 0) + (hist.replay?.[y] ?? 0)
+  const expandedOn = layers.includes('expanded')
+  const total = (y: number) => (hist.scar?.[y] ?? 0) + (hist.replay?.[y] ?? 0) + (expandedOn ? (hist.expanded?.[y] ?? 0) : 0)
   const peak = Math.max(1, ...years.map(total))
   const events = layers.includes('event')
   const ePeak = Math.max(1, ...years.map((y) => hist.event?.[y] ?? 0))

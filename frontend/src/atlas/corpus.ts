@@ -3,11 +3,13 @@
 import { assetUrl } from '../lib/edition'
 import type { Collection, Entry } from './data'
 
-export type LayerId = 'replay' | 'scar' | 'event'
+export type LayerId = 'replay' | 'scar' | 'event' | 'expanded'
 export interface CorpusFilter {
   year: number | null
   minHa: number
   country: string
+  /** Optional subset of expanded sub-sources (empty/omitted = all 9 sources). */
+  expandedSources?: string[]
 }
 /** [lon, lat, count, ha, clusterId (-1 for a record), ref (-1 for a cluster), name, date] */
 export type Packed = [number, number, number, number, number, number, string, string?]
@@ -30,6 +32,8 @@ export interface ListRow {
   location?: string
   lon: number
   lat: number
+  sourceId?: string
+  hasPosition?: boolean
 }
 export interface ViewResult {
   clusters: Partial<Record<LayerId, Packed[]>>
@@ -46,10 +50,12 @@ export interface Totals {
   research: number
   hourly?: number
   worldYear?: number
+  expanded?: number
+  expandedBySource?: Record<string, number>
 }
 export type Request =
   | { type: 'init'; id: number; base: string }
-  | { type: 'load'; id: number; name: 'research' | 'effis' | 'spain' | 'world'; year?: number }
+  | { type: 'load'; id: number; name: 'research' | 'effis' | 'spain' | 'world' | 'expanded'; year?: number; sources?: string[] }
   | { type: 'filter'; id: number; filter: CorpusFilter }
   | { type: 'view'; id: number; bbox: [number, number, number, number]; zoom: number; layers: LayerId[]; limit: number }
   | { type: 'expand'; id: number; layer: LayerId; cluster: number }
@@ -111,7 +117,8 @@ function ask<T>(body: Body<Request>): Promise<T> {
 let ready: Promise<boolean> | undefined
 export const corpus = {
   init: () => (ready ??= ask<boolean>({ type: 'init', base: new URL(assetUrl('atlas/'), location.href).href })),
-  load: (name: 'effis' | 'spain' | 'world', year?: number) => ask<Totals>({ type: 'load', name, year }),
+  load: (name: 'effis' | 'spain' | 'world' | 'expanded', year?: number, sources?: string[]) =>
+    ask<Totals>({ type: 'load', name, year, sources }),
   filter: (filter: CorpusFilter) => ask<{ hist: Hist; totals: Totals }>({ type: 'filter', filter }),
   view: (bbox: [number, number, number, number], zoom: number, layers: LayerId[], limit = 60) =>
     ask<ViewResult>({ type: 'view', bbox, zoom, layers, limit }),
