@@ -18,3 +18,6 @@ frontend/public/incidents/
 frontend/public/models/
 frontend/public/atlas/
 data/processed/spain-atlas/cases/
+
+# Local Wrangler caches and deployment metadata
+.wrangler/

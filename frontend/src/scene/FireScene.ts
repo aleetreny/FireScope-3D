@@ -1124,7 +1124,7 @@ varying float vA; varying float vHot;
 
   /** Regional: load the reconstructed arrival-time field (arrival.png) and the burn severity. */
   async setProgression(p: Progression, url: string) {
-    const img = await new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('arrival field unavailable: ' + url)); im.src = url; });
+    const img = await new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => rej(new Error('arrival field unavailable: ' + url)); im.src = url; });
     const W = p.width, H = p.height, c = document.createElement('canvas');
     c.width = W; c.height = H;
     const ctx = c.getContext('2d', { willReadFrequently: true })!;
@@ -1169,7 +1169,7 @@ varying float vA; varying float vHot;
 
   /** The retrospective scenario's arrival field (same grid and encoding as arrival.png). */
   private async loadScenarioField(url: string, W: number, H: number) {
-    const img = await new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('scenario field unavailable: ' + url)); im.src = url; });
+    const img = await new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => rej(new Error('scenario field unavailable: ' + url)); im.src = url; });
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const ctx = c.getContext('2d', { willReadFrequently: true })!; ctx.drawImage(img, 0, 0);
     const d = ctx.getImageData(0, 0, W, H).data, half = new Uint16Array(W * H), NEVER = THREE.DataUtils.toHalfFloat(60000), nv = this.prog?.p.never ?? 65535;
@@ -1182,7 +1182,7 @@ varying float vA; varying float vHot;
   }
 
   private async loadLandcover(url: string, W: number, H: number) {
-    const img = await new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => rej(new Error('land cover unavailable: ' + url)); im.src = url; });
+    const img = await new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => rej(new Error('land cover unavailable: ' + url)); im.src = url; });
     const c = document.createElement('canvas'); c.width = W; c.height = H;
     const ctx = c.getContext('2d', { willReadFrequently: true })!; ctx.drawImage(img, 0, 0);
     const d = ctx.getImageData(0, 0, W, H).data, lc = new Uint8Array(W * H);

@@ -274,6 +274,7 @@ export class Engine {
     this.setStatus({ imagery: 'fallback' })
     await this.ready
     const img = new Image()
+    img.crossOrigin = 'anonymous'
     img.src = assets + 'geography/relief.jpg'
     try {
       await img.decode()

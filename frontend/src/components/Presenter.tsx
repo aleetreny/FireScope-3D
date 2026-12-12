@@ -407,7 +407,7 @@ function ProblemSlide() {
   ];
   return (
     <div className="pz-problem">
-      {src && <video ref={v} className="pz-bgvid" src={mediaUrl(src.media_url)} muted playsInline loop />}
+      {src && <video ref={v} crossOrigin="anonymous" className="pz-bgvid" src={mediaUrl(src.media_url)} muted playsInline loop />}
       <div className="pz-problem-in">
         <div className="pz-kicker">The problem</div>
         <div className="pz-h1">Drones film every wildfire.<br />Nobody can use all that video in time.</div>

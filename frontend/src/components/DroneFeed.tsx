@@ -163,7 +163,7 @@ function RealFeed() {
         <filter id="lut-whitehot"><feColorMatrix type="saturate" values="0" /><feComponentTransfer><feFuncR type="gamma" exponent="1.3" /><feFuncG type="gamma" exponent="1.3" /><feFuncB type="gamma" exponent="1.3" /></feComponentTransfer></filter>
       </svg>
       <div className="vid" ref={vid}>
-        <video ref={v} src={mediaUrl(src.media_url)} muted playsInline preload="auto" onError={() => setErr('Video unavailable: ' + src.media_url)}
+        <video ref={v} crossOrigin="anonymous" src={mediaUrl(src.media_url)} muted playsInline preload="auto" onError={() => setErr('Video unavailable: ' + src.media_url)}
           style={{ transform: `scale(${zoom})`, filter: sensor === 'IR' ? `url(#lut-${palette})` : undefined }} />
         {err && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: '#bbb', fontSize: 12 }}>{err}</div>}
         <LiveOverlay video={v} on={live && sensor === 'EO'} zoom={zoom} />
