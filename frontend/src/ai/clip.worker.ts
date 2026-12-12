@@ -7,11 +7,12 @@
 import { AutoTokenizer, CLIPTextModelWithProjection, env, type PreTrainedTokenizer, type PreTrainedModel } from '@huggingface/transformers';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
+import { modelRoot } from '../lib/edition';
 import { CLIP_LOCAL } from './models';
 
 env.allowRemoteModels = false;
 env.allowLocalModels = true;
-env.localModelPath = new URL('../models/', self.location.href).pathname;   // <site>/models/, next to assets/
+env.localModelPath = modelRoot().href;
 // transformers.js keeps the files in its own Cache API store: skip the HTTP cache (no second 45 MB copy on disk)
 env.fetch = (input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, cache: 'no-store' });
 const wasm = env.backends.onnx.wasm!;

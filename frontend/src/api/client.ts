@@ -1,3 +1,4 @@
+import { assetUrl } from '../lib/edition';
 import type {
   AskRequest, AskResponse, EventsResponse, Incident, IncidentIndex, IncidentManifest,
   ObservationsResponse, SearchRequest, WeatherResponse, SearchResponse, TimelineResponse, VideoSource,
@@ -16,7 +17,7 @@ export class ApiError extends Error {
 
 let index: Promise<IncidentIndex> | null = null;
 const loadIndex = () => {
-  index ??= fetch(`${import.meta.env.BASE_URL}incidents/index.json`).then((r) => { if (!r.ok) throw new ApiError(r.status, 'Incident index missing', 'incidents/index.json'); return r.json() as Promise<IncidentIndex>; });
+  index ??= fetch(assetUrl('incidents/index.json')).then((r) => { if (!r.ok) throw new ApiError(r.status, 'Incident index missing', 'incidents/index.json'); return r.json() as Promise<IncidentIndex>; });
   index.catch(() => { index = null; });
   return index;
 };
@@ -28,7 +29,7 @@ export function incidentBase(): Promise<string> {
       const want = new URLSearchParams(location.search).get('incident');
       const e = want ? ix.incidents.find((x) => x.id === want) : ix.incidents.find((x) => x.id === ix.default) ?? ix.incidents[0];
       if (!e) throw new ApiError(404, 'Replay unavailable. Return to the atlas and select a published incident.', 'incidents/index.json');
-      return `${import.meta.env.BASE_URL}${e.path}`;
+      return assetUrl(e.path);
     });
   pkg.catch(() => { pkg = null; });
   return pkg;
@@ -45,7 +46,7 @@ export function mediaUrl(u: string | null | undefined): string | undefined {
   if (!u) return undefined;
   if (/^(https?:|blob:|data:)/.test(u)) return u;
   const rel = u.startsWith('/') ? u.slice(1) : u;
-  return `${import.meta.env.BASE_URL}${rel}`;
+  return assetUrl(rel);
 }
 
 export const api = {

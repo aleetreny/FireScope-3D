@@ -1,5 +1,6 @@
 // Records, studies and the optional scientific layer of Fireline Atlas.
 // Everything here is static: files under atlas/ produced by the pipelines (see docs/ATLAS_DATA.md).
+import { assetUrl } from '../lib/edition'
 export type Point = [number, number]
 export type Box = [number, number, number, number]
 /** Source collection of a record. `incident` marks the two original replays (Larouco, Pinhão);
@@ -191,7 +192,7 @@ export interface Benchmark {
   records?: unknown[]
 }
 
-let base = import.meta.env.BASE_URL + 'atlas/'
+let base = assetUrl('atlas/')
 export const assets = base
 /** Workers resolve relative URLs against their own script: give them the page's absolute data folder. */
 export function setBase(url: string) {

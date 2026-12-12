@@ -65,8 +65,9 @@ export default function Atlas() {
   const host = useRef<HTMLDivElement>(null)
   const [engine, setEngine] = useState<Engine>()
   const [ready, setReady] = useState(false)
+  const [bootFailed, setBootFailed] = useState(false)
   const [status, setStatus] = useState<Status>()
-  const [base, setBase] = useState<Base>(() => (q.get('base') === 'map' ? 'map' : 'satellite'))
+  const base: Base = q.get('base') === 'map' ? 'map' : 'satellite'
   const worldCam = useRef<{ center: [number, number]; zoom: number; pitch: number; bearing: number }>(undefined)
   const caseId = q.get('case') ?? ''
 
@@ -95,7 +96,10 @@ export default function Atlas() {
     setEngine(e)
     ;(window as unknown as { __atlas: Engine }).__atlas = e
     let alive = true
-    Promise.all([e.ready, corpus.init()]).then(() => alive && setReady(true))
+    Promise.all([e.ready, corpus.init()]).then(
+      () => alive && setReady(true),
+      () => alive && setBootFailed(true),
+    )
     return () => {
       alive = false
       e.destroy()
@@ -104,6 +108,8 @@ export default function Atlas() {
   useEffect(() => {
     if (ready) engine?.setBase(base)
   }, [ready, base, engine])
+
+  const setBase = useCallback((b: Base) => go({ base: b === 'map' ? 'map' : undefined }, true), [go])
 
   // the camera lives in the URL while exploring
   useEffect(() => {
@@ -253,7 +259,7 @@ export default function Atlas() {
             <div className="fa-map" ref={host} data-base={base} />
             {!ready && (
               <div className="fa-boot" role="status">
-                <span className="fa-spin" /> Loading the atlas…
+                {bootFailed ? <>Atlas data unavailable. <button className="btn-ghost" onClick={() => location.reload()}>Retry</button></> : <><span className="fa-spin" /> Loading the atlas…</>}
               </div>
             )}
             {status && (status.imagery === 'fallback' || status.vector === 'fallback') && (
@@ -267,7 +273,7 @@ export default function Atlas() {
                 <CaseView slot="stage" engine={engine} />
               </Suspense>
             )}
-            {engine && !inCase && <MapControls engine={engine} base={base} setBase={(b) => { setBase(b); go({ base: b === 'map' ? 'map' : undefined }, true) }} />}
+            {engine && !inCase && <MapControls engine={engine} base={base} setBase={setBase} />}
             {!inCase && <Credits phone={phone} />}
           </div>
           {inCase && engine && (

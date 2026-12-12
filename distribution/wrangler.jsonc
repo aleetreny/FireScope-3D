@@ -1,0 +1,9 @@
+{
+  "name": "fireline-atlas-data",
+  "main": "reader.mjs",
+  "compatibility_date": "2026-03-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "r2_buckets": [{ "binding": "DATA", "bucket_name": "fireline-atlas-public-v2" }],
+  "vars": { "EDITIONS": "cd357e30744b981a60da7a2564840e6d92619995b44a3dcedc72cc2a8e036676" }
+}

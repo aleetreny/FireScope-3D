@@ -6,6 +6,10 @@
 //  · in-browser models and WebAssembly      left to the page (transformers.js keeps its own cache: no second copy)
 const VERSION = new URL(self.location.href).searchParams.get('v') || 'dev';
 const APP = `fireline-atlas-app-${VERSION}`, TILES = 'fireline-atlas-tiles-v1';
+const DATA = new URL(self.location.href).searchParams.get('data');
+function isAppResource(url) {
+  return url.origin === self.location.origin || (DATA && DATA.startsWith('https://') && url.href.startsWith(DATA));
+}
 const TILE_HOSTS = ['s3.amazonaws.com'];
 
 self.addEventListener('install', () => self.skipWaiting());
@@ -42,7 +46,7 @@ self.addEventListener('fetch', (e) => {
   if (req.method !== 'GET' || req.headers.has('range') || /\.mp4($|\?)/.test(req.url)) return;
   const url = new URL(req.url);
   if (TILE_HOSTS.includes(url.hostname)) { e.respondWith(cacheFirst(req, TILES)); return; }
-  if (url.origin !== self.location.origin) return;
+  if (!isAppResource(url)) return;
   if (url.pathname.includes('/models/') || url.pathname.endsWith('.wasm')) return;
   if (url.pathname.includes('/assets/')) { e.respondWith(cacheFirst(req, APP)); return; }
   e.respondWith(networkFirst(req, APP));
@@ -56,7 +60,7 @@ self.addEventListener('message', (e) => {
       const url = new URL(u);
       if (/\.(mp4|wasm|onnx)($|\?)/.test(url.pathname) || url.pathname.includes('/models/')) return;
       const tile = TILE_HOSTS.includes(url.hostname);
-      if (!tile && url.origin !== self.location.origin) return;
+      if (!tile && !isAppResource(url)) return;
       const cache = await caches.open(tile || url.pathname.includes('/assets/') ? (tile ? TILES : APP) : APP);
       if (await cache.match(u)) return;
       const res = await fetch(u, { mode: 'cors', credentials: 'omit' });

@@ -1,5 +1,6 @@
 // Main-thread client of the corpus worker: one shared worker, promise-based requests,
 // and a tiny event bus for loading progress.
+import { assetUrl } from '../lib/edition'
 import type { Collection, Entry } from './data'
 
 export type LayerId = 'replay' | 'scar' | 'event'
@@ -109,7 +110,7 @@ function ask<T>(body: Body<Request>): Promise<T> {
 }
 let ready: Promise<boolean> | undefined
 export const corpus = {
-  init: () => (ready ??= ask<boolean>({ type: 'init', base: new URL(import.meta.env.BASE_URL + 'atlas/', location.href).href })),
+  init: () => (ready ??= ask<boolean>({ type: 'init', base: new URL(assetUrl('atlas/'), location.href).href })),
   load: (name: 'effis' | 'spain' | 'world', year?: number) => ask<Totals>({ type: 'load', name, year }),
   filter: (filter: CorpusFilter) => ask<{ hist: Hist; totals: Totals }>({ type: 'filter', filter }),
   view: (bbox: [number, number, number, number], zoom: number, layers: LayerId[], limit = 60) =>

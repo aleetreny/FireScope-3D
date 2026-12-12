@@ -18,6 +18,9 @@ import assert from 'node:assert/strict'
 const url = process.argv[2] || 'https://offline.invalid/fireline-atlas/'
 const local = !process.argv[2]
 const env = process.env
+const dist = env.ATLAS_DIST || 'dist'
+const dataRoot = env.VITE_DATA_BASE?.replace(/\/?$/, '/')
+const owns = (urlToCheck) => urlToCheck.startsWith(url) || !!dataRoot && urlToCheck.startsWith(dataRoot)
 const offlineRun = env.ATLAS_OFFLINE ? env.ATLAS_OFFLINE === '1' : local && !!env.CI
 const timeout = Number(env.ATLAS_TIMEOUT) || (env.CI ? 90000 : 45000)
 const budget = Number(env.ATLAS_BUDGET) || 20 * 60000
@@ -49,7 +52,7 @@ function within(ms, work, what) {
 // expectations from the published data, not from the page
 // any published file may be stored gzip-compressed under its own name
 const bytes = (p) => {
-  const b = readFileSync('dist/atlas/' + p)
+  const b = readFileSync(resolve(dist, 'atlas', p))
   return b[0] === 0x1f && b[1] === 0x8b ? gunzipSync(b) : b
 }
 const read = (p) => JSON.parse(bytes(p))
@@ -196,17 +199,20 @@ async function open(viewport, { offline = offlineRun } = {}) {
   page.setDefaultTimeout(timeout)
   await page.route('**/*', async (route) => {
     const u = route.request().url()
-    if (local && u.startsWith(url)) {
-      const path = resolve('dist', new URL(u).pathname.slice(new URL(url).pathname.length) || 'index.html')
-      if (!path.startsWith(resolve('dist') + sep)) return route.abort()
-      return route.fulfill({ path }).catch(() => route.abort())
+    const remote = dataRoot && u.startsWith(dataRoot)
+    if (local && (u.startsWith(url) || (remote && !env.ATLAS_LIVE_DATA))) {
+      const prefix = remote ? dataRoot : url
+      const path = resolve(dist, new URL(u).pathname.slice(new URL(prefix).pathname.length) || 'index.html')
+      if (!path.startsWith(resolve(dist) + sep)) return route.abort()
+      const headers = remote ? { 'access-control-allow-origin': '*' } : undefined
+      return route.fulfill({ path, headers }).catch(() => route.abort())
     }
-    if (offline && /^https?:/.test(u) && !u.startsWith(url)) return route.abort()
+    if (offline && /^https?:/.test(u) && !owns(u)) return route.abort()
     return route.continue()
   })
   page.on('pageerror', (e) => errors.push('page error: ' + e.message))
   page.on('response', (r) => {
-    if (r.status() >= 400 && r.url().startsWith(url) && !optional.test(r.url())) errors.push(r.status() + ' ' + r.url())
+    if (r.status() >= 400 && owns(r.url()) && !optional.test(r.url())) errors.push(r.status() + ' ' + r.url())
   })
   return page
 }

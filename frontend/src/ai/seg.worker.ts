@@ -4,6 +4,7 @@
  * running on video frames in a worker: WebGPU when the browser has it, WebAssembly otherwise. Same ONNX file the
  * offline pipeline used to produce the recorded masks.
  */
+import { modelRoot } from '../lib/edition';
 import * as ort from 'onnxruntime-web/webgpu';
 import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
 import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
@@ -12,7 +13,7 @@ ort.env.wasm.wasmPaths = { wasm: new URL(ortWasm, self.location.href).href, mjs:
 ort.env.wasm.numThreads = 1;
 ort.env.logLevel = 'error';
 
-const MODEL = new URL('../models/burned-lraspp-mnv3.onnx', self.location.href).href;
+const MODEL = new URL('burned-lraspp-mnv3.onnx', modelRoot()).href;
 let session: ort.InferenceSession | null = null, ep = 'wasm', loading: Promise<void> | null = null;
 // one inference at a time: a session must not run twice concurrently (WebGPU would stall)
 let queue: Promise<unknown> = Promise.resolve();
