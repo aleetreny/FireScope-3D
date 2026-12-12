@@ -54,8 +54,9 @@ import { RAMP, type CaseHover, type CaseLayer, type Engine, type Hotspot, type I
 import { centroid, compass, growthBearing, head, perimeterKm } from './map/geo'
 import { padBox, RingsField } from './map/firefx'
 import { buildMask, DayPainter, MaskPainter, type Painter } from './map/mask'
+import { inSpain } from './map/spain'
 import { colorize, coverColor, DNBR, feather, summits, type Summit } from './map/raster'
-import { PNOA_BOUNDS, type Base } from './map/style'
+import type { Base } from './map/style'
 import { RegionalOrtho, RegionalOrthoControl } from './RegionalOrtho'
 import { SceneFinder } from './SceneFinder'
 
@@ -912,7 +913,7 @@ function Legend({ data }: { data: Data }) {
             <i className="char" /> {data.dated ? 'Burned by this step' : 'Mapped perimeter'}
           </div>
           <div className="fa-legend-row">
-            <i className="glow" /> {data.dated ? 'Glow on its newest growth' : 'Glow along the outline'}
+            <i className="glow" /> {data.dated ? 'Glow on the newest mapped edge' : 'Glow along the outline'}
           </div>
           <div className="fa-legend-note">Not observed intensity, spread or smoke</div>
         </>
@@ -1690,7 +1691,7 @@ function Section({ title, sub, badge, children, act, className }: { title: React
 /** What the illustrated fire is drawn from, and what it does not show. */
 const FX_NOTE = (d: Data) =>
   'An artistic rendering on the terrain: char, a glowing outline, flames and embers drawn from ' +
-  (d.dated ? 'the extent mapped at this ' + (d.unit === 'map' ? 'map' : d.unit === 'hour' ? 'hour' : 'burn day') + ', with the glow on what it adds. Later steps are never used.' : 'the mapped perimeter only.') +
+  (d.dated ? 'the extent mapped at this ' + (d.unit === 'map' ? 'map' : d.unit === 'hour' ? 'hour' : 'burn day') + ', with the glow on its newest edge and fading over the previous ' + (d.unit === 'hour' ? 'few hours' : 'day or so') + '. Later steps are never used.' : 'the mapped perimeter only.') +
   ' Flame size, flicker, glow and embers are not observations: no intensity, rate or direction of spread, smoke or timing is shown.'
 
 function LayerRow({ id, label, swatch, available = true, slider = true, note }: { id: LayerKey; label: ReactNode; swatch: string; available?: boolean; slider?: boolean; note?: string }) {
@@ -1722,8 +1723,8 @@ function LayersTab({ data }: { data: Data }) {
   const scene = data.analysis?.image
   const after = data.analysis?.after
   const research = data.entry.collection === 'europe'
-  const [W, S, E, N] = PNOA_BOUNDS
-  const inSpain = data.entry.lon > W && data.entry.lon < E && data.entry.lat > S && data.entry.lat < N
+  // the orthophoto covers Spanish ground only (transparent over Portugal and the other neighbours in its rectangle)
+  const spanish = data.entry.country === 'ES' || inSpain(data.entry.lon, data.entry.lat)
   return (
     <>
       <Section title="Layers" act={
@@ -1740,7 +1741,7 @@ function LayersTab({ data }: { data: Data }) {
           <span className="pct">{ex.toFixed(1)}×</span>
         </label>
         <LayerRow id="sat" label="Mosaic · 2016" swatch="linear-gradient(135deg,#5d6b4a,#a49a78 55%,#3f4a37)" available={base === 'satellite'} note="Sentinel-2 cloudless 2016 by EOX: a seamless 10 m background, not dated to the fire" />
-        {inSpain && (
+        {spanish && (
           <LayerRow
             id="pnoa"
             label="Orthophoto PNOA"

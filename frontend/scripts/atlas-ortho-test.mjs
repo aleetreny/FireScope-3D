@@ -41,7 +41,9 @@ async function verifyFire(page, cc) {
         latest = 0
       for (let i = 0; i < data.length; i += 4) {
         if (data[i] > 127) mapped++
-        if (data[i + 1] > 127) latest++
+        // The green channel extends past the boundary as a light halo.
+        // Only measure pixels inside the extent with maximum recency.
+        if (data[i] > 127 && data[i + 2] === 255) latest++
       }
       const elev = []
       let inView = 0,
@@ -136,6 +138,26 @@ try {
     })
     try {
       const page = await context.newPage()
+      // Reproduce a tab where timers run but painting is suspended until foregrounded.
+      if (cc === 'ES' && process.env.DELAY_FIRST_FRAME) {
+        await page.addInitScript(() => {
+          const pending = new Map()
+          let seq = -1
+          const frame = window.requestAnimationFrame.bind(window)
+          const cancel = window.cancelAnimationFrame.bind(window)
+          window.requestAnimationFrame = (fn) => {
+            pending.set(--seq, fn)
+            return seq
+          }
+          window.cancelAnimationFrame = (id) => (id < 0 ? pending.delete(id) : cancel(id))
+          window.resumeFrames = () => {
+            window.requestAnimationFrame = frame
+            window.cancelAnimationFrame = cancel
+            for (const fn of pending.values()) frame(fn)
+            pending.clear()
+          }
+        })
+      }
       const seen = new Map()
       const issues = []
       const caseURL =
@@ -172,9 +194,22 @@ try {
       })
       const start = Date.now()
       await page.goto(caseURL, { waitUntil: 'domcontentloaded' })
+      if (cc === 'ES' && process.env.DELAY_FIRST_FRAME) {
+        await page.waitForFunction(() => !!window.__atlas, null, { polling: 100 })
+        await page.waitForTimeout(15500)
+        const before = await page.evaluate(() => {
+          const status = { ...window.__atlas.status }
+          window.resumeFrames()
+          return status
+        })
+        console.log('Withheld first frame for 15.5 s', before)
+        assert.notEqual(before.terrain, 'off', 'Terrain disabled before the first frame')
+      }
       await page.waitForFunction(() => document.querySelector('.fa-banner .pill') && !document.querySelector('.fa-opening'))
       const elapsed = Date.now() - start
       await page.waitForTimeout(700)
+      const pnoa = page.locator('.fa-right label.layer', { hasText: 'Orthophoto PNOA' })
+      assert.equal(await pnoa.count(), cc === 'ES' || cc === 'GF' ? 1 : 0, 'Incorrect national orthophoto control')
       const initialZoom = await page.evaluate(() => window.__atlas.map.getZoom())
       // A large study opens at the scale of its complete footprint.
       if (cc === 'US' && !fire) {

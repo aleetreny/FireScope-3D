@@ -19,6 +19,7 @@ For a network test with an installed Chrome and the built site, run the followin
 ```sh
 node scripts/atlas-ortho-test.mjs
 BACKUP_DEM=1 REGION=ES node scripts/atlas-ortho-test.mjs
+DELAY_FIRST_FRAME=1 ALL_PROVIDERS=1 REGION=ES node scripts/atlas-ortho-test.mjs
 ALL_PROVIDERS=1 REGION=ES node scripts/atlas-ortho-test.mjs https://aleetreny.github.io/fireline-atlas/
 ALL_PROVIDERS=1 FIRE=1 MOTION=1 node scripts/atlas-ortho-test.mjs
 ALL_PROVIDERS=1 FIRE=1 node scripts/atlas-ortho-test.mjs
@@ -26,6 +27,8 @@ ALL_PROVIDERS=1 FIRE=1 node scripts/atlas-ortho-test.mjs
 
 The test reads the map's terrain query at nine locations, divides by the active exaggeration and checks that the camera is pitched. In Spain it also checks for a plausible altitude and variation. It requires a successful regional photo response and the credit in Spain, Portugal, France and California, and checks an Italian record with no regional photo control. The default run deliberately stalls the street service for La Carolina. A separate run blocks the primary elevation host to test the independent backup.
 
-The fire test exercises a single scar, a Portuguese sequence, an hourly California reconstruction and a daily GlobFire event. It projects the illustrated particle origins back to geographic coordinates and compares each in-view height to the terrain sampled at that point. The 0.5 m tolerance checks agreement with the renderer. It says nothing about the terrain model's error relative to the ground. The test also checks 1× and 1.6× relief, the absence of playback on a single outline, rewinding a sequence, returning to its last map, and removing both effect layers.
+The delayed-frame run withholds animation callbacks for 15.5 seconds while timers can run. A background tab must still get elevation when it starts rendering. The test rejects a premature flat-map fallback before checking the real imagery and heights.
+
+The fire test exercises a single scar, a Portuguese sequence, an hourly California reconstruction and a daily GlobFire event. It projects the illustrated particle origins back to geographic coordinates and compares each in-view height to the terrain sampled at that point. The 0.5 m tolerance checks agreement with the renderer. It says nothing about the terrain model's error relative to the ground. The test also checks 1× and 1.6× relief, the absence of playback on a single outline, rewinding a sequence, returning to its last map, and removing both effect layers. At Covilhã step 34 and Ourense day 5, the check counts newly mapped pixels inside the extent independently of light beyond it.
 
 On 12 December 2026 the primary source returned 594.9 m at zoom 16 and 595.0 m at zoom 17 near the EFFIS representative point (−3.618921°, 38.280544°). The in-browser sample at the shared link coordinates (−3.6207°, 38.2780°) gave about 595 m with the primary source and 594 m with the backup. These are local integration checks. They do not estimate global vertical accuracy.

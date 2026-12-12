@@ -5,6 +5,7 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { basePaint, buildStyle, isBaseLayer, modeLayers, PNOA_BOUNDS, PNOA_MINZOOM, type Base } from './style'
 import { polygons } from './geo'
+import { spainInBox } from './spain'
 import { FireFx, type Field, type FxStyle } from './firefx'
 import { assets, json, short, type Box, type Point, type Step } from '../data'
 import type { LayerId, Packed } from '../corpus'
@@ -169,12 +170,8 @@ export class Engine {
       if (id) this.mark(id, false)
       else if (/glyph|font|pbf/i.test(String(e.error?.message))) this.mark('omt', false)
     })
-    // A service that never answers counts as unavailable after a while.
-    setTimeout(() => {
-      if (!this.ok.sat && this.status.imagery !== 'fallback') this.fallbackImagery()
-      if (!this.ok.omt && this.status.vector !== 'fallback') this.fallbackVector()
-      if (!this.ok.dem && this.status.terrain === 'loading') this.terrainOff()
-    }, 14000)
+    // A service that never answers counts as unavailable after a while of the map drawing in a visible tab
+    this.ready.then(() => this.watchServices())
     map.on('click', (e) => this.click(e))
     map.on('mousemove', (e) => this.hover(e))
     map.on('mouseout', () => {
@@ -189,6 +186,46 @@ export class Engine {
     map.once('idle', () => this.checkOrtho())
   }
 
+  /** Falls back from the services that sent nothing within 14 s of drawing. The clock starts once the style is in and
+   * the map has drawn a frame, and stops while the tab is hidden: a sleeping, throttled or not yet drawn tab has
+   * requested nothing, so it is never taken for a failure. Delivered terrain is never switched off. */
+  private watchServices() {
+    const map = this.map
+    let left = 14000,
+      timer = 0,
+      since = 0
+    const pending = () => (!this.ok.sat && this.status.imagery === 'loading') || (!this.ok.omt && this.status.vector === 'loading') || (!this.ok.dem && this.status.terrain === 'loading')
+    const expire = () => {
+      timer = 0
+      document.removeEventListener('visibilitychange', onVisibility)
+      if (!this.ok.sat && this.status.imagery === 'loading') this.fallbackImagery()
+      if (!this.ok.omt && this.status.vector === 'loading') this.fallbackVector()
+      if (!this.ok.dem && !this.demDelivered() && this.status.terrain === 'loading') this.terrainOff()
+    }
+    const run = () => {
+      if (timer || document.hidden || !pending()) return
+      since = performance.now()
+      timer = window.setTimeout(expire, Math.max(0, left))
+    }
+    const onVisibility = () => {
+      if (!document.hidden) return void map.once('render', run)
+      if (!timer) return
+      clearTimeout(timer)
+      timer = 0
+      left -= performance.now() - since
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    map.once('render', run)
+    map.triggerRepaint()
+  }
+  /** Whether any elevation tile has reached the map, whatever its events said. */
+  private demDelivered() {
+    const t = this.map.terrain
+    if (!t) return false
+    const c = this.map.getCenter()
+    return t.getDrawnElevationForLngLat(c) !== undefined
+  }
+
   /** The orthophoto is shown when it is enabled, the camera is close enough and Spain is in view. */
   private checkOrtho() {
     const map = this.map
@@ -196,7 +233,8 @@ export class Engine {
     const visible = map.getLayoutProperty('pnoa', 'visibility') !== 'none' && map.getZoom() >= PNOA_MINZOOM - 0.5
     const [w, s, e, n] = this.viewBox()
     const [W, S, E, N] = PNOA_BOUNDS
-    const inside = visible && w < E && e > W && s < N && n > S
+    // the service's rectangle also covers its neighbours, where it answers with transparent tiles
+    const inside = visible && w < E && e > W && s < N && n > S && spainInBox([w, s, e, n])
     if (!inside) return setOrtho('off')
     setOrtho(!this.ok.pnoa && (this.failed.pnoa ?? 0) >= 2 ? 'failed' : 'on')
   }

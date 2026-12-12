@@ -9,8 +9,11 @@
 import { MercatorCoordinate, type CustomLayerInterface, type CustomRenderMethodInput, type CustomTerrainRenderInput, type Map as MLMap } from 'maplibre-gl'
 import type { Box, Point } from '../data'
 
-/** A north-up raster of one step. R: burned at this step, G: grown at this step, B: recency (255 newest, 0 old).
- * Its rows are spread linearly in Web Mercator over `box`, like every image draped by the map. */
+/** A north-up raster of one step. R: burned by this step, B: recency of the step that first mapped each place (255
+ * this step, fading to 0 over a few hours or a day, never from a later step); A: distance to the active edge in quarter
+ * cells, 255 beyond 63 cells or where there is none; G: recency of that nearest active edge. The active edge is the
+ * outline of what was mapped within the recency window (the whole outline for a single perimeter).
+ * Its rows are spread linearly in Web Mercator over `box`. */
 export interface Field {
   data: Uint8Array
   w: number
@@ -87,12 +90,6 @@ export class RingsField {
     g.fillStyle = '#fff'
     for (let i = 0; i <= k; i++) g.fill(this.paths[i], 'evenodd')
     read(0, 3)
-    // G: what this step adds to the earlier ones
-    g.clearRect(0, 0, w, h)
-    g.fill(this.paths[k], 'evenodd')
-    g.globalCompositeOperation = 'destination-out'
-    for (let i = 0; i < k; i++) g.fill(this.paths[i], 'evenodd')
-    read(1, 3)
     // B: recency of the first step that mapped each place (newest painted first, older ones over it)
     g.globalCompositeOperation = 'source-over'
     g.fillStyle = '#000'
@@ -103,7 +100,7 @@ export class RingsField {
       g.fill(this.paths[i], 'evenodd')
     }
     read(2, 0)
-    for (let p = 3; p < out.length; p += 4) out[p] = 255
+    activeDistance(out, w, h, single)
     return { data: out, w, h, box: this.box, single }
   }
 }
@@ -123,14 +120,66 @@ export function gridField(w: number, h: number, box: Box, k: number, rec: ArrayL
       if (s < 0 || s > k) continue
       const p = ((y + pad) * W + x + pad) * 4
       out[p] = 255
-      out[p + 1] = s === k ? 255 : 0
       out[p + 2] = lut[s]
     }
-  for (let p = 3; p < out.length; p += 4) out[p] = 255
+  activeDistance(out, W, H, false)
   const [bw, bs, be, bn] = box
   const dx = ((be - bw) / w) * pad,
     dy = ((bn - bs) / h) * pad
   return { data: out, w: W, h: H, box: [bw - dx, bs - dy, be + dx, bn + dy], single: false }
+}
+
+/** Whether cell i (at x, y) is on the outline of the burned extent. */
+const onEdge = (d: Uint8Array, w: number, h: number, i: number, x: number, y: number) =>
+  d[i * 4] > 127 && (x === 0 || y === 0 || x === w - 1 || y === h - 1 || d[(i - 1) * 4] <= 127 || d[(i + 1) * 4] <= 127 || d[(i - w) * 4] <= 127 || d[(i + w) * 4] <= 127)
+
+/** Fills A with the chamfer distance to the active edge and G with that edge's recency: outline cells mapped within
+ * the recency window (every outline cell for a single perimeter). */
+function activeDistance(out: Uint8Array, w: number, h: number, single: boolean) {
+  const INF = 1e9,
+    S2 = Math.SQRT2
+  const d = new Float32Array(w * h).fill(INF)
+  const r = new Uint8Array(w * h)
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x
+      const rec = single ? 255 : out[i * 4 + 2]
+      if (rec > 0 && onEdge(out, w, h, i, x, y)) {
+        d[i] = 0
+        r[i] = rec
+      }
+    }
+  // nearest seed by chamfer distance; a slightly farther, more recent edge wins over an older one
+  const relax = (i: number, j: number, step: number) => {
+    const v = d[j] + step - (r[j] - r[i]) / 2048
+    if (v < d[i]) {
+      d[i] = d[j] + step
+      r[i] = r[j]
+    }
+  }
+  for (let y = 0; y < h; y++)
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x
+      if (x > 0) relax(i, i - 1, 1)
+      if (y > 0) {
+        relax(i, i - w, 1)
+        if (x > 0) relax(i, i - w - 1, S2)
+        if (x < w - 1) relax(i, i - w + 1, S2)
+      }
+    }
+  for (let y = h - 1; y >= 0; y--)
+    for (let x = w - 1; x >= 0; x--) {
+      const i = y * w + x
+      if (x < w - 1) relax(i, i + 1, 1)
+      if (y < h - 1) {
+        relax(i, i + w, 1)
+        if (x < w - 1) relax(i, i + w + 1, S2)
+        if (x > 0) relax(i, i + w - 1, S2)
+      }
+      const far = d[i] >= 63.75
+      out[i * 4 + 3] = far ? 255 : Math.round(d[i] * 4)
+      out[i * 4 + 1] = far ? 0 : r[i]
+    }
 }
 
 // ------------------------------------------------------------------------------------------------ shaders
@@ -166,7 +215,7 @@ const DRAPE_FS = /* glsl */ `#version 300 es
 precision highp float;
 uniform sampler2D u_field;
 uniform vec2 u_texel;
-uniform float u_time, u_char, u_glow, u_single, u_scale, u_pass, u_scar, u_front;
+uniform float u_time, u_char, u_glow, u_single, u_scale, u_pass, u_scar, u_front, u_band;
 in vec2 v_uv; in vec2 v_m;
 out vec4 fragColor;
 ${NOISE}
@@ -179,45 +228,40 @@ void main() {
   vec2 uv = v_uv + (vec2(fxFbm(q * 1.3), fxFbm(q * 1.3 + 17.3)) - 0.5) * u_texel * 1.4;
   vec4 f = texture(u_field, uv);
   float burned = smoothstep(0.35, 0.65, f.r);
-  float newest = smoothstep(0.35, 0.65, f.g);
+  float D = f.a * 63.75;   // cells to the active edge
+  float heat = f.g;        // its recency: 1 for this step, fading over the window
   if (u_pass < 0.5) {
     // char: a multiplying tint, so the photo's own texture (tracks, rock, gullies, crowns) stays visible
     if (burned < 0.002 || u_scar < 0.5) discard;
     float n = fxFbm(q * 1.9);
-    float grain = mix(1.0, 0.82 + 0.3 * fxNoise(q * 11.0), keep(px, 11.0));
-    vec3 ash = mix(vec3(0.30, 0.25, 0.22), vec3(0.60, 0.54, 0.48), smoothstep(0.3, 0.75, n)) * grain;
-    ash = mix(ash, vec3(0.52, 0.27, 0.17), newest * (1.0 - u_single) * 0.6);
+    float grain = mix(1.0, 0.85 + 0.25 * fxNoise(q * 11.0), keep(px, 11.0));
+    vec3 ash = mix(vec3(0.16, 0.14, 0.13), vec3(0.46, 0.42, 0.39), smoothstep(0.3, 0.8, n)) * grain;
+    // freshly burned ground behind the active edge keeps a faint warmth
+    ash = mix(ash, vec3(0.42, 0.22, 0.13), exp(-D / (u_band * 2.5)) * heat * (1.0 - u_single) * 0.45);
     fragColor = vec4(mix(vec3(1.0), ash, burned * u_char), 1.0);
     return;
   }
   // light: added to the ground
-  float near = 0.0, far = 0.0, farG = 0.0;
-  for (int i = 0; i < 8; i++) {
-    float a = float(i) * 0.785398 + 0.392699;
-    vec2 d = vec2(cos(a), sin(a)) * u_texel;
-    near += texture(u_field, uv + d * 2.0).r;
-    vec4 s = texture(u_field, uv + d * 7.0);
-    far += s.r; farG += s.g;
-  }
-  near *= 0.125; far *= 0.125; farG *= 0.125;
   float t = u_time;
-  // where the newest growth is: the whole outline for a single perimeter
-  float act = mix(clamp(max(newest, farG * 2.2), 0.0, 1.0), 1.0, u_single);
   float fl = clamp(2.0 * fxNoise(q * 1.1 + vec2(0.0, -t * 0.8)) * fxNoise(q * 3.3 + vec2(t * 0.55, 0.0)), 0.0, 1.2);
-  // thin contour: where the extent crosses one half, about a pixel wide at any zoom
+  float act = exp(-D / u_band) * heat;          // 1 on this step's edge, fading inside, outside and with age
+  // thin contour where the extent crosses one half, about a pixel wide at any zoom: dim on older edges
   float aa = max(fwidth(f.r), 1e-3);
   float line = 1.0 - smoothstep(0.6 * aa, 1.7 * aa, abs(f.r - 0.5));
-  float band = clamp(1.0 - abs(near - 0.5) * 2.0, 0.0, 1.0);
-  float wide = clamp(1.0 - abs(far - 0.5) * 2.0, 0.0, 1.0);
-  vec3 c = vec3(1.0, 0.80, 0.50) * line * (0.28 + 0.9 * act) * (0.75 + 0.45 * fl) * u_scar;
-  vec3 fire = vec3(1.0, 0.38, 0.07) * band * burned * act * (0.3 + 1.2 * fl);
-  fire += vec3(1.0, 0.33, 0.05) * smoothstep(0.02, 0.5, far) * (1.0 - burned) * act * 0.42 * (0.6 + 0.7 * fl);
-  float spk = smoothstep(0.66, 0.93, fxNoise(q * 5.0 + vec2(0.0, -t * 0.35))) * keep(px, 5.0);
-  fire += vec3(1.0, 0.64, 0.24) * spk * wide * act * 1.5;
-  float emb = smoothstep(0.80, 0.97, fxNoise(q * 8.0 + vec2(t * 0.12, 0.0))) * smoothstep(0.45, 0.8, fxNoise(q * 1.7 - t * 0.04)) * keep(px, 8.0);
-  fire += vec3(1.0, 0.42, 0.09) * emb * burned * f.b * 1.7;
-  fire += vec3(0.62, 0.15, 0.02) * newest * burned * (0.12 + 0.22 * fl) * (1.0 - 0.6 * u_single);
-  fragColor = vec4((c + fire * u_front) * u_glow, 0.0);
+  vec3 c = vec3(1.0, 0.80, 0.52) * line * (0.32 + 1.1 * act) * (0.8 + 0.35 * fl) * u_scar;
+  // the burning band: granular and flickering, white-gold at the edge, orange deeper in
+  float sparkle = mix(1.0, 0.25 + 1.6 * fxNoise(q * 7.0 + vec2(t * 0.3, -t * 0.9)), keep(px, 7.0));
+  float hot = burned * act * act;
+  vec3 fire = mix(vec3(1.0, 0.30, 0.04), vec3(1.0, 0.80, 0.42), hot) * hot * sparkle * (0.45 + 0.85 * fl) * 1.3;
+  // heat haze over unburned ground beside the active edge
+  fire += vec3(1.0, 0.34, 0.06) * (1.0 - burned) * exp(-D / (u_band * 1.6)) * heat * 0.38 * (0.6 + 0.6 * fl);
+  // scattered embers on recently burned ground, a few more behind the active edge
+  float emb = smoothstep(0.86, 0.98, fxNoise(q * 9.0 + vec2(t * 0.15, 0.0))) * smoothstep(0.4, 0.8, fxNoise(q * 1.7 - t * 0.05)) * keep(px, 9.0);
+  fire += vec3(1.0, 0.42, 0.09) * emb * burned * f.b * (0.35 + 0.9 * heat * exp(-D / (u_band * 4.0)));
+  // soft roll-off: light never clips to a flat patch
+  vec3 col = c + fire * u_front;
+  col = 1.0 - exp(-col * 1.25);
+  fragColor = vec4(col * u_glow, 0.0);
 }`
 
 // above the ground: flames (0), embers (1) and heat glow (2), standing at the terrain's elevation
@@ -291,9 +335,10 @@ void main() {
     a = smoothstep(1.0, 0.15, r) * (1.0 - v_life) * smoothstep(0.0, 0.08, v_life);
     c = mix(vec3(1.0, 0.86, 0.48), vec3(1.0, 0.32, 0.05), v_life) * 1.45;
   } else {
-    a = exp(-r * r * 4.0) * 0.2 * (0.8 + 0.2 * sin(u_time * 2.3 + v_seed * 17.0));
+    a = exp(-r * r * 4.0) * 0.13 * (0.8 + 0.2 * sin(u_time * 2.3 + v_seed * 17.0));
     c = vec3(1.0, 0.38, 0.07);
   }
+  a *= 0.3 + 0.7 * v_heat;   // older edges of the window glow less
   if (a < 0.004) discard;
   fragColor = vec4(c * a * u_glow, 0.0);
 }`
@@ -370,6 +415,7 @@ export class FireFx {
   private scaleM = 10
   private heightM = 12
   private unit = 1
+  private band = 4
   // particles: lon/lat for elevation lookups and the vertex data
   private pts: Float64Array = new Float64Array(0)
   private pdata: Float32Array = new Float32Array(0)
@@ -462,6 +508,9 @@ export class FireFx {
       this.ref = { x: Math.floor(((this.mbox[0] + this.mbox[2]) / 2) * n2), y: Math.floor(((this.mbox[1] + this.mbox[3]) / 2) * n2) }
       this.unit = (n2 * EXTENT) / mpu
       this.heightM = Math.max(9, Math.min(55, span * 0.012))
+      // the burning band: a few percent of the burn, at most 150 m, in cells of the field
+      const cellM = this.sizeM[0] / f.w
+      this.band = Math.max(1.5, Math.min(24, Math.min(150, span * 0.03) / cellM))
     }
     // particles follow, at most a few times a second while a replay plays
     if (!this.pTimer)
@@ -517,23 +566,22 @@ export class FireFx {
       return
     }
     const { w, h, data: d, single } = f
-    const burned = (i: number) => d[i * 4] > 127
+    // the active edge (outline mapped within the recency window) and recently mapped ground
     const front: number[] = [],
       inner: number[] = []
     for (let y = 1; y < h - 1; y++)
       for (let x = 1; x < w - 1; x++) {
         const i = y * w + x
-        if (!burned(i)) continue
-        const grown = d[i * 4 + 1] > 127
-        const edge = !burned(i - 1) || !burned(i + 1) || !burned(i - w) || !burned(i + w)
-        if (edge && (single || grown)) front.push(i)
-        else if (!single && (grown || d[i * 4 + 2] > 40)) inner.push(i)
+        if (d[i * 4] <= 127) continue
+        const rec = single ? 255 : d[i * 4 + 2]
+        if (rec > 0 && onEdge(d, w, h, i, x, y)) front.push(i)
+        else if (!single && rec > 40) inner.push(i)
       }
     const coarse = matchMedia('(pointer: coarse)').matches || Math.min(innerWidth, innerHeight) < 640
     const cellM = this.sizeM[0] / w
     const H = this.heightM
     const nFlames = Math.min(coarse ? 360 : 900, Math.round((front.length * cellM) / (H * 0.55)))
-    const nEmbers = Math.min(coarse ? 380 : 1100, Math.max(nFlames, Math.round(inner.length * 0.02)))
+    const nEmbers = Math.min(coarse ? 260 : 700, Math.max(nFlames, Math.round(inner.length * 0.008)))
     const nGlow = Math.min(coarse ? 70 : 180, Math.ceil(nFlames / 5))
     let seed = (w * 73856093) ^ (h * 19349663) ^ front.length
     const rnd = () => {
@@ -565,16 +613,29 @@ export class FireFx {
       out[o + 5] = heat
       n++
     }
+    // more flames where the edge is more recent: older parts of the window keep a few, smaller ones
+    const pick = () => {
+      let c = front[Math.floor(rnd() * front.length)]
+      for (let t = 0; t < 4 && !single && rnd() * 255 > d[c * 4 + 2]; t++) c = front[Math.floor(rnd() * front.length)]
+      return c
+    }
+    const heatOf = (c: number) => (single ? 1 : d[c * 4 + 2] / 255)
     if (front.length) {
-      for (let j = 0; j < nFlames; j++) put(front[Math.floor(rnd() * front.length)], 0, 1)
-      for (let j = 0; j < nGlow; j++) put(front[Math.floor(rnd() * front.length)], 2, 1)
+      for (let j = 0; j < nFlames; j++) {
+        const c = pick()
+        put(c, 0, heatOf(c))
+      }
+      for (let j = 0; j < nGlow; j++) {
+        const c = pick()
+        put(c, 2, heatOf(c))
+      }
     }
     if (front.length || inner.length) {
       const pool = inner.length && !single ? inner : front
       for (let j = 0; j < nEmbers; j++) {
         // embers lift from the newest edge and from recently mapped ground, more where it is more recent
         const fromFront = front.length && rnd() < 0.55
-        const cell = fromFront ? front[Math.floor(rnd() * front.length)] : pool[Math.floor(rnd() * pool.length)]
+        const cell = fromFront ? pick() : pool[Math.floor(rnd() * pool.length)]
         put(cell, 1, single ? 1 : Math.max(0.35, d[cell * 4 + 2] / 255))
       }
     }
@@ -709,6 +770,7 @@ export class FireFx {
     gl.uniform1f(prog.u('u_scale'), this.scaleM)
     gl.uniform1f(prog.u('u_scar'), s.scar ? 1 : 0)
     gl.uniform1f(prog.u('u_front'), s.front ? 1 : 0)
+    gl.uniform1f(prog.u('u_band'), this.band)
   }
   /** Two passes over the quad: the char multiplies the ground, the light adds to it. */
   private drawGround(gl: WebGL2RenderingContext, prog: Program, quad: number[]) {
