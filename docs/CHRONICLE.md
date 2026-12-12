@@ -124,3 +124,19 @@ python -m pipeline.chronicle.check_exports
 ```
 
 Run the block in Bash from the project root. The independent audit checks every annual observation against the original event ID, grid key, day offset, count and first/last minute. The final test exports 26 real cases, including all 13 antimeridian exceptions, a leap day, a cross-year record, high latitudes, ambiguous attribution, observation gaps, all four records with only conflicting dates and the worked example. It checks cell positions, every calendar row, sensor flags, confidence and raster counts against the catalogue and native grid. Use `--frozen` on the original release cache to additionally require exact identity with the [published SHA-256 manifest](chronicle/SHA256SUMS). The 13 antimeridian records have multiday data in the export and a final outline fallback in the browser. The screen subset is reproducible from the catalogue query by dropping the country clause and limit. Different compression library versions can alter byte checksums. The published manifest identifies this frozen edition.
+
+## When more than one date fits
+
+[Download all 218,684 alternatives with their FIRMS evidence](https://github.com/aleetreny/fireline-atlas/releases/download/atlas-date-support-v1/candidate-evidence.parquet) · [Counts and checksums](../data/processed/modis-audit/candidate-evidence.json)
+
+Across 19,933 events, 109,339 event cells have two or more compatible MODIS dates. We reprojected the centres of the already linked FIRMS observations to the native grid, requiring the same event, grid key and exact candidate UTC day. We independently checked each count by annual cell index and date against the 24 thermal tables.
+
+| Candidates with same-day evidence for a cell | All instruments, all confidence classes | VIIRS nominal or high confidence |
+|---|---:|---:|
+| Exactly one date | 9,406 | 6,815 |
+| Multiple dates | 169 | 98 |
+| No dates | 99,764 | 102,426 |
+
+For example, [event 20997278](https://aleetreny.github.io/fireline-atlas/?case=20997278&gy=2025) has two dates for cell ordinal 664. The 5 January candidate has no coincident samples and the 2 February candidate has one qualifying VIIRS sample. Both remain in the file. A nearby active fire can affect a coarse pixel and a cloud can obscure an overpass. The earlier years also lack VIIRS. MODIS active fire observations contribute to MCD64A1 itself, so the combined counts are unsuitable for independent validation. No candidate is promoted to a known date or used to estimate an hourly front.
+
+The table is keyed by `start_year`, `event`, `ordinal` and `candidate_date`. The shared `viirs_support` label describes how many candidate dates have qualifying observations. Read `viirs_nh` on the individual row to see which date they concern. `same_day` includes all confidence classes. `first_utc`, `last_utc` and `peak_pixel_mw` are null when no observation matches. Rebuild with `python -m pipeline.chronicle.world_conflicts --heat PATH_TO_V1_ANNUAL_PARQUETS --review PATH_TO_V2_DATE_REVIEW_ZIP`.

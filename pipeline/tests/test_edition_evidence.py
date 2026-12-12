@@ -127,3 +127,28 @@ def test_prepared_scenes_are_ordered_georeferenced_and_complete():
             scene = meta[phase]
             assert 0.95 <= scene["usableShare"] <= 1
             assert sha256((path.parent / scene["image"]).read_bytes()).hexdigest() == scene["sha256"]
+
+
+def test_no_thermal_observation_is_not_evidence_for_one_candidate():
+    import duckdb
+
+    from pipeline.chronicle.world_conflicts import classify
+
+    with duckdb.connect() as con:
+        con.execute("""
+          CREATE TABLE observations AS SELECT * FROM (VALUES
+            (2025,1,1,0,0), (2025,1,1,0,0),
+            (2025,1,2,0,0), (2025,1,2,1,1),
+            (2025,1,3,1,1), (2025,1,3,2,1),
+            (2025,2,3,1,0), (2025,2,3,0,0)
+          ) t(start_year,event,ordinal,same_day,viirs_nh)
+        """)
+        classify(con)
+        got = con.execute("""SELECT DISTINCT event, ordinal, dates_with_heat,viirs_support
+            FROM classified ORDER BY event,ordinal""").fetchall()
+        assert got == [
+            (1, 1, 0, "none"),
+            (1, 2, 1, "one_date"),
+            (1, 3, 2, "multiple_dates"),
+            (2, 3, 1, "none"),
+        ]

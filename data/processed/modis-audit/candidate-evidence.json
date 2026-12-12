@@ -1,0 +1,14 @@
+{
+  "alternatives": 218684,
+  "cells": 109339,
+  "events": 19933,
+  "one_with_heat": 9406,
+  "several_with_heat": 169,
+  "one_with_viirs_nh": 6815,
+  "several_with_viirs_nh": 98,
+  "none_with_viirs_nh": 102426,
+  "bad": 0,
+  "distinct_rows": 218684,
+  "sha256": "e17fbffd543dd92dc33e3fa916ced50fb3e6a6668f47f92bb41fcbe209146b54",
+  "reviewSHA256": "28e208602dece3a56f5aee47a4505d5065f2b4e947b50548d240a5fee3700ef7"
+}
