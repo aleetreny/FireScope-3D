@@ -89,3 +89,9 @@ def main():
 
 if __name__=='__main__':
     main()
+
+
+def delayed(origin, records, hours=6):
+    earlier = [r for r in records if not r["excluded"] and r["group"]==origin["group"] and
+               (stamp(origin["delivered"])-stamp(r["delivered"])).total_seconds() >= hours*3600]
+    return max(earlier,key=lambda r:(stamp(r["delivered"]),r["id"]),default=None)

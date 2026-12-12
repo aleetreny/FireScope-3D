@@ -38,3 +38,14 @@ def request(url, dest, timeout=60):
         read(tmp)
     tmp.replace(dest)
     return dest
+
+
+def anchor(row,side):
+    from datetime import date
+    if side=="before":
+        zone=row.get("zoneStart")
+        if zone and abs((stamp(zone)-stamp(row["start"])).days)>90:
+            zone=None
+        dates=(row["start"],row.get("catalogueStart"),zone)
+        return min(date.fromisoformat(t[:10]) for t in dates if t)
+    return max(date.fromisoformat(t[:10]) for t in (row["end"],row.get("catalogueEnd")) if t)
