@@ -6,7 +6,7 @@
 //  · in-browser models and WebAssembly      left to the page (transformers.js keeps its own cache: no second copy)
 const VERSION = new URL(self.location.href).searchParams.get('v') || 'dev';
 const APP = `fireline-atlas-app-${VERSION}`, TILES = 'fireline-atlas-tiles-v1';
-const TILE_HOSTS = ['s3.amazonaws.com', 'server.arcgisonline.com'];
+const TILE_HOSTS = ['s3.amazonaws.com'];
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {

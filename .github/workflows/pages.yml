@@ -52,6 +52,7 @@ jobs:
         run: |
           python3 -m pip install numpy pillow
           cd ..
+          python3 -m pipeline.atlas.terrain_index --check
           python3 -m pipeline.atlas.validate
           python3 -m pipeline.atlas.validate_profiles
           python3 -m pipeline.chronicle.validate

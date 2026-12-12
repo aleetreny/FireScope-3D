@@ -6,6 +6,10 @@
 
 Fireline Atlas helps wildfire analysts, researchers and instructors study historical incidents. Start with [Covilhã](https://aleetreny.github.io/fireline-atlas/?atlas=europe&case=pt-081), follow the dated perimeters and compare them with terrain, satellite imagery and hourly weather. The two detailed incident dashboards below add a satellite reconstruction and a drone computer vision study.
 
+[Inspect La Carolina in 3D](https://aleetreny.github.io/fireline-atlas/?layers=replay,scar,event&at=-3.6207,38.2780,13.32&case=effis-281119). Switch between the reference aerial photograph and the 6 and 14 September Sentinel-2 images. Use the [terrain guide](docs/TERRAIN.md) to interpret the relief and [scene search](docs/SCENE_SEARCH.md) to find other dates. This record has a single mapped outline.
+
+[Download the georeferenced case](https://github.com/aleetreny/fireline-atlas/releases/download/atlas-effis-export-v1/effis-281119.zip) · [All EFFIS records for GIS](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-effis-export-v1) · [Extract a case by ID](docs/EFFIS_EXPORT.md)
+
 ## Evidence available for analysis
 
 | Source | Coverage in the releases | What it can establish |
@@ -167,7 +171,8 @@ Data and models retain their own licences. See [atlas sources and transformation
 - IGN/CNIG MDT25 and PNOA (CC BY 4.0)
 - ESA WorldCover (CC BY 4.0)
 - Sentinel-2 cloudless 2016 by EOX (CC BY 4.0)
-- AWS Terrain Tiles
+- [© Mapterhorn and contributors](https://mapterhorn.com/attribution) and AWS Terrain Tiles
+- DGT Portugal, IGN France and USGS [regional orthophotos](docs/REGIONAL_ORTHO.md)
 - Esri World Imagery
 - MobileCLIP-S0 (Apple)
 - LR-ASPP MobileNetV3 (torchvision)

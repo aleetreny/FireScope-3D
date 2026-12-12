@@ -2,21 +2,45 @@
 // sources. Public, keyless services only; each one is credited in ATTRIBUTION.
 import type { StyleSpecification, LayerSpecification, ExpressionSpecification } from 'maplibre-gl'
 
+import { elevation } from './elevation'
+
 export type Base = 'satellite' | 'map'
 const OFM = 'https://tiles.openfreemap.org'
-export const TILE_HOSTS = ['tiles.openfreemap.org', 'tiles.maps.eox.at', 's3.amazonaws.com']
+export const TILE_HOSTS = ['tiles.mapterhorn.com', 'tiles.openfreemap.org', 'tiles.maps.eox.at', 's3.amazonaws.com', 'www.ign.es']
+/** Spanish national orthophoto (PNOA, latest coverage), IGN WMS in Web Mercator. Only over Spain. */
+// The WMS answers transparent PNG outside Spain; the WMTS returns opaque olive tiles there that would cover Portugal
+// and France. Tiles are asked at 512 px for sharp retina screens.
+const px = typeof devicePixelRatio === 'number' && devicePixelRatio >= 1.5 ? 512 : 256
+export const PNOA_URL =
+  'https://www.ign.es/wms-inspire/pnoa-ma?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=OI.OrthoimageCoverage&STYLES=&CRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=' +
+  px +
+  '&HEIGHT=' +
+  px +
+  '&FORMAT=image/png&TRANSPARENT=TRUE'
+/** The WMTS of the same coverage (opaque JPEG), kept for reference. */
+export const PNOA_WMTS =
+  'https://www.ign.es/wmts/pnoa-ma?SERVICE=WMTS&REQUEST=GetTile&VERSION=1.0.0&LAYER=OI.OrthoimageCoverage&STYLE=default&TILEMATRIXSET=GoogleMapsCompatible&TILEMATRIX={z}&TILECOL={x}&TILEROW={y}&FORMAT=image/jpeg'
+/** Peninsula, Balearic and Canary Islands, Ceuta and Melilla. */
+export const PNOA_BOUNDS: [number, number, number, number] = [-18.3, 27.5, 4.5, 43.9]
+/** The orthophoto takes over from the 10 m mosaic from this zoom. */
+export const PNOA_MINZOOM = 11
+export const PNOA_CREDIT = 'Ortofoto PNOA máxima actualidad © Instituto Geográfico Nacional de España · CC BY 4.0'
+export const PNOA_LINK = 'https://pnoa.ign.es/'
+/** Retina screens ask for tiles one zoom deeper so 256 px tiles are not stretched to 512 device pixels. */
+const sharp = typeof devicePixelRatio === 'number' && devicePixelRatio >= 1.5
 /** [short label, link, full credit] */
 export const ATTRIBUTION = [
   ['© EOX Sentinel-2 cloudless 2016', 'https://s2maps.eu', 'Sentinel-2 cloudless 2016 by EOX IT Services GmbH (CC BY 4.0), contains modified Copernicus Sentinel data 2016'],
   ['© OpenStreetMap', 'https://www.openstreetmap.org/copyright', '© OpenStreetMap contributors (ODbL)'],
   ['OpenMapTiles', 'https://openmaptiles.org/', 'Vector schema © OpenMapTiles'],
   ['OpenFreeMap', 'https://openfreemap.org/', 'Vector tiles served by OpenFreeMap'],
+  ['© Mapterhorn', 'https://mapterhorn.com/attribution', '© Mapterhorn and the original national and global terrain data providers'],
   ['Terrain Tiles', 'https://github.com/tilezen/joerd/blob/master/docs/attribution.md', 'AWS Terrain Tiles (Mapzen): EU-DEM, SRTM, ETOPO1, GMTED2010 and other sources'],
   ['Natural Earth', 'https://www.naturalearthdata.com/', 'Natural Earth (public domain)'],
 ] as const
 
 const name: ExpressionSpecification = ['coalesce', ['get', 'name:en'], ['get', 'name_en'], ['get', 'name:latin'], ['get', 'name']]
-const SAT_ONLY = new Set(['sat'])
+const SAT_ONLY = new Set(['sat', 'pnoa'])
 const MAP_ONLY = new Set(['land-wood', 'land-grass', 'land-ice', 'water', 'waterway', 'road-casing'])
 export const isBaseLayer = (id: string, base: Base) => (base === 'satellite' ? !MAP_ONLY.has(id) : !SAT_ONLY.has(id))
 export const modeLayers = [...SAT_ONLY, ...MAP_ONLY]
@@ -35,7 +59,8 @@ export function basePaint(base: Base): [string, string, unknown][] {
   out.push(['boundary-country', 'line-color', sat ? 'rgba(255,248,236,0.5)' : '#9a8f82'])
   out.push(['boundary-state', 'line-color', sat ? 'rgba(255,248,236,0.22)' : '#c4b9aa'])
   out.push(['road', 'line-color', sat ? 'rgba(255,240,214,0.32)' : '#fffdf8'])
-  out.push(['hills', 'hillshade-exaggeration', sat ? ['interpolate', ['linear'], ['zoom'], 0, 0.12, 8, 0.28, 12, 0.34] : ['interpolate', ['linear'], ['zoom'], 0, 0.3, 8, 0.5, 13, 0.45]])
+  // over the orthophoto the photo carries its own shading: the model relief fades so it does not soften it
+  out.push(['hills', 'hillshade-exaggeration', sat ? ['interpolate', ['linear'], ['zoom'], 0, 0.12, 8, 0.28, 12, 0.34, 15, 0.16, 17, 0.08] : ['interpolate', ['linear'], ['zoom'], 0, 0.3, 8, 0.5, 13, 0.45]])
   out.push(['hills', 'hillshade-shadow-color', sat ? '#0d0a06' : '#5e5040'])
   out.push(['hills', 'hillshade-highlight-color', sat ? 'rgba(255,248,230,0.35)' : '#fffaf0'])
   return out
@@ -52,6 +77,16 @@ export function buildStyle(base: Base): StyleSpecification {
       source: 'sat',
       layout: { visibility: vis('sat') },
       paint: { 'raster-saturation': -0.08, 'raster-contrast': 0.06, 'raster-fade-duration': 220, 'raster-resampling': 'linear' },
+    },
+    // high-definition orthophoto over Spain, above the mosaic and under every burn layer; when IGN does not answer
+    // its tiles are simply missing and the mosaic below stays visible
+    {
+      id: 'pnoa',
+      type: 'raster',
+      source: 'pnoa',
+      minzoom: PNOA_MINZOOM - 0.5,
+      layout: { visibility: vis('pnoa') },
+      paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], PNOA_MINZOOM - 0.5, 0, PNOA_MINZOOM + 0.5, 1], 'raster-fade-duration': 180, 'raster-resampling': 'linear' },
     },
     { id: 'land-grass', type: 'fill', source: 'omt', 'source-layer': 'landcover', filter: ['in', ['get', 'class'], ['literal', ['grass', 'farmland']]], layout: { visibility: vis('land-grass') }, paint: { 'fill-color': '#e2e0c6', 'fill-opacity': 0.5, 'fill-antialias': false } },
     { id: 'land-wood', type: 'fill', source: 'omt', 'source-layer': 'landcover', filter: ['==', ['get', 'class'], 'wood'], layout: { visibility: vis('land-wood') }, paint: { 'fill-color': '#c9d4b4', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 3, 0.35, 10, 0.6], 'fill-antialias': false } },
@@ -164,24 +199,21 @@ export function buildStyle(base: Base): StyleSpecification {
       sat: {
         type: 'raster',
         tiles: ['https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless_3857/default/g/{z}/{y}/{x}.jpg'],
+        tileSize: sharp ? 128 : 256,
+        // the cloudless mosaic is 10 m: deeper tiles only enlarge the same pixels
+        maxzoom: 14,
+      },
+      pnoa: {
+        type: 'raster',
+        tiles: [PNOA_URL],
         tileSize: 256,
-        maxzoom: 15,
+        minzoom: PNOA_MINZOOM - 1,
+        maxzoom: 19,
+        bounds: PNOA_BOUNDS,
       },
       omt: { type: 'vector', url: OFM + '/planet' },
-      dem: {
-        type: 'raster-dem',
-        tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
-        tileSize: 256,
-        maxzoom: 14,
-        encoding: 'terrarium',
-      },
-      hs: {
-        type: 'raster-dem',
-        tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
-        tileSize: 256,
-        maxzoom: 13,
-        encoding: 'terrarium',
-      },
+      dem: elevation(18),
+      hs: elevation(12),
       ne: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
     },
     layers,

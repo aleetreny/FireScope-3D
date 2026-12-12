@@ -56,3 +56,4 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - run: npx tsc -b
       - run: npm run lint
+      - run: SCENE_SEARCH_OFFLINE=1 node scripts/scene-search-test.mjs

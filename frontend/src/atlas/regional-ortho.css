@@ -1,0 +1,32 @@
+/* Regional orthophoto: control row (same grid as .layer) and the visible credit on the map. */
+.fa-rortho { display: block; }
+.fa-rortho-meta {
+  display: flex; align-items: center; gap: 6px; flex-wrap: wrap;
+  margin: -3px 0 4px 51px; /* aligns under the label: checkbox 15px + swatch 28px + 2 gaps of 8px - 8px */
+  font-size: 10.5px; line-height: 1.35; color: var(--muted);
+}
+.fa-rortho-meta .tag {
+  font-size: 9.5px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase;
+  padding: 0 5px; border-radius: 4px; background: var(--chip); color: var(--ink-2);
+}
+.fa-rortho-meta a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); }
+.fa-rortho-meta a:hover { color: var(--ink-2); }
+.fa-rortho-meta .st { margin-left: auto; color: var(--muted-2, var(--muted)); font-variant-numeric: tabular-nums; }
+.fa-rortho-meta.bad .st { color: var(--red); }
+.fa-rortho .layer.off + .fa-rortho-meta { opacity: .7; }
+
+/* credit chip: inside the map container, above the attribution line and clear of the PNOA credit */
+.fa-rortho-credit {
+  position: absolute; left: 10px; bottom: 26px; z-index: 3;
+  max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 10.5px; line-height: 1; color: #fff; text-decoration: none;
+  background: rgba(38, 34, 30, .62); border-radius: 8px; padding: 4px 8px;
+  pointer-events: auto;
+}
+.fa-rortho-credit:hover { background: rgba(38, 34, 30, .8); text-decoration: underline; }
+.fa-rortho-credit .short { display: none; }
+@media (max-width: 760px) {
+  .fa-rortho-credit { left: 38px; bottom: 30px; font-size: 10px; padding: 3px 7px; }
+  .fa-rortho-credit .full { display: none; }
+  .fa-rortho-credit .short { display: inline; }
+}
