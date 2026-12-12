@@ -63,6 +63,11 @@ const server = createServer((req, res) => {
     }
   }
 
+  if (/^\/corrections\/[0-9a-f]{16}\.json\.gz$/.test(urlPath)) {
+    res.end(readFileSync(join(FRONTEND, 'public', urlPath)))
+    return
+  }
+
   if (urlPath.startsWith('/atlas/v2/expanded/')) {
     const rel = urlPath.slice('/atlas/v2/expanded/'.length)
     if (rel.includes('..')) {
@@ -186,6 +191,55 @@ try {
   assert.equal(await store.getRecord('nonexistent-record-id-xyz'), undefined)
   assert.equal(store.hasAnyPoints(), false, 'Direct record() lookups must NOT download points/*.bin')
   assert.ok(!requestLog.some((u) => u.includes('/points/')), 'Points binaries were unexpectedly fetched')
+
+  const audited = store.getManifest().generatedAt === '2026-12-12T15:32:21Z'
+  if (audited) {
+    const fresh = new ExpandedStore()
+    fresh.setBase(atlasBase)
+    requestLog.length = 0
+    const corrections = () => requestLog.filter(u => u.startsWith('/corrections/'))
+    const control = await fresh.getRecord('au-v4-74454')
+    assert.ok(control.rings.length && control.name.includes(control.id))
+    assert.equal((await fresh.search('au-v4-74948'))[0].id, 'au-v4-74948')
+    assert.equal(corrections().length, 0)
+    faultRule = p => p.startsWith('/corrections/') ? { status: 503 } : null
+    const unavailable = await fresh.getRecord('au-v4-116393')
+    assert.equal(unavailable.rings, undefined)
+    assert.match(unavailable.notes, /unavailable in this view/)
+    faultRule = null
+    const restored = await Promise.all([fresh.getRecord('au-v4-116393'), fresh.getRecord('au-v4-116393')])
+    assert.ok(restored.every(e => e.rings?.length))
+    assert.equal(corrections().length, 2, 'one failed request and one coalesced retry')
+    await fresh.getRecord('au-v4-116393')
+    assert.equal(corrections().length, 2, 'cached group')
+    for (const id of ['au-v4-74948', 'au-v4-73803', 'ca-NFDB_poly_1972to2020_20250630-41025',
+      'EMSR765_AOI14_DEL_PRODUCT_v1', 'ca-NFDB_poly_2021to2024_20250630-5598']) {
+      const entry = await fresh.getRecord(id)
+      assert.ok(entry.rings?.length, id)
+      if (id.startsWith('EMSR')) assert.match(entry.notes, /mapped area/)
+    }
+    for (const [id, start] of [['au-v4-2307', ''], ['ca-NFDB_poly_1972to2020_20250630-41064', '2012'],
+      ['nifc-ca53b756-8f29-48f3-9ec9-ebf51c4b7bcc', '2026-08-05T21:56:00Z']]) {
+      const e = await fresh.getRecord(id)
+      const [hit] = await fresh.search(id)
+      assert.deepEqual([e.start, e.end, hit.start, hit.end], [start, '', start, ''])
+      if (!start) assert.equal(e.temporalGranularity, 'unknown')
+      if (id.startsWith('nifc')) assert.match(e.notes, /unconfirmed/)
+    }
+    const long = await fresh.getRecord('au-v4-2540')
+    assert.equal(long.end, '1944-12-30')
+    assert.match(long.notes, /need review/)
+    const ids = process.env.QA_DIR
+      ? JSON.parse(readFileSync(join(process.env.QA_DIR, 'search.json'))).map(r => r.id)
+      : ['2005_OK-OKS-05.20142_BEAR TRACK', '2000_OR-ORS-953035_TAMARACK  CREEK', '2012_AR-ARS-17 D4_PEANUT HILL RD FIRE']
+    for (const id of ids) {
+      assert.ok(mod.looksLikeExpandedId(id), id)
+      const [hit] = await fresh.search(id)
+      assert.equal(hit?.id, id)
+      assert.equal(hit.score, 40)
+    }
+    console.log('   Exact ICS-209 IDs:', ids.length)
+  }
 
   // 4. On-demand search by name, place, official alias, UUID, and canonical ID (layer OFF)
   console.log('-- 4. On-demand search across all 9 sources (layer OFF)')
@@ -317,6 +371,31 @@ try {
     `regional z=8: ${viewRegionalMs.toFixed(2)} ms (${portugalClusters.length} items) | ` +
     `pins z=13: ${viewLeafMs.toFixed(2)} ms (${streetPoints.length} pins)`
   )
+
+  const views = process.env.QA_DIR ? JSON.parse(readFileSync(join(process.env.QA_DIR, 'clusters.json'))) : [
+    { box: [-141.640625, 41.09887283317482, -78.359375, 64.90112716682518], z: 4, exact: 117689 },
+    { box: [-70.280625, 23.631635039547206, -6.999375000000001, 54.368364960452794], z: 4, exact: 67664 },
+    { box: [148.36, 42, -148.36, 65], z: 4, exact: 1716 },
+    { box: [141.83820190429688, -34.916683174348655, 141.96179809570313, -34.85331682565134], z: 13, exact: 2958 },
+    { box: [141.75, -35, 142, -34.75], z: 13, exact: 6468 },
+  ]
+  for (const { box, z, exact } of views) {
+    const feats = cluster.getClusters(box, z)
+    assert.equal(feats.reduce((n, f) => n + (f.properties.point_count ?? 1), 0), exact, box.join(','))
+    assert.ok(feats.length <= 2500)
+  }
+  console.log('   Exact cluster counts:', views.length)
+  if (audited) {
+    const au = store.getLoadedSource('au')
+    let undated = 0
+    for (let i = 0; i < au.count; i++) {
+      if (au.year[i]) continue
+      const e = store.pointEntry('au', i)
+      assert.equal(e.temporalGranularity, 'unknown')
+      if (Number(e.id.slice(6)) >= 2307 && Number(e.id.slice(6)) <= 2318) undated++
+    }
+    assert.equal(undated, 12)
+  }
 
   // 7. Error handling & transient failure recovery (expanded store + data.ts lab/gofer/benchmark)
   console.log('-- 7. Transient error recovery & isolation')

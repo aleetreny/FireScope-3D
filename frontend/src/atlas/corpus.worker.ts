@@ -798,7 +798,10 @@ self.onmessage = async (ev: MessageEvent<Request>) => {
     if (m.type === 'init') {
       base = m.base
       setBase(m.base)
-      expandedStore.setBase(m.base)
+      // Production workers live in assets/, one level below the site root.
+      // The geometry supplement ships with the app even with a remote atlas.
+      const site = import.meta.env.BASE_URL === './' ? '../' : import.meta.env.BASE_URL
+      expandedStore.setBase(m.base, new URL(site + 'corrections/', self.location.href).href)
       await load('research')
       post({ type: 'reply', id: m.id, value: true })
     } else if (m.type === 'load') {

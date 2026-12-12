@@ -175,8 +175,8 @@ def validate(cache_dir: Path, out_dir: Path, repo_root: Path) -> None:
             assert record_shard(rid) == sh_id, f"Record {rid} in wrong shard {sh_id}"
             assert rid not in seen_in_records, f"Duplicate record {rid}"
             seen_in_records.add(rid)
-            assert len(rec) == 15, f"Bad record tuple len for {rid}"
-            src_idx, name, cc, start, end, year_val, ha, lon, lat, gran, aliases, tags, note, bbox, rings = rec
+            assert len(rec) in (15, 16), f"Bad record tuple len for {rid}"
+            src_idx, name, cc, start, end, year_val, ha, lon, lat, gran, aliases, tags, note, bbox, rings = rec[:15]
             assert 0 <= src_idx < len(SOURCES)
             assert isinstance(name, str) and len(name) > 0
             if rid in missing_pos_expected:
@@ -186,7 +186,7 @@ def validate(cache_dir: Path, out_dir: Path, repo_root: Path) -> None:
             if rid in ics209_ids:
                 assert rings is None, f"Invented rings for ICS209 {rid}"
             if rings is not None:
-                decoded = decode_rings(rings, manifest["coordScale"])
+                decoded = decode_rings(rings, rec[15] if len(rec) == 16 else manifest["coordScale"])
                 assert len(decoded) > 0
                 geom_count += 1
                 ring_count += len(decoded)

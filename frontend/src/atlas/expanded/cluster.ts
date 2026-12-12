@@ -166,13 +166,18 @@ export class CompactClusterIndex {
     const z = Math.max(0, Math.floor(zoom))
     const [w, s, e, n] = bbox
 
-    // Above max cluster zoom: emit individual points directly inside bbox
+    // Above the usual cluster zoom, only emit pins if the whole view fits.
+    // An overflow restarts with buckets, never a truncated subset of the layer.
     if (z > MAX_CLUSTER_ZOOM) {
-      return this.emitRawPoints(w, s, e, n)
+      const pins = this.emitRawPoints(w, s, e, n)
+      if (pins) return pins
     }
 
-    const worldPx = 512 * Math.pow(2, z)
-    const stepPx = this.radiusPx
+    // Bound both projected dimensions to 31 grid intervals. Even with two
+    // singles per bucket and a split at 180°, the view fits in 2,500 symbols.
+    const width = (e - w + (w > e ? 360 : 0)) / 360
+    const height = mercY(s) - mercY(n)
+    const steps = Math.min(512 * 2 ** z / this.radiusPx, 31 / Math.max(width, height), 1048575)
     const buckets = new Map<
       number,
       {
@@ -220,55 +225,26 @@ export class CompactClusterIndex {
       if (singleK >= 0 && b.singles.length < this.minPoints) b.singles.push(singleK)
     }
 
-    // At low zoom (z <= 4), each 2.8° CSR cell is smaller than one cluster radius: aggregate active cells in < 1 ms!
-    if (z <= 4) {
-      for (let i = 0; i < this.activeCells.length; i++) {
-        const c = this.activeCells[i]
-        const cnt = this.cellCount[c]
-        const meanLon = this.cellLonSum[c] / cnt
-        const meanLat = this.cellLatSum[c] / cnt
-        if (!inBox(meanLon, meanLat, w, s, e, n)) continue
-        const bx = Math.floor((mercX(meanLon) * worldPx) / stepPx)
-        const by = Math.floor((mercY(meanLat) * worldPx) / stepPx)
-        addBucket(
-          bx,
-          by,
-          cnt,
-          this.cellLonSum[c],
-          this.cellLatSum[c],
-          this.cellHaSum[c],
-          this.cellW[c],
-          this.cellS[c],
-          this.cellE[c],
-          this.cellN[c],
-          cnt === 1 ? this.cellSampleK[c] : -1,
-        )
-      }
-    } else {
-      // Iterate only the CSR tiles intersecting bbox
-      const ty0 = tileY(s)
-      const ty1 = tileY(n)
-      const xRanges: [number, number][] =
-        w <= e ? [[tileX(w), tileX(e)]] : [[tileX(w), GRID_X - 1], [0, tileX(e)]]
+    for (let i = 0; i < this.activeCells.length; i++) {
+      const c = this.activeCells[i]
+      const west = this.cellW[c], east = this.cellE[c], south = this.cellS[c], north = this.cellN[c]
+      if (north < s || south > n || (w <= e ? east < w || west > e : east < w && west > e)) continue
 
-      for (const [tx0, tx1] of xRanges) {
-        for (let ty = ty0; ty <= ty1; ty++) {
-          const rowBase = ty * GRID_X
-          for (let tx = tx0; tx <= tx1; tx++) {
-            const c = rowBase + tx
-            const start = this.offsets[c]
-            const end = this.offsets[c + 1]
-            for (let p = start; p < end; p++) {
-              const k = this.sortedK[p]
-              const x = this.lon[k]
-              const y = this.lat[k]
-              if (!inBox(x, y, w, s, e, n)) continue
-              const bx = Math.floor((mercX(x) * worldPx) / stepPx)
-              const by = Math.floor((mercY(y) * worldPx) / stepPx)
-              addBucket(bx, by, 1, x, y, this.ha[k], x, y, x, y, k)
-            }
-          }
-        }
+      // A mean inside the viewport says nothing about members near its edge.
+      // On a wrapped view the whole extent must fit on one side of the seam.
+      const interior = south >= s && north <= n && (w <= e ? west >= w && east <= e : west >= w || east <= e)
+      if (z <= 4 && interior) {
+        const count = this.cellCount[c]
+        const x = this.cellLonSum[c], y = this.cellLatSum[c]
+        addBucket(Math.floor(mercX(x / count) * steps), Math.floor(mercY(y / count) * steps),
+          count, x, y, this.cellHaSum[c], west, south, east, north, count === 1 ? this.cellSampleK[c] : -1)
+        continue
+      }
+      for (let p = this.offsets[c]; p < this.offsets[c + 1]; p++) {
+        const k = this.sortedK[p]
+        const x = this.lon[k], y = this.lat[k]
+        if (!interior && !inBox(x, y, w, s, e, n)) continue
+        addBucket(Math.floor(mercX(x) * steps), Math.floor(mercY(y) * steps), 1, x, y, this.ha[k], x, y, x, y, k)
       }
     }
 
@@ -300,33 +276,22 @@ export class CompactClusterIndex {
     return out
   }
 
-  private emitRawPoints(w: number, s: number, e: number, n: number): ClusterPoint[] {
+  private emitRawPoints(w: number, s: number, e: number, n: number): ClusterPoint[] | undefined {
     const out: ClusterPoint[] = []
-    const ty0 = tileY(s)
-    const ty1 = tileY(n)
-    const xRanges: [number, number][] =
-      w <= e ? [[tileX(w), tileX(e)]] : [[tileX(w), GRID_X - 1], [0, tileX(e)]]
-    const limit = 2500
-    for (const [tx0, tx1] of xRanges) {
-      for (let ty = ty0; ty <= ty1; ty++) {
-        const rowBase = ty * GRID_X
-        for (let tx = tx0; tx <= tx1; tx++) {
-          const c = rowBase + tx
-          const start = this.offsets[c]
-          const end = this.offsets[c + 1]
-          for (let p = start; p < end; p++) {
-            const k = this.sortedK[p]
-            const x = this.lon[k]
-            const y = this.lat[k]
-            if (!inBox(x, y, w, s, e, n)) continue
-            out.push({
-              type: 'Feature',
-              properties: { k, ha: this.ha[k] },
-              geometry: { type: 'Point', coordinates: [x, y] },
-            })
-            if (out.length >= limit) return out
-          }
-        }
+    for (let i = 0; i < this.activeCells.length; i++) {
+      const c = this.activeCells[i]
+      const west = this.cellW[c], east = this.cellE[c]
+      if (this.cellN[c] < s || this.cellS[c] > n || (w <= e ? east < w || west > e : east < w && west > e)) continue
+      for (let p = this.offsets[c]; p < this.offsets[c + 1]; p++) {
+        const k = this.sortedK[p]
+        const x = this.lon[k], y = this.lat[k]
+        if (!inBox(x, y, w, s, e, n)) continue
+        if (out.length === 2500) return undefined
+        out.push({
+          type: 'Feature',
+          properties: { k, ha: this.ha[k] },
+          geometry: { type: 'Point', coordinates: [x, y] },
+        })
       }
     }
     return out
