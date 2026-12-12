@@ -498,10 +498,13 @@ export class Engine {
   flyToBox(box: Box, opts: { pitch?: number; bearing?: number; maxZoom?: number; duration?: number; extra?: number } = {}) {
     const [w, s, e, n] = box
     const map = this.map
-    map.stop()
     map.off('moveend', this.settle)
+    map.stop()
     this.settleBox = box
     this.settleTries = 2
+    // An immediate fit (direct link or reduced motion) emits moveend
+    // synchronously. Never leave a fit listener on the next user flight.
+    map.once('moveend', this.settle)
     map.fitBounds(
       [
         [w, s],
@@ -509,7 +512,6 @@ export class Engine {
       ],
       { padding: this.pad(opts.extra ?? 40), pitch: opts.pitch ?? map.getPitch(), bearing: opts.bearing ?? map.getBearing(), maxZoom: opts.maxZoom ?? 15.5, duration: reduced() ? 0 : (opts.duration ?? 2600), essential: true, curve: 1.5 },
     )
-    map.once('moveend', this.settle)
   }
   private settleBox?: Box
   private settleTries = 0
