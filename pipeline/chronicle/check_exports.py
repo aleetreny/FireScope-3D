@@ -54,7 +54,7 @@ def read_csv(z, name):
 
 
 def check(source, year, event, path):
-    export(year, event, path, observations=True)
+    export(year, event, path, observations=True, candidates=True)
     with ZipFile(path) as z:
         assert z.testzip() is None
         meta = json.loads(z.read("event.json"))
@@ -71,6 +71,15 @@ def check(source, year, event, path):
         assert sum(row["low_confidence"] == "True" for row in read_csv(z, "detections")) == source[5]
         shapes = json.loads(z.read("cells.geojson"))["features"]
         assert len(shapes) == source[1]
+        conflicts = {i for i, s in enumerate(shapes) if s["properties"]["status"] == "conflict"}
+        assert len(conflicts) == meta["conflicting"]
+        assert ("date-candidates.csv" in z.namelist()) == bool(conflicts)
+        dates = list(read_csv(z, "date-candidates")) if conflicts else []
+        assert len(dates) == meta["alternative_dates"]
+        assert {int(r["ordinal"]) for r in dates} == conflicts
+        assert len({(r["ordinal"], r["candidate_date"]) for r in dates}) == len(dates)
+        for r in dates:
+            assert int(r["grid_key"]) == shapes[int(r["ordinal"])]["properties"]["grid_key"]
         for shape in shapes:
             props = shape["properties"]
             if props["status"] == "dated":

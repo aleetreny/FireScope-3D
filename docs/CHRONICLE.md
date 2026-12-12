@@ -72,7 +72,10 @@ For a single case, use Python 3.12 or 3.13 in this checkout. The exporter reads 
 ```sh
 python -m pip install -r pipeline/chronicle/requirements.txt
 python -m pipeline.chronicle.case 2025 21391187 --detections
+python -m pipeline.chronicle.case 2025 20997278 --candidates --detections
 ```
+
+Use `--candidates` to include the [alternative dates and coincident thermal observations](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-date-support-v1) for each cell with more than one plausible date. In the [downloadable example](https://github.com/aleetreny/fireline-atlas/releases/download/atlas-date-support-v1/event-2025-20997278.zip), join `date-candidates.csv` to `cells.geojson` by zero-based ordinal and check the grid key. The number of candidate rows appears in `event.json` as `alternative_dates`. For zero conflicts, this count is zero and the archive omits the CSV. The export preserves all plausible dates and leaves the cell unresolved even when a thermal pixel coincides with only one day.
 
 The ZIP adds daily median uncertainty and counts of cells with a shortened observation period or contextual relabeling. It includes a GeoJSON point per cell with the uncertainty and raw QA. The CSV includes calendar days without detections or dated cells. Empty timestamps and peaks indicate missing evidence. The raster uses MODIS sinusoidal metres on a sphere of radius 6,371,007.181 m. Codes 0–253 count days since the source start, 254 means conflict, 255 means unresolved and 65535 denotes exterior. The cell point layer remains available when crossing the date line makes a contiguous raster impractical. An export with individual measurements adds per-satellite daily summaries, alternate event links and EFFIS candidates where present.
 

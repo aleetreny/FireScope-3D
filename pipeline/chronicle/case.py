@@ -290,7 +290,37 @@ def enrich(index, archive, year, event, records, meta):
         )
 
 
-def export(year, event, output, observations=False):
+def alternatives(year, event, keys, dates, first, days):
+    source = OUT / "candidate-evidence/candidate-evidence.parquet"
+    info = json.loads((ROOT / "data/processed/modis-audit/candidate-evidence.json").read_bytes())
+    url = "https://github.com/aleetreny/fireline-atlas/releases/download/atlas-date-support-v1/"
+    if not source.exists():
+        download(url + source.name, source, info["sha256"])
+    if digest(source) != info["sha256"]:
+        raise ValueError("Candidate date register differs from the release")
+    rows = pq.read_table(source, filters=[("start_year", "=", year), ("event", "=", event)])
+    expected = set(np.flatnonzero(dates == 254).tolist())
+    unique = {}
+    records = rows.to_pylist()
+    for r in records:
+        i = r["ordinal"]
+        if i not in expected or r["grid_key"] != int(keys[i]):
+            raise ValueError("Unexpected candidate cell")
+        d = r["candidate_date"]
+        if not 0 <= (d - first).days < days:
+            raise ValueError("Candidate date outside event")
+        unique.setdefault(i, set()).add(d)
+        for field in ["first_utc", "last_utc"]:
+            if r[field] is not None:
+                r[field] = r[field].isoformat(timespec="minutes") + "Z"
+    if unique.keys() != expected or any(
+        len(unique[r["ordinal"]]) != r["candidate_count"] or r["candidate_count"] < 2 for r in records
+    ):
+        raise ValueError("Incomplete alternatives for event")
+    return csv_bytes(records, rows.column_names), len(records)
+
+
+def export(year, event, output, observations=False, candidates=False):
     index = json.loads(INDEX.read_bytes())
     r = next(r for r in index["years"] if r["year"] == year)
     registry = points(asset(year, "points", r["pointsSHA256"]))
@@ -368,6 +398,16 @@ def export(year, event, output, observations=False):
         if raster is not None:
             member(archive, "days.tif", raster)
         meta["includes_raster"] = raster is not None
+        if candidates:
+            meta["alternative_dates"] = 0
+            if meta["conflicting"]:
+                data, total = alternatives(year, event, keys, dates, first, days)
+                member(archive, "date-candidates.csv", data, True)
+                meta.update(
+                    alternative_dates=total,
+                    candidate_source="atlas-date-support-v1",
+                    candidate_note="All alternative dates retained. Coincident FIRMS pixels do not resolve the date.",
+                )
         if observations:
             source = OUT / f"heat/{year}.parquet"
             if not source.exists():
@@ -412,10 +452,15 @@ def main():
         action="store_true",
         help="Include individual observations. Downloads one annual Parquet file.",
     )
+    p.add_argument(
+        "--candidates",
+        action="store_true",
+        help="Include all competing dates and coincident thermal evidence when dates conflict.",
+    )
     p.add_argument("--out", type=Path)
     args = p.parse_args()
     out = args.out or OUT / f"event-{args.year}-{args.event}.zip"
-    print(export(args.year, args.event, out, args.detections))
+    print(export(args.year, args.event, out, args.detections, args.candidates))
     print(out)
 
 
