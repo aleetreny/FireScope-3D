@@ -1,6 +1,6 @@
-# Fireline Atlas · research release 2
+# Fireline Atlas · research release 2.1
 
-[Download the release](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-lab-v2) · [Static asset contract](ATLAS_LAB_CONTRACT.md) · [Evaluation protocol](LAB_PROTOCOL.md) · [Frozen predictions manifest](lab/issued.json) · [Original catalogue, terrain and weather](ATLAS_DATA.md)
+[Download the release](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-lab-v2.1) · [Static asset contract](ATLAS_LAB_CONTRACT.md) · [Evaluation protocol](LAB_PROTOCOL.md) · [Frozen predictions manifest](lab/issued.json) · [Original catalogue, terrain and weather](ATLAS_DATA.md)
 
 This snapshot was built on 12 December 2026. It supports retrospective investigation, teaching and method evaluation. The underlying resources overlap. Their counts cannot be added to estimate the number of distinct wildfires. Data availability in this release is independent of which layers an interface currently renders.
 
@@ -12,7 +12,7 @@ This snapshot was built on 12 December 2026. It supports retrospective investiga
 | `evidence.zip` | Independent origin and verification grids, acquisition inventory, frozen probabilities, spatial support and layer hashes | 126 scheduled pairs including training, 88 issued predictions |
 | `spectral.zip` | Float32 NBR before and after, geographic bounds and the final dated polygon mask in NumPy format | 256 same-sensor pairs |
 
-Only the first archive is staged on GitHub Pages. The numerical grids are a separate research download. Verify all archives against [SHA256SUMS](lab/SHA256SUMS). No access token is embedded. Use the upstream licences and attributions below for derivatives.
+Only the first archive is staged on GitHub Pages. The numerical grids are a separate research download. Use the [revised hashes](lab/revision-SHA256SUMS) for imagery and GIS. The [original evidence](https://github.com/aleetreny/fireline-atlas/releases/download/atlas-lab-v2/evidence.zip) retains its [original hash](lab/SHA256SUMS). No access token is embedded. Use the upstream licences and attributions below for derivatives.
 
 ### European and Mediterranean context
 
@@ -22,7 +22,7 @@ For [Earth Search](https://earth-search.aws.element84.com/v1) Sentinel-2 L2A, se
 
 Fallback imagery uses [USGS Landsat Collection 2 Level 2](https://www.usgs.gov/landsat-missions/landsat-collection-2-level-2-science-products) via the Microsoft Planetary Computer. Search up to 80 days per side. Exclude fill, dilated cloud, cirrus, cloud, shadow and snow in the quality mask. RGB reflectance uses gain 0.0000275 and offset −0.2, a 0.29 display white point and power 0.72. Display pixels are resampled and do not imply the corresponding ground resolution. USGS Landsat imagery courtesy of the U.S. Geological Survey.
 
-[Normalized Burn Ratio](https://www.usgs.gov/landsat-missions/landsat-normalized-burn-ratio) is (NIR − SWIR2) / (NIR + SWIR2). Use B8A and B12 for Sentinel, B5 and B7 for Landsat, with collection reflectance scaling, respecting the Earth Search BOA offset flag. Require positive bands on both dates, Sentinel classes 4 or 5 or Landsat clear non-water support. Export cloud-screened before minus after NBR and valid fraction within the last dated extent. Median valid fraction is 89.9%, minimum 9.4%. The two cross-sensor pairs are withheld. Cloud, terrain shadows, seasonality, agricultural change, registration and pre-existing damage can bias the result. No field severity classes or independently validated burn mask are inferred.
+[Normalized Burn Ratio](https://www.usgs.gov/landsat-missions/landsat-normalized-burn-ratio) is (NIR − SWIR2) / (NIR + SWIR2). Use B8A and B12 for Sentinel, B5 and B7 for Landsat, with collection reflectance scaling, using the Earth Search BOA offset flag with [four individually checked exceptions](SPECTRAL_REVISION.md). Require positive bands on both dates, Sentinel classes 4 or 5 or Landsat clear non-water support. Export cloud-screened before minus after NBR and valid fraction within the last dated extent. Median valid fraction is 89.9%, minimum 9.4%. The two cross-sensor pairs are withheld. Cloud, terrain shadows, seasonality, agricultural change, registration and pre-existing damage can bias the result. No field severity classes or independently validated burn mask are inferred.
 
 [ESA WorldCover 2021 v200](https://doi.org/10.5281/zenodo.7254221), Zanaga et al. (2022), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). © ESA WorldCover project 2021 / Contains modified Copernicus Sentinel data (2021) processed by ESA WorldCover consortium. Nearest-neighbour categorical resampling to 768². Fractions describe mapped cell centres with known cover. A fixed 2021 land-cover class cannot establish pre-fire vegetation or fuel load at other dates.
 
@@ -63,7 +63,7 @@ The nominal 80% outer envelope at 12 h has a 3.49 km radius and covers only 7 of
 
 For the quick numerical check, use Python 3.12. Run `python -m pip install -r pipeline/lab/requirements.txt` then `python -m pipeline.lab.replay`. This command downloads just the 6.3 MB evidence archive, checks its release digest and committed manifest, refits each model, restricts grid access at each historical issuance and compares all 88 outputs with the published predictions. All 88 matched byte for byte on the reference build. A run on a different CPU may tolerate absolute floating-point differences up to 0.000001 on probability values only. Use `--strict` for byte equality. The workflow verifies hash equality of the original published arrays on all platforms.
 
-For detailed numerical replay, place the three archives and SHA256SUMS under `data/cache/lab` and run
+For detailed numerical replay, use the original v2 archives for the original run or follow [the spectral revision](SPECTRAL_REVISION.md). For original v2, place the three archives and SHA256SUMS under `data/cache/lab` and run
 
 ```sh
 python -m pip install -r pipeline/lab/requirements.txt pytest

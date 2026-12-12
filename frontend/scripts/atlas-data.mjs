@@ -13,7 +13,7 @@ const assets = [
   ['chronicle/native/days.zip', 'days', '6eb51e3aec6346040e5fcff56a786f93e3382ac89556e34358be7c8570c6b50f', 'atlas-chronicle-v2'],
   ['chronicle/signals.zip', 'signals', '241650f3b7c825c334c36161d691a0286371dd508dad44cea8de2756986775a2', 'atlas-chronicle-v1'],
   ['global-geometry/shapes.zip', 'shapes', 'ef580472b608e9c62e9ddb4faa8a89fb14a1de5b637f9446b630ba46fe6df022', 'atlas-shapes-v1'],
-  ['lab/lab.zip', 'lab', 'ac72ff875c8eb4a73b69d1d9878dde4bcbad001d5e049ae710bdc779bee1b857', 'atlas-lab-v2'],
+  ['lab/revision/lab.zip', 'lab', 'a8045d73268c9e9a1010b1e71bdf11f767da0da5f9685b44d59155494599ba70', 'atlas-lab-v2.1'],
   ['global-atlas/globfire-points.zip', 'points', '3bcc611abeffb0fa76fd5f674250248ea947870a58e65ea88bcebecd802b297e'],
   ['global-atlas/countries.zip', 'countries', '4d8e71c9349d9e5412dea79ed06879a3eec37499b473f888d7b2e36c9179c6bb'],
   ['context/effis.zip', 'effis', 'c0b5bd5cc00c8ded3bd846f8958a0294596ab59a6156882137edad80a94b86ec'],

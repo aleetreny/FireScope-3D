@@ -20,6 +20,24 @@ from .landsat import HOST, band, token
 
 N = 512
 
+# Exact Earth Search products for which both bands independently support
+# prior harmonisation despite the item flag. See docs/lab/sentinel_offsets.csv.
+HARMONISED = {
+    "S2A_MSIL2A_20220712T105631_N0400_R094_T30TXQ_20220712T213138.SAFE",
+    "S2A_MSIL2A_20220703T102611_N0400_R108_T31TGJ_20220703T182512.SAFE",
+    "S2A_MSIL2A_20220813T095601_N0400_R122_T32SPF_20220813T160456.SAFE",
+    "S2B_MSIL2A_20220820T103629_N0400_R008_T31SDA_20220820T132928.SAFE",
+}
+
+
+def offset(properties, meta):
+    applied = properties.get("earthsearch:boa_offset_applied")
+    if applied is None and float(properties["s2:processing_baseline"]) >= 4:
+        raise ValueError("ambiguous baseline")
+    if applied or properties.get("s2:product_uri") in HARMONISED:
+        return 0
+    return meta.get("offset", 0)
+
 
 def ratio(nir, swir):
     valid = (nir > 0) & (swir > 0)
@@ -44,10 +62,7 @@ def sentinel(it, key, box):
     if key == "scl":
         return target
     meta = item["raster:bands"][0]
-    applied = it["properties"].get("earthsearch:boa_offset_applied")
-    if applied is None and float(it["properties"]["s2:processing_baseline"]) >= 4:
-        raise ValueError("ambiguous baseline")
-    return target.astype(float) * meta["scale"] + (0 if applied else meta.get("offset", 0))
+    return target.astype(float) * meta["scale"] + offset(it["properties"], meta)
 
 
 def measure(row, box, side, info):
@@ -81,13 +96,14 @@ def measure(row, box, side, info):
     return result
 
 
-def process(row):
-    dest = SITE / row["id"]
+def process(row, *, output=SITE, numeric=CACHE / "spectral"):
+    dest = output / row["id"]
+    dest.mkdir(parents=True, exist_ok=True)
     path = dest / "spectral.json"
     if path.exists():
         return
     box = read(CONTEXT / (row["id"] + ".json"))["bbox"]
-    info = read(dest / "analysis.json")
+    info = read(SITE / row["id"] / "analysis.json")
     if info["image"]["source"] != info["after"]["source"]:
         print(row["id"], "sensor mismatch", flush=True)
         return
@@ -103,7 +119,6 @@ def process(row):
         part = change[mask & good]
         if not len(part):
             raise ValueError("No observed pixels")
-        numeric = CACHE / "spectral"
         numeric.mkdir(exist_ok=True, parents=True)
         np.savez_compressed(
             numeric / (row["id"] + ".npz"),

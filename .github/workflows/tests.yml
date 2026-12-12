@@ -22,8 +22,8 @@ jobs:
         run: |
           releases=https://github.com/aleetreny/fireline-atlas/releases/download
           mkdir -p data/cache/{lab/stage,portugal-official}
-          curl -fsSL --retry 3 "$releases/atlas-lab-v2/lab.zip" -o data/cache/lab/lab.zip
-          (cd data/cache/lab && grep '  lab.zip$' ../../../docs/lab/SHA256SUMS | sha256sum -c -)
+          curl -fsSL --retry 3 "$releases/atlas-lab-v2.1/lab.zip" -o data/cache/lab/lab.zip
+          (cd data/cache/lab && grep '  lab.zip$' ../../../docs/lab/revision-SHA256SUMS | sha256sum -c -)
           unzip -q data/cache/lab/lab.zip -d data/cache/lab/stage
           cp data/processed/portugal-official/* data/cache/portugal-official/
           (

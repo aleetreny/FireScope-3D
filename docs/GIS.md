@@ -1,6 +1,6 @@
-# Fireline Atlas · GIS edition 1
+# Fireline Atlas · GIS edition with revised Sentinel-2 offsets
 
-[Download fireline-gis.zip](https://github.com/aleetreny/fireline-atlas/releases/download/atlas-gis-v1/fireline-gis.zip) and extract it locally. This is the historical record of selected fires. Use the [research notes](ATLAS_LAB.md) for the study design, data licences and attribution. The [base data](ATLAS_DATA.md) and [source catalogue](EURO_ATLAS.md) document their limitations. Credit the original data producers in all exports. The web application does not require this archive.
+[Download fireline-gis.zip](https://github.com/aleetreny/fireline-atlas/releases/download/atlas-lab-v2.1/fireline-gis.zip) and extract it locally. This is the historical record of selected fires. Use the [research notes](ATLAS_LAB.md) for the study design, data licences and attribution. The [base data](ATLAS_DATA.md) and [source catalogue](EURO_ATLAS.md) document their limitations. Credit the original data producers in all exports. The web application does not require this archive.
 
 ## Open a study
 
@@ -30,4 +30,4 @@ The first three bands hold persistence, radial and tree probabilities. Additiona
 
 For a direct comparison, retain cells with predictions from both methods and verification codes 1 or 2. Compute the mean of squared differences between probability and the indicator of code 2. Average pairs within an activation first. See the [protocol](LAB_PROTOCOL.md) for the full-domain uncertainty bounds and the separate calibration experiment. The envelope did not achieve its nominal coverage in held-out 12 h tests.
 
-The archive includes a `SHA256SUMS` file to verify its contents. Regenerate using `python -m pipeline.lab.gis` after building the [research snapshot](ATLAS_LAB.md), including the original GOFER archive. The numerical arrays, image world files, layer counts, geometry validity and SQLite integrity are checked during export.
+The [radiometric revision](SPECTRAL_REVISION.md) updates four NBR comparisons. The archive includes a `SHA256SUMS` file to verify its contents. Regenerate using `python -m pipeline.lab.gis` after building the [research snapshot](ATLAS_LAB.md), including the original GOFER archive. The numerical arrays, image world files, layer counts, geometry validity and SQLite integrity are checked during export.

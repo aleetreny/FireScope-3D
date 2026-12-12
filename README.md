@@ -2,7 +2,7 @@
 
 **How did a fire grow, what did each sensor see and when did that information become available?**
 
-[Open the atlas](https://aleetreny.github.io/fireline-atlas/) · [Larouco 3D](https://aleetreny.github.io/fireline-atlas/?incident=larouco-2025-08) · [Pinhão UAV](https://aleetreny.github.io/fireline-atlas/?incident=pinhao-2019-03-01) · [Download for QGIS](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-gis-v1)
+[Open the atlas](https://aleetreny.github.io/fireline-atlas/) · [Larouco 3D](https://aleetreny.github.io/fireline-atlas/?incident=larouco-2025-08) · [Pinhão UAV](https://aleetreny.github.io/fireline-atlas/?incident=pinhao-2019-03-01) · [Download for QGIS](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-lab-v2.1)
 
 Fireline Atlas helps wildfire analysts, researchers and instructors study historical incidents. Start with [Covilhã](https://aleetreny.github.io/fireline-atlas/?atlas=europe&case=pt-081), follow the dated perimeters and compare them with terrain, satellite imagery and hourly weather. The two detailed incident dashboards below add a satellite reconstruction and a drone computer vision study.
 
@@ -28,7 +28,7 @@ Fireline Atlas helps wildfire analysts, researchers and instructors study histor
 
 At 12 hours, a simple distance-based probability model reduced average Brier loss by 8.2% relative to holding the last map unchanged across 13 held-out activations. The three models had the same mean total-mask IoU at a 0.5 threshold. For the eight activations where a six-hour delay left a usable older map, timely persistence beat delayed trees in all eight activation averages. The nominal 80% envelope covered only seven of 13 activations. The experiment measures mapped change within a fixed domain. It cannot support operational forecasts.
 
-[Protocol and limitations](docs/LAB_PROTOCOL.md) · [Methods and results](docs/ATLAS_LAB.md) · [Portable GIS layers](docs/GIS.md) · [Research archive](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-lab-v2) · [Global geometry](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-shapes-v1) · [Base catalogue](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-data-v1)
+[Protocol and limitations](docs/LAB_PROTOCOL.md) · [Methods and results](docs/ATLAS_LAB.md) · [Portable GIS layers](docs/GIS.md) · [Research archive](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-lab-v2.1) · [Global geometry](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-shapes-v1) · [Base catalogue](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-data-v1)
 
 ## Detailed incident dashboards
 
