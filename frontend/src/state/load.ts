@@ -1,8 +1,20 @@
 import { api } from '../api/client';
-import { useStore } from './store';
+import { useStore, type EventReviewStatus } from './store';
 import { startUrlSync } from './url';
 import { defaultSpeed, isRegional } from '../lib/incident';
 import { setMultiDay } from '../lib/format';
+
+function readReviews(incidentId: string): Record<string, EventReviewStatus> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(`fs-review-${incidentId}`) ?? '{}');
+    if (!raw || typeof raw !== 'object') return {};
+    const out: Record<string, EventReviewStatus> = {};
+    for (const [k, v] of Object.entries(raw)) if (v === 'confirmed' || v === 'dismissed') out[k] = v;
+    return out;
+  } catch {
+    return {};
+  }
+}
 
 export async function loadAll() {
   const set = useStore.getState().set;
@@ -22,6 +34,7 @@ export async function loadAll() {
       // a regional fire has no drone footprint, event track, trees or ground-truth masks to show
       ...(regional ? { layers: { ...useStore.getState().layers, imagery: 0.6, path: false, footprint: false, groundTruth: false } } : {}),
       events: [...events].sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp)),
+      eventReviews: readReviews(incident.id),
       t0, t1, time: first ? Math.min(t1, Date.parse(first.timestamp) + (regional ? 3600000 : 20000)) : t0 + (t1 - t0) * 0.35,
       selectedSourceId: sources[0]?.id ?? null, loaded: true, loadMsg: 'Loading terrain',
     });

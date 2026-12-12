@@ -30,7 +30,7 @@ export function toggleFullscreen() {
 }
 
 export function MapOverlays() {
-  const { cam, view, set, hover, loadMsg, loadError, loaded, compare, time, features, layers, incident, scenario, feedOpen } = useStore(useShallow((s) => ({ cam: s.cam, view: s.view, set: s.set, hover: s.hover, loadMsg: s.loadMsg, loadError: s.loadError, loaded: s.loaded, compare: s.compare, time: s.compare.on ? s.time : 0, features: s.features, layers: s.layers, incident: s.incident, scenario: s.scenario, feedOpen: s.feedOpen })));
+  const { cam, view, set, hover, loadMsg, loadError, loaded, compare, time, features, layers, incident, scenario, feedOpen, exaggeration, presenting } = useStore(useShallow((s) => ({ cam: s.cam, view: s.view, set: s.set, hover: s.hover, loadMsg: s.loadMsg, loadError: s.loadError, loaded: s.loaded, compare: s.compare, time: s.compare.on ? s.time : 0, features: s.features, layers: s.layers, incident: s.incident, scenario: s.scenario, feedOpen: s.feedOpen, exaggeration: s.exaggeration, presenting: s.presenting })));
   const phone = useLayout() === 'phone';
   const [attrOpen, setAttrOpen] = useState(false);
   // how much of the map's bottom-right the controls take (they move with the drawer and the phone sheet)
@@ -54,14 +54,17 @@ export function MapOverlays() {
   const sc = niceScale(cam.metersPerPx || 1);
   const frames = useStore((s) => s.timeline?.frames);
   const regional = incident?.scale === 'regional';
-  // the Sentinel-2 pass draped now: the latest one taken before the cursor
-  const satPass = useStore((s) => {
+  // the Sentinel-2 pass draped now: the latest one taken before the cursor (-1 = before first pass, -2 = hidden)
+  const satIdx = useStore((s) => {
     const ps = s.incident?.satellite?.passes;
-    if (!ps?.length || !s.layers.satellite) return null;
+    if (!ps?.length || !s.layers.satellite) return -2;
     let k = -1;
     for (let i = 0; i < ps.length; i++) if (Date.parse(ps[i].time) <= s.time) k = i;
-    return ps[k];
+    return k;
   });
+  const satPasses = incident?.satellite?.passes;
+  const satPass = satIdx >= 0 ? satPasses?.[satIdx] ?? null : null;
+  const firstSatPass = satIdx === -1 ? satPasses?.[0] ?? null : null;
   const nowM = useStore((s) => qt(s.time, 60e3));
   const burnedAt = (t: number) => {
     if (regional) { let v: number | null = null; for (const f of frames ?? []) { if (Date.parse(f.timestamp) <= t) v = f.burned_area_m2.value; else break; } return v; }
@@ -99,13 +102,18 @@ export function MapOverlays() {
         )}
         {layers.satellite && regional && satPass && (
           <span className="pill sat" title={`Copernicus Sentinel-2 L2A true colour, ${satPass.products.join(' + ')} (${satPass.cloud_cover_pct}% cloud). The latest pass before the timeline cursor.`}>
-            <Icon name="layers" size={12} /> SENTINEL-2 · {fmtWhen(Date.parse(satPass.time))} UTC{nowM - Date.parse(satPass.time) > 3 * 3600e3 ? ` · ${fmtAgo(nowM - Date.parse(satPass.time))} before the cursor` : nowM < Date.parse(satPass.time) ? ' · the first pass, later than the cursor' : ''}
+            <Icon name="layers" size={12} /> SENTINEL-2 · {fmtWhen(Date.parse(satPass.time))} UTC{nowM - Date.parse(satPass.time) > 3 * 3600e3 ? ` · ${fmtAgo(nowM - Date.parse(satPass.time))} before the cursor` : ''}
+          </span>
+        )}
+        {layers.satellite && regional && firstSatPass && (
+          <span className="pill sat" title={`No Sentinel-2 pass before the timeline cursor; the first available pass is ${fmtWhen(Date.parse(firstSatPass.time))} UTC (${firstSatPass.cloud_cover_pct}% cloud).`}>
+            <Icon name="layers" size={12} /> SENTINEL-2 · no pass yet · first pass {fmtWhen(Date.parse(firstSatPass.time))} UTC
           </span>
         )}
         {layers.projection && !regional && <span className="pill exp" title={`Illustrative wind- and slope-driven spread on the real terrain. The 15-minute timeline replays the scenario as a ×${Math.round(scenario.lapse)} time-lapse.`}>SIMULATED FIRE SCENARIO · T+{Math.floor(scenario.hours)}h{String(Math.floor((scenario.hours % 1) * 60)).padStart(2, '0')} · {Math.round(scenario.ha).toLocaleString('en-US')} ha · ×{Math.round(scenario.lapse).toLocaleString('en-US')} time-lapse · NOT A FORECAST</span>}
       </div>
 
-      {hover && !useStore.getState().presenting && (
+      {hover && !presenting && (
         <div className="hovertip" style={{ left: hover.x, top: hover.y, transform: `translate(${hover.x > (document.querySelector('.map')?.clientWidth ?? 9999) - 290 ? 'calc(-100% - 14px)' : '14px'}, ${hover.y > (document.querySelector('.map')?.clientHeight ?? 9999) - 110 ? 'calc(-100% - 14px)' : '14px'})` }}>
           <div><b>{Math.round(hover.elevation).toLocaleString()} m</b> · {Math.round(hover.slope)}° slope · {aspectName(hover.aspect)}-facing</div>
           {hover.arrival !== undefined
@@ -135,7 +143,7 @@ export function MapOverlays() {
       </div>
       {/* on a phone the credits fit one line; a tap shows them in full */}
       <div className={'attribution' + (attrOpen ? ' open' : '')} {...(phone ? { role: 'button', tabIndex: 0, 'aria-expanded': attrOpen, title: 'Show all credits', onClick: () => setAttrOpen(!attrOpen), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setAttrOpen(!attrOpen); } } } : {})}>
-        {incident?.attribution.join(' · ')} · DEM ×{useStore.getState().exaggeration} vertical</div>
+        {incident?.attribution.join(' · ')} · {layers.terrain ? `DEM ×${exaggeration} vertical` : 'DEM flat (3D off)'}</div>
     </>
   );
 }

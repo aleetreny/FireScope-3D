@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { useStore, type ModeTab, type PanelTab } from '../state/store';
+import { clearLocalVideo, useStore, type ModeTab, type PanelTab } from '../state/store';
 import { buildUrl } from '../state/url';
 import { sceneRef } from '../scene/SceneView';
 import { SIM_UNITS } from '../sim/ops';
@@ -18,13 +18,15 @@ import { toggleFullscreen } from './MapOverlays';
 /* -------------------------------------------------------------------------------------------- top bar */
 
 const SIM_DRONES = SIM_UNITS.filter((u) => u.group === 'drones').length;
+const sheetOpeners = new Set<(tabId: string) => void>();
+const openPhoneTab = (tabId: string) => { sheetOpeners.forEach((fn) => fn(tabId)); };
 
 export function PhoneBar() {
   const { mode, set, sources } = useStore(useShallow((s) => ({ mode: s.mode, set: s.set, sources: s.sources })));
   const [open, setOpen] = useState(false);
   const tab = (id: ModeTab, icon: string, label: string, n?: number) => (
     <button className={mode === id ? 'on' : ''} aria-pressed={mode === id} aria-label={label} title={label}
-      onClick={() => set({ mode: id, feedOpen: id === 'drones', follow: null, selectedUnitId: null })}>
+      onClick={() => { clearLocalVideo(); set({ mode: id, feedOpen: id === 'drones', follow: null, selectedUnitId: null }); }}>
       <Icon name={icon} size={15} /><span className="pl">{label}</span>{n ? <span className="badge">{n}</span> : null}
     </button>
   );
@@ -43,19 +45,37 @@ export function PhoneBar() {
 }
 
 function PhoneMenu({ close }: { close: () => void }) {
-  const { view, layers, compare, exaggeration, set, notify, regional } = useStore(useShallow((s) => ({ view: s.view, layers: s.layers, compare: s.compare, exaggeration: s.exaggeration, set: s.set, notify: s.notify, regional: s.incident?.scale === 'regional' })));
+  const { incident, incidents, view, layers, compare, exaggeration, set, notify, regional } = useStore(useShallow((s) => ({ incident: s.incident, incidents: s.incidents, view: s.view, layers: s.layers, compare: s.compare, exaggeration: s.exaggeration, set: s.set, notify: s.notify, regional: s.incident?.scale === 'regional' })));
+  const hasGT = useStore((s) => s.features.some((f) => f.properties.classification === 'ground_truth_burned'));
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(true, close, ref);
-  const item = (label: string, on: (() => void), state?: string) => (
-    <button role="menuitem" onClick={() => { on(); close(); }}>{label}{state != null && <span className="muted">{state}</span>}</button>
+  const item = (label: string, on: (() => void), state?: string, opts?: { disabled?: boolean; title?: string }) => (
+    <button role="menuitem" disabled={opts?.disabled} title={opts?.title} onClick={() => { if (opts?.disabled) return; on(); close(); }}>{label}{state != null && <span className="muted">{state}</span>}</button>
   );
   const share = async () => {
     const url = new URL(buildUrl(), location.href).href;
-    try { if (navigator.share) await navigator.share({ title: 'Fireline Atlas', url }); else { await navigator.clipboard.writeText(url); notify('Link copied — it opens this exact view'); } }
-    catch { /* cancelled */ }
+    history.replaceState(null, '', url);
+    if (navigator.share) {
+      try { await navigator.share({ title: 'Fireline Atlas', url }); return; }
+      catch (e) { if (e instanceof DOMException && e.name === 'AbortError') return; }
+    }
+    try { await navigator.clipboard.writeText(url); notify('Link copied — it opens this exact view'); }
+    catch { notify('Copy failed — copy the address bar instead'); }
   };
   return (
     <div className="phone-menu" role="menu" ref={ref}>
+      {incidents.length > 0 && (
+        <>
+          <div className="pm-h">Incident</div>
+          {incidents.map((i) => (
+            <button key={i.id} role="menuitemradio" aria-checked={i.id === incident?.id}
+              onClick={() => { close(); if (i.id !== incident?.id) location.search = `?incident=${encodeURIComponent(i.id)}`; }}>
+              <span><b>{i.name}</b><br /><span className="muted" style={{ fontSize: 11.5 }}>{i.location}</span></span>
+              <span className="muted">{i.id === incident?.id ? '✓' : ''}</span>
+            </button>
+          ))}
+        </>
+      )}
       <div className="pm-h">View</div>
       {item(view === '3d' ? 'Top-down 2D map' : 'Oblique 3D view', () => set({ view: view === '3d' ? '2d' : '3d' }))}
       {item('Reset camera', () => sceneRef.current?.flyHome())}
@@ -64,7 +84,11 @@ function PhoneMenu({ close }: { close: () => void }) {
       {item('Vertical exaggeration', () => set({ exaggeration: exaggeration === 1 ? 1.8 : 1 }), `${exaggeration}×`)}
       {item('Full-screen map', toggleFullscreen)}
       <div className="pm-h">Analysis</div>
-      {item('Compare before / current', () => { const s = useStore.getState(); set({ compare: compare.on ? { on: false, before: null } : { on: true, before: Math.max(s.t0, s.time - (regional ? 86400000 : 180000)) } }); }, compare.on ? 'on' : 'off')}
+      {item('Compare before / current', () => {
+        const s = useStore.getState();
+        if (compare.on) set({ compare: { on: false, before: null } });
+        else set({ compare: { on: true, before: Math.max(s.t0, s.time - (regional ? 86400000 : 180000)) }, ...(s.layers.change < 0.001 ? { layers: { ...s.layers, change: 0.6 } } : {}) });
+      }, compare.on ? 'on' : 'off')}
       {regional ? (
         <>
           {item('Burn severity (dNBR)', () => useStore.getState().setLayer('severity', layers.severity > 0 ? 0 : 0.85), layers.severity > 0 ? 'on' : 'off')}
@@ -73,7 +97,7 @@ function PhoneMenu({ close }: { close: () => void }) {
         </>
       ) : (
         <>
-          {item('Ground-truth masks', () => useStore.getState().setLayer('groundTruth', !layers.groundTruth), layers.groundTruth ? 'on' : 'off')}
+          {item('Ground-truth masks', () => useStore.getState().setLayer('groundTruth', !layers.groundTruth), !hasGT ? 'n/a' : layers.groundTruth ? 'on' : 'off', { disabled: !hasGT, title: !hasGT ? 'Not provided by the current data source' : undefined })}
           {item('Large-fire scenario (sim)', () => useStore.getState().setLayer('projection', !layers.projection), layers.projection ? 'on' : 'off')}
         </>
       )}
@@ -81,7 +105,7 @@ function PhoneMenu({ close }: { close: () => void }) {
       <div className="pm-h">Fireline Atlas</div>
       {item('Guided tour', () => set({ presenting: true }))}
       {item('Share this view', share)}
-      {item('About this demo', () => set({ mode: 'incident', panel: 'notes' }))}
+      {item('About this demo', () => { set({ mode: 'incident', panel: 'notes', feedOpen: false }); openPhoneTab('about'); })}
     </div>
   );
 }
@@ -121,12 +145,29 @@ export function PhoneSheet() {
   const tab = tabs.find((t) => t.id === tabId) ?? tabs[0];
 
   // follow the app: a new mode opens its first tab, and asking for a panel (menu, tour, citations) shows it
-  useEffect(() => { setTabId((mode === 'drones' ? DRONE_TABS : mode === 'resources' ? RESOURCE_TABS : INCIDENT_TABS)[0].id); }, [mode]);
+  const prevRef = useRef({ mode, panel });
   useEffect(() => {
-    if (mode !== 'incident') return;
+    const prev = prevRef.current;
+    prevRef.current = { mode, panel };
+    const modeChanged = prev.mode !== mode;
+    const panelChanged = prev.panel !== panel;
+    if (mode !== 'incident') {
+      if (modeChanged) setTabId((mode === 'drones' ? DRONE_TABS : RESOURCE_TABS)[0].id);
+      return;
+    }
     const t = INCIDENT_TABS.find((x) => x.panel === panel);
-    if (t && t.id !== 'layers') { setTabId(t.id); setSnap((s) => (s === 'peek' ? 'half' : s)); }
-  }, [panel]);   // eslint-disable-line react-hooks/exhaustive-deps
+    if (t && (panelChanged || (modeChanged && t.id !== 'layers'))) {
+      setTabId(t.id);
+      if (t.id !== 'layers') setSnap((s) => (s === 'peek' ? 'half' : s));
+    } else if (modeChanged) {
+      setTabId(INCIDENT_TABS[0].id);
+    }
+  }, [mode, panel]);
+  useEffect(() => {
+    const open = (id: string) => { setTabId(id); setSnap((s) => (s === 'peek' ? 'half' : s)); };
+    sheetOpeners.add(open);
+    return () => { sheetOpeners.delete(open); };
+  }, []);
   useEffect(() => { if (presenting) setSnap('peek'); }, [presenting]);
 
   // landscape phones: an open sheet becomes a full-height panel on the left half, the map stays usable on the right

@@ -219,7 +219,7 @@ function LocalFeed({ url, name }: { url: string; name: string }) {
   const [live, setLive] = useState(true);
   const [err, setErr] = useState<string | null>(null);
   const [aspect, setAspect] = useState(16 / 9);
-  const close = () => { URL.revokeObjectURL(url); set({ localVideo: null }); };
+  const close = () => { URL.revokeObjectURL(url); set({ localVideo: null, feedOpen: false }); };
   return (
     <div ref={box} className={'feed local' + (full ? ' full' : '')} style={style}>
       {/* the box takes the file's own shape, so the analysis overlay lines up with the picture */}

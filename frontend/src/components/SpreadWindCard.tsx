@@ -34,13 +34,15 @@ export function SpreadWindCard({ height }: { height: number }) {
   const body = useRef<HTMLDivElement>(null), text = useRef<HTMLDivElement>(null);
   const [bodyH, setBodyH] = useState(0);
   const [level, setLevel] = useState(0);
+  const ready = Boolean(now?.front_bearing_deg && wx && wx.wind_dir_deg != null);
   useLayoutEffect(() => {
     const el = body.current;
-    if (!el) return;
+    if (!ready || !el) return;
+    setBodyH(el.clientHeight);
     const ro = new ResizeObserver(() => setBodyH(el.clientHeight));
     ro.observe(el);
     return () => ro.disconnect();
-  });
+  }, [ready]);
   const key = `${now?.front_bearing_deg?.value}|${now?.front_advance_m_min?.value}|${wx?.wind_dir_deg}|${wx?.wind_kmh}|${overall}|${height}`;
   useLayoutEffect(() => { setLevel(0); }, [key]);
   // after every render on purpose (the wording changes with the time); it stops at level 3, so it cannot loop

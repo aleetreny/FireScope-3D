@@ -10,6 +10,7 @@ import { useLayout } from './lib/layout';
 import { useShallow } from 'zustand/react/shallow';
 import { useStore } from './state/store';
 import { loadAll } from './state/load';
+import { timeSteps } from './lib/incident';
 
 (window as unknown as { __store: typeof useStore }).__store = useStore;
 const loadPresenter = () => import('./components/Presenter');
@@ -66,11 +67,15 @@ export default function App() {
     };
     raf = requestAnimationFrame(tick);
     const key = (e: KeyboardEvent) => {
-      if ((e.target as HTMLElement).tagName === 'INPUT' || (e.target as HTMLElement).tagName === 'TEXTAREA' || useStore.getState().presenting) return;
+      const target = e.target as HTMLElement | null;
+      const tag = target?.tagName;
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target?.isContentEditable || e.metaKey || e.ctrlKey || e.altKey || useStore.getState().presenting) return;
       const s = useStore.getState();
+      const [stepS, stepL] = timeSteps(s.incident);
+      const step = e.shiftKey ? stepL : stepS;
       if (e.code === 'Space') { e.preventDefault(); s.set({ playing: !s.playing }); }
-      if (e.key === 'ArrowRight') s.setTime(s.time + 8000);
-      if (e.key === 'ArrowLeft') s.setTime(s.time - 8000);
+      if (e.key === 'ArrowRight') { e.preventDefault(); s.setTime(s.time + step); }
+      if (e.key === 'ArrowLeft') { e.preventDefault(); s.setTime(s.time - step); }
       if (e.key === 'h') sceneRef.current?.flyHome();
       if (e.key === 'Home') s.setTime(s.t0);
       if (e.key === 'End') s.setTime(s.t1);

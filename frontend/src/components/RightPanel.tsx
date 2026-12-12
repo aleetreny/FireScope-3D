@@ -87,24 +87,60 @@ function LayersTab() {
 }
 
 export function LayersSection() {
-  const { layers, setLayer, features, regional } = useStore(useShallow((s) => ({ layers: s.layers, setLayer: s.setLayer, features: s.features, regional: s.incident?.scale === 'regional' })));
+  const { layers, setLayer, set, compare, features, regional } = useStore(useShallow((s) => ({ layers: s.layers, setLayer: s.setLayer, set: s.set, compare: s.compare, features: s.features, regional: s.incident?.scale === 'regional' })));
   const hasGT = features.some((f) => f.properties.classification === 'ground_truth_burned');
   const hasSat = useStore((st) => !!st.incident?.satellite?.passes.length);
   return (
     <div className="section" style={{ paddingTop: 8 }}>
       {(regional ? REGIONAL_LAYERS.filter((l) => l.id !== 'satellite' || hasSat) : LAYERS).map((l) => {
         const v = layers[l.id];
-        const on = typeof v === 'boolean' ? v : (v as number) > 0.001;
+        const rawOn = typeof v === 'boolean' ? v : (v as number) > 0.001;
         const unavailable = l.id === 'groundTruth' && !hasGT;
+        const needsCompare = regional && l.id === 'change' && !compare.on;
+        const on = rawOn && !unavailable && !needsCompare;
+        const displayVal = needsCompare ? 0 : (v as number);
+        const tip = unavailable
+          ? 'Not provided by the current data source'
+          : needsCompare
+            ? 'Highlights ground burned since the Before time (turns on Compare before / current)'
+            : undefined;
+        const toggleLayer = (checked: boolean) => {
+          if (unavailable) return;
+          if (regional && l.id === 'change') {
+            if (checked) {
+              const s = useStore.getState();
+              const nextVal = (s.layers.change > 0.001 ? s.layers.change : (l.def ?? 0.6));
+              set({
+                compare: s.compare.on && s.compare.before != null ? s.compare : { on: true, before: Math.max(s.t0, s.time - 86400000) },
+                layers: { ...s.layers, change: nextVal },
+              });
+            } else {
+              setLayer('change', 0);
+            }
+            return;
+          }
+          setLayer(l.id, (l.kind === 'opacity' ? (checked ? (l.def ?? 1) : 0) : checked) as never);
+        };
+        const slideLayer = (nv: number) => {
+          if (regional && l.id === 'change' && !compare.on && nv > 0) {
+            const s = useStore.getState();
+            set({
+              compare: { on: true, before: Math.max(s.t0, s.time - 86400000) },
+              layers: { ...s.layers, change: nv },
+            });
+            return;
+          }
+          setLayer(l.id, nv as never);
+        };
         return (
-          <div key={l.id} className={'layer' + (l.kind === 'toggle' ? ' toggle' : '') + (on && !unavailable ? '' : ' off')} title={unavailable ? 'Not provided by the current data source' : undefined}>
-            <input type="checkbox" className="cb" aria-label={`Show ${l.label}`} checked={on} onChange={(e) => setLayer(l.id, (l.kind === 'opacity' ? (e.target.checked ? (l.def ?? 1) : 0) : e.target.checked) as never)} />
+          <div key={l.id} className={'layer' + (l.kind === 'toggle' ? ' toggle' : '') + (on ? '' : ' off')} title={tip}>
+            <input type="checkbox" className="cb" aria-label={`Show ${l.label}`} checked={on} disabled={unavailable} onChange={(e) => toggleLayer(e.target.checked)} />
             <div className="sw" style={{ background: l.sw }} />
             <span>{l.label}</span>
             {l.kind === 'opacity'
-              ? <input type="range" className="rng" aria-label={`${l.label} opacity`} aria-valuetext={`${Math.round((v as number) * 100)}%`} min={0} max={1} step={0.01} value={v as number} onChange={(e) => setLayer(l.id, +e.target.value as never)} />
+              ? <input type="range" className="rng" aria-label={`${l.label} opacity`} aria-valuetext={needsCompare ? 'off' : `${Math.round(displayVal * 100)}%`} min={0} max={1} step={0.01} value={displayVal} onChange={(e) => slideLayer(+e.target.value)} />
               : null}
-            <span className="pct">{l.kind === 'opacity' ? `${Math.round((v as number) * 100)}%` : unavailable ? 'n/a' : ''}</span>
+            <span className="pct">{l.kind === 'opacity' ? (needsCompare ? 'off' : `${Math.round(displayVal * 100)}%`) : unavailable ? 'n/a' : ''}</span>
           </div>
         );
       })}
@@ -113,10 +149,11 @@ export function LayersSection() {
 }
 
 export function IncidentOverview() {
-  const { incident, t0, t1, timeline, events } = useStore(useShallow((s) => ({ incident: s.incident, t0: s.t0, t1: s.t1, timeline: s.timeline, events: s.events })));
+  const { incident, t0, t1, timeline, events, eventReviews } = useStore(useShallow((s) => ({ incident: s.incident, t0: s.t0, t1: s.t1, timeline: s.timeline, events: s.events, eventReviews: s.eventReviews })));
   const last = timeline?.frames[timeline.frames.length - 1];
   const total = fmtArea(last?.burned_area_m2.value);
   const sum = incident?.summary;
+  const pending = events.filter((e) => e.review_required && !eventReviews[e.event_id]).length;
   return (
     <div className="section">
       <div className="section-h">Incident Overview</div>
@@ -139,7 +176,7 @@ export function IncidentOverview() {
             <dt>Burned (view)</dt><dd>{total.v} {total.u}{last && <span className={'prov ' + last.burned_area_m2.provenance}>{last.burned_area_m2.provenance}</span>}</dd>
           </>
         )}
-        <dt>Events</dt><dd>{events.length} detected · {events.filter((e) => e.review_required).length} to review</dd>
+        <dt>Events</dt><dd>{events.length} detected · {pending} to review</dd>
       </dl>
     </div>
   );
@@ -147,7 +184,7 @@ export function IncidentOverview() {
 
 const PROV_LABEL: Record<string, string> = { real: 'real', model: 'model', derived: 'derived', external: 'external', simulated: 'sim' };
 export function NotesSection() {
-  const { manifest, incident } = useStore(useShallow((s) => ({ manifest: s.manifest, incident: s.incident })));
+  const { manifest, incident, exaggeration, terrain } = useStore(useShallow((s) => ({ manifest: s.manifest, incident: s.incident, exaggeration: s.exaggeration, terrain: s.layers.terrain })));
   const [note, setNote] = useState(() => { try { return localStorage.getItem('fs-notes') ?? ''; } catch { return ''; } });
   return (
     <>
@@ -176,7 +213,7 @@ export function NotesSection() {
             <p style={{ margin: '0 0 6px' }}><b>Approximate positions:</b> georeferencing uses a pinhole camera and the elevation model; its error in metres could not be measured with this footage.</p>
             <p style={{ margin: '0 0 6px' }}><b>Only the camera's view:</b> burned area is what the drone saw, a small part of the planned burn cell.</p>
           </>}
-          <p style={{ margin: 0 }}><b>Stylized:</b> trees and smoke are drawn for readability, and the terrain uses {useStore.getState().exaggeration}× vertical exaggeration.</p>
+          <p style={{ margin: 0 }}><b>Stylized:</b> trees and smoke are drawn for readability, and the terrain uses {terrain ? `${exaggeration}× vertical exaggeration` : 'a flat surface (3D DEM off)'}.</p>
         </div>
       </div>
       <div className="section">

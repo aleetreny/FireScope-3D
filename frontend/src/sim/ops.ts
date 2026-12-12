@@ -155,11 +155,16 @@ export function firelinesUntil(t: number, ctx: SimCtx): [number, number][][] {
 export function opsTotals(t: number, ctx: SimCtx) {
   const drops = dropsUntil(t, ctx);
   const gal = ctx.regional ? regionalDrops(t, ctx, ctx.t0, true).reduce((a, d) => a + d.gal, 0) : drops.reduce((a, d) => a + d.gal, 0);
-  const chains = SIM_UNITS.reduce((a, u) => a + (unitState(u, t, ctx).lineChains ?? 0), 0);
-  const res = SIM_UNITS.filter((u) => u.group !== 'drones');
+  const all = unitsFor(ctx);
+  const chains = all.reduce((a, u) => a + (unitState(u, t, ctx).lineChains ?? 0), 0);
+  const res = all.filter((u) => u.group !== 'drones');
   const s = (t - ctx.t0) / 1000;
   const personnel = res.reduce((a, u) => a + u.personnel * (s > (u.group === 'crews' ? 60 : 0) ? 1 : 0), 0);
-  const airUp = res.filter((u) => u.group === 'aircraft' && unitState(u, t, ctx).status !== 'Reloading').length;
+  const airUp = res.filter((u) => {
+    if (u.group !== 'aircraft') return false;
+    const st = unitState(u, t, ctx);
+    return st.visible && st.agl > 0 && st.status !== 'Reloading' && st.status !== 'Standby' && !st.status.startsWith('Grounded');
+  }).length;
   return { gal, chains, personnel, airUp, airTotal: res.filter((u) => u.group === 'aircraft').length, drops };
 }
 

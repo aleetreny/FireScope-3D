@@ -1,5 +1,5 @@
 import { useShallow } from 'zustand/react/shallow';
-import { useStore, videoSecondsAt, qt } from '../state/store';
+import { clearLocalVideo, useStore, videoSecondsAt, qt } from '../state/store';
 import { sceneRef } from '../scene/SceneView';
 import { formatLat, formatLon } from '../scene/geo';
 import { fmtNum, fmtVideo } from '../lib/format';
@@ -9,7 +9,8 @@ import { Icon } from './Icon';
 
 
 export function DronePanel() {
-  const { sources, selectedSourceId, selectedUnitId, set, time, feedOpen, follow } = useStore(useShallow((s) => ({ sources: s.sources, selectedSourceId: s.selectedSourceId, selectedUnitId: s.selectedUnitId, set: s.set, time: qt(s.time, 1000), feedOpen: s.feedOpen, follow: s.follow })));
+  const { sources, selectedSourceId, selectedUnitId, set, time, feedOpen, follow, localVideo } = useStore(useShallow((s) => ({ sources: s.sources, selectedSourceId: s.selectedSourceId, selectedUnitId: s.selectedUnitId, set: s.set, time: qt(s.time, 1000), feedOpen: s.feedOpen, follow: s.follow, localVideo: s.localVideo })));
+  const showingDroneFeed = feedOpen && !localVideo;
   const ctx = useSimCtx();
   const src = sources.find((s) => s.id === selectedSourceId) ?? sources[0];
   const simSel = selectedUnitId?.startsWith('FT-') ? unitsFor(ctx).find((u) => u.id === selectedUnitId) : undefined;
@@ -23,7 +24,7 @@ export function DronePanel() {
         <div className="section-h" style={{ padding: '0 12px' }}><span>Drone Fleet <small>{sources.length} real · {drones.length} simulated</small></span>
           {sources.length > 0 ? <span style={{ fontSize: 10.5, fontWeight: 700, color: '#b8641c', letterSpacing: '.05em' }} title="UAV-01 is a recorded flight, replayed in sync with the timeline">● REPLAY</span> : <span className="sim-tag" title="No footage of this fire is published here: the fleet is a simulated exercise that follows the reconstructed front">SIM</span>}</div>
         {sources.map((s) => (
-          <div key={s.id} className={'fleet-row' + (!simSel && s.id === src?.id ? ' sel' : '')} onClick={() => { set({ selectedSourceId: s.id, selectedUnitId: null, feedOpen: true, follow: null }); sceneRef.current?.flyToDrone(); }}>
+          <div key={s.id} className={'fleet-row' + (!simSel && s.id === src?.id ? ' sel' : '')} onClick={() => { clearLocalVideo(); set({ selectedSourceId: s.id, selectedUnitId: null, feedOpen: true, follow: null }); sceneRef.current?.flyToDrone(); }}>
             <div className="fleet-ic"><Icon name="drone" size={15} /></div>
             <div style={{ minWidth: 0 }}><div className="fleet-name">{s.id.toUpperCase().replace('DRONE_REPLAY_', 'UAV-')} <span>{s.label}</span></div><div className="fleet-sub">Hover · fire-front watch</div></div>
             <div><div className="fleet-state"><span className="real-tag">REAL</span></div><div className="fleet-sub" style={{ textAlign: 'right' }}>{fmtNum(s.pose?.altitude_agl_m, 1)} m AGL</div></div>
@@ -32,7 +33,7 @@ export function DronePanel() {
         {ctx && drones.map((u) => {
           const st = unitState(u, time, ctx);
           return (
-            <div key={u.id} className={'fleet-row' + (simSel?.id === u.id ? ' sel' : '')} onClick={() => set({ selectedUnitId: u.id, feedOpen: true, follow: null })}>
+            <div key={u.id} className={'fleet-row' + (simSel?.id === u.id ? ' sel' : '')} onClick={() => { clearLocalVideo(); set({ selectedUnitId: u.id, feedOpen: true, follow: null }); }}>
               <div className="fleet-ic"><Icon name="drone" size={15} /></div>
               <div style={{ minWidth: 0 }}><div className="fleet-name">{u.id} <span>{u.name}</span></div><div className="fleet-sub">{u.mission}</div></div>
               <div><div className="fleet-state"><span className="sim-tag">SIM</span> {Math.round(st.battery ?? 0)}%</div><div className="fleet-sub" style={{ textAlign: 'right' }}>{fmtNum(st.agl)} m AGL</div></div>
@@ -58,8 +59,8 @@ export function DronePanel() {
               <dt>Position</dt><dd className="mono" style={{ fontSize: 11 }}>{formatLat(st.lat)} {formatLon(st.lon)}</dd>
             </dl>
             <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-              <button className="btn-red" onClick={() => set({ feedOpen: !feedOpen })}><Icon name="video" size={12} /> {feedOpen ? 'Hide camera view' : 'Show camera view'}</button>
-              <button className={'btn-dark'} onClick={() => set({ follow: follow?.id === simSel.id ? null : { id: simSel.id, mode: 'chase' } })}>{follow?.id === simSel.id ? 'Stop follow' : 'Follow'}</button>
+              <button className="btn-red" onClick={() => { if (showingDroneFeed) set({ feedOpen: false }); else { clearLocalVideo(); set({ feedOpen: true }); } }}><Icon name="video" size={12} /> {showingDroneFeed ? 'Hide camera view' : 'Show camera view'}</button>
+              <button className={'btn-dark'} aria-pressed={follow?.id === simSel.id} onClick={() => set({ follow: follow?.id === simSel.id ? null : { id: simSel.id, mode: 'chase' } })}>{follow?.id === simSel.id ? 'Stop follow' : 'Follow'}</button>
             </div>
             <div className="muted" style={{ fontSize: 10.5, marginTop: 8 }}>Simulated aircraft and camera: the view is rendered from the 3D twin, not recorded footage.</div>
           </div>
@@ -83,8 +84,8 @@ export function DronePanel() {
             <dt>Georef.</dt><dd>{src.georeferencing.method.replace(/_/g, ' ')} · {src.georeferencing.accuracy}</dd>
           </dl>
           <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
-            <button className="btn-red" onClick={() => set({ feedOpen: !feedOpen })}><Icon name="video" size={12} /> {feedOpen ? 'Hide camera view' : 'Show camera view'}</button>
-            <button className="btn-dark" onClick={() => sceneRef.current?.flyToDrone()}>Follow</button>
+            <button className="btn-red" onClick={() => { if (showingDroneFeed) set({ feedOpen: false }); else { clearLocalVideo(); set({ feedOpen: true }); } }}><Icon name="video" size={12} /> {showingDroneFeed ? 'Hide camera view' : 'Show camera view'}</button>
+            <button className="btn-dark" onClick={() => sceneRef.current?.flyToDrone()} title="Move the camera to UAV-01 (stationary hover)">Go to drone</button>
           </div>
         </div>
       )}

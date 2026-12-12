@@ -4,6 +4,7 @@ import type { CameraInfo, HoverInfo, SceneLayers } from '../scene/FireScene';
 
 export type ModeTab = 'incident' | 'drones' | 'resources';
 export type PanelTab = 'layers' | 'analysis' | 'evidence' | 'notes';
+export type EventReviewStatus = 'confirmed' | 'dismissed';
 
 export interface LayerDef { id: keyof SceneLayers; label: string; swatch: string; opacity?: boolean; provenance?: string }
 
@@ -42,11 +43,14 @@ interface State {
   presenting: boolean;
   /** tablet layout: side panel shown as a drawer over the map */
   drawer: boolean;
+  /** per-incident analyst review decisions saved locally in this browser */
+  eventReviews: Record<string, EventReviewStatus>;
   cam: CameraInfo;
   set: (p: Partial<State>) => void;
   setTime: (t: number) => void;
   notify: (msg: string) => void;
   setLayer: <K extends keyof SceneLayers>(k: K, v: SceneLayers[K]) => void;
+  setEventReview: (id: string, status: EventReviewStatus | null) => void;
 }
 
 let toastTimer = 0;
@@ -63,12 +67,31 @@ export const useStore = create<State>((set, get) => ({
   scenario: { on: false, hours: 0, ha: 0, lapse: 1 },
   presenting: false,
   drawer: false,
+  eventReviews: {},
   cam: { azimuth: 0, zoom: 1, metersPerPx: 1, polar: 50 },
   set: (p) => set(p),
   setTime: (t) => { const { t0, t1 } = get(); set({ time: Math.min(t1, Math.max(t0, t)) }); },
   notify: (msg) => { set({ toast: msg }); clearTimeout(toastTimer); toastTimer = window.setTimeout(() => set({ toast: null }), 2400); },
   setLayer: (k, v) => set({ layers: { ...get().layers, [k]: v } }),
+  setEventReview: (id, status) => {
+    const next = { ...get().eventReviews };
+    if (status == null) delete next[id]; else next[id] = status;
+    set({ eventReviews: next });
+    const incId = get().incident?.id;
+    if (incId) {
+      try { localStorage.setItem(`fs-review-${incId}`, JSON.stringify(next)); } catch { /* ignore */ }
+    }
+  },
 }));
+
+/** Clear any open local video file and revoke its object URL. */
+export function clearLocalVideo() {
+  const lv = useStore.getState().localVideo;
+  if (lv) {
+    URL.revokeObjectURL(lv.url);
+    useStore.getState().set({ localVideo: null });
+  }
+}
 
 /** Timeline time quantised to `ms`: panels that don't need every frame subscribe to this instead of the raw clock. */
 export const qt = (t: number, ms: number) => Math.floor(t / ms) * ms;

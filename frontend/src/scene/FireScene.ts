@@ -466,7 +466,7 @@ export class FireScene {
         const inside = lon > inner[0] + cellLon && lon < inner[2] - cellLon && lat > inner[1] + cellLat && lat < inner[3] - cellLat;
         return sample(lon, lat) - (inside ? tuck[k] : 0);   // tuck under the finer ring
       };
-      const mesh = new THREE.Mesh(this.buildGrid(bbox, rN, hFn), this.makeTerrainMaterial(cropToBBox(img, bbox, r.img), 0));
+      const mesh = new THREE.Mesh(this.buildGrid(bbox, rN, hFn, -(k + 1) * (this.regional ? 20 : 1)), this.makeTerrainMaterial(cropToBBox(img, bbox, r.img), 0));
       mesh.receiveShadow = k === 0;
       (mesh.userData as { bbox: BBox }).bbox = bbox;
       this.rings.push(mesh);
@@ -476,13 +476,14 @@ export class FireScene {
     }
   }
 
-  private buildGrid(bbox: BBox, N: number, h: (i: number, j: number) => number) {
+  private buildGrid(bbox: BBox, N: number, h: (i: number, j: number) => number, flatOffset = 0) {
     const [w, s, e, n] = bbox;
+    const relief = this.effectiveRelief();
     const pos = new Float32Array((N + 1) * (N + 1) * 3), uv = new Float32Array((N + 1) * (N + 1) * 2);
     for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) {
       const k = j * (N + 1) + i;
       const [x, z] = toXZ(this.frame, w + ((e - w) * i) / N, n - ((n - s) * j) / N);
-      pos[k * 3] = x; pos[k * 3 + 1] = (h(i, j) - this.h0) * this.exaggeration; pos[k * 3 + 2] = z;
+      pos[k * 3] = x; pos[k * 3 + 1] = relief > 0 ? (h(i, j) - this.h0) * relief : flatOffset; pos[k * 3 + 2] = z;
       uv[k * 2] = i / N; uv[k * 2 + 1] = 1 - j / N;
     }
     const idx: number[] = [];
@@ -495,7 +496,7 @@ export class FireScene {
     g.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     g.setIndex(idx);
     g.computeVertexNormals();
-    g.userData = { N, h };
+    g.userData = { N, h, flatOffset };
     return g;
   }
 
@@ -596,8 +597,11 @@ void main() {`)
       vec3 burnC = mix(charC, ashC, smoothstep(6.0, 48.0, age));
       burnC *= 0.55 + 0.9 * smoothstep(0.03, 0.4, lum);   // the ground's own light and shade (tracks, rock, gullies) under the char
       vec3 sevC = cls < 1.5 ? vec3(0.42,0.62,0.30) : cls < 2.5 ? vec3(0.96,0.86,0.42) : cls < 3.5 ? vec3(0.95,0.60,0.22) : cls < 4.5 ? vec3(0.82,0.24,0.12) : vec3(0.42,0.05,0.12);
-      burnC = mix(burnC, sevC, uSevOp * step(0.5, cls));
-      alb = mix(alb, mix(burnC, vec3(0.58,0.30,0.27), uMapStyle*0.6*(1.0 - uSevOp)), burnt * uBurnOp);
+      vec3 burnFill = mix(burnC, vec3(0.58,0.30,0.27), uMapStyle*0.6);
+      alb = mix(alb, burnFill, burnt * uBurnOp);
+      // dNBR severity is applied strictly within the burned scar up to cursor time, independent of char fill opacity
+      float sevMask = burnt * step(0.5, cls);
+      alb = mix(alb, sevC, sevMask * uSevOp);
       // burned between "before" and now (compare)
       float chg = burnt * step(0.0, uArrBefore) * step(uArrBefore, a);
       alb = mix(alb, vec3(0.75,0.22,0.04), chg * uChangeOp * 0.55);
@@ -663,27 +667,45 @@ void main() {`)
     }
     return this.outerSampler ? this.outerSampler(lon, lat) : this.h0;
   }
-  /** World y of the ground at xz (exaggerated). */
-  groundY(x: number, z: number) { return (this.elevationAt(x, z) - this.h0) * this.exaggeration; }
+  /** Active vertical relief factor (0 when the 3D DEM terrain toggle is off). */
+  private effectiveRelief() { return this.layers.terrain ? this.exaggeration : 0; }
+  /** Vertical scale for above-ground heights (drones, aircraft, vegetation): stays 1× when terrain is flattened. */
+  private verticalScale() { return this.layers.terrain ? this.exaggeration : 1; }
+  /** World y of the ground at xz (exaggerated, or flat 0 when Terrain 3D DEM is off). */
+  groundY(x: number, z: number) { return (this.elevationAt(x, z) - this.h0) * this.effectiveRelief(); }
   worldAt(lon: number, lat: number, up = 0) { const [x, z] = toXZ(this.frame, lon, lat); return new THREE.Vector3(x, this.groundY(x, z) + up, z); }
 
   setExaggeration(v: number) {
     this.exaggeration = v;
+    this.applyRelief();
+  }
+
+  private applyRelief() {
+    const v = this.effectiveRelief();
     this.shadowDirty = 3;
     for (const mesh of [this.innerMesh, ...this.rings]) {
       if (!mesh) continue;
-      const g = mesh.geometry, { N, h } = g.userData as { N: number; h: (i: number, j: number) => number };
+      const g = mesh.geometry, { N, h, flatOffset = 0 } = g.userData as { N: number; h: (i: number, j: number) => number; flatOffset?: number };
       const p = g.attributes.position as THREE.BufferAttribute;
-      for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) p.setY(j * (N + 1) + i, (h(i, j) - this.h0) * v);
+      for (let j = 0; j <= N; j++) for (let i = 0; i <= N; i++) p.setY(j * (N + 1) + i, v > 0 ? (h(i, j) - this.h0) * v : flatOffset);
       p.needsUpdate = true;
       g.computeVertexNormals();
       g.computeBoundingSphere();
     }
-    this.placeTreesFromCache();
+    if (!this.regional && this.treeCache.length) this.placeTreesFromCache();
     this.vegAt.x = Infinity;
     if (this.source) this.buildDrone(this.source);
+    if (this.ready) {
+      this.removeLabels('peak_'); this.removeLabels('lm_');
+      this.addPeakLabels();
+      this.rebuildEventLabels();
+      if (this.prog) { this.buildFirms(); this.updateRegionalFire(true); }
+      if (this.scen && this.scenarioInfo.on) this.updateScenario(true);
+      this.hsShown = '';
+    }
     this.drawnKey = '';
     this.redrawOverlays(true);
+    this.markActive();
   }
 
   /* ----------------------------------------------------------- overlays */
@@ -778,7 +800,7 @@ void main() {`)
   }
 
   setSelectedEvent(id: string | null) { this.selectedEvent = id; this.drawnKey = ''; this.redrawOverlays(); }
-  setCompare(ms: number | null) { this.compareTime = ms; this.uniforms.uArrBefore.value = ms != null && this.progT0 ? (ms - this.progT0) / 3.6e6 : -1; this.drawnKey = ''; this.redrawOverlays(); }
+  setCompare(ms: number | null) { this.compareTime = ms; this.uniforms.uArrBefore.value = ms != null && this.progT0 ? Math.max(0, (ms - this.progT0) / 3.6e6) : -1; this.drawnKey = ''; this.redrawOverlays(); this.markActive(); }
 
   setLayers(l: Partial<SceneLayers>) {
     this.shadowDirty = 3;
@@ -791,6 +813,7 @@ void main() {`)
     u.uChangeOp.value = this.layers.change;
     u.uStyleOn.value = this.layers.terrain ? 1 : 0;
     u.uSevOp.value = this.layers.severity;
+    if (prev.terrain !== this.layers.terrain) this.applyRelief();
     if (prev.realSun !== this.layers.realSun) this.updateSun(true);
     if (prev.satellite !== this.layers.satellite) this.updateSatellite();
     u.uSimOn.value = this.regional && this.layers.projection && u.uSim.value ? 1 : 0;
@@ -805,6 +828,7 @@ void main() {`)
     if (this.frustum) this.frustum.visible = this.layers.footprint;
     if (prev.groundTruth !== this.layers.groundTruth || prev.perimeter !== this.layers.perimeter || prev.footprint !== this.layers.footprint || prev.path !== this.layers.path || prev.projection !== this.layers.projection || prev.ems !== this.layers.ems) { this.drawnKey = ''; this.redrawOverlays(); }
     for (const [id, lab] of this.labels) if (id.startsWith('hs_')) lab.el.style.display = this.layers.hotspots ? '' : 'none';
+    this.markActive();
   }
 
   private latestAt<T extends { properties: { timestamp: string } }>(list: T[] | undefined, t: number): T | undefined {
@@ -1157,6 +1181,7 @@ varying float vA; varying float vHot;
     this.uniforms.uArr.value = tex; this.uniforms.uSev.value = st;
     this.uniforms.uArrBounds.value.set(x0, z0, x1, z1);
     this.uniforms.uArrOn.value = 1;
+    this.uniforms.uArrBefore.value = this.compareTime != null && this.progT0 ? Math.max(0, (this.compareTime - this.progT0) / 3.6e6) : -1;
     this.prog = { p, W, H, minutes, sev, order, sortedMin, bucket: -1 };
     const sc = this.incident?.scenario;
     if (sc) this.loadScenarioField(url.replace(/[^/]*$/, sc.image), W, H).catch((e) => console.warn(e));
@@ -1248,8 +1273,9 @@ varying float vA; varying float vHot;
       const lon = w + (i + h2) * dLon, lat = n - (j + h3) * dLat;
       const [x, z] = toXZ(this.frame, lon, lat);
       p.set(x, this.groundY(x, z) - 0.4, z);
-      if (cls === 10) { const hh = 8 + h1 * 9; sc.set(hh * 0.3, hh * this.exaggeration * 0.75, hh * 0.3); col.setHSL(0.25 + h2 * 0.06, 0.38 + h3 * 0.2, 0.12 + h1 * 0.07); }
-      else { const hh = 1.6 + h1 * 1.8; sc.set(hh * 0.9, hh * this.exaggeration * 0.6, hh * 0.9); col.setHSL(0.17 + h2 * 0.05, 0.35, 0.2 + h3 * 0.08); }
+      const vs = this.verticalScale();
+      if (cls === 10) { const hh = 8 + h1 * 9; sc.set(hh * 0.3, hh * vs * 0.75, hh * 0.3); col.setHSL(0.25 + h2 * 0.06, 0.38 + h3 * 0.2, 0.12 + h1 * 0.07); }
+      else { const hh = 1.6 + h1 * 1.8; sc.set(hh * 0.9, hh * vs * 0.6, hh * 0.9); col.setHSL(0.17 + h2 * 0.05, 0.35, 0.2 + h3 * 0.08); }
       m.compose(p, q, sc); veg.setMatrixAt(k, m); veg.setColorAt(k, col); k++;
     }
     veg.count = k;
@@ -1372,7 +1398,7 @@ varying float vA; varying float vHot;
     const cam = new THREE.Mesh(new THREE.SphereGeometry(0.22 * S, 12, 8), dark);
     cam.position.set(0, -0.3 * S, -0.45 * S); g.add(cam);
     const [lon, lat] = pose.position;
-    const pos = this.worldAt(lon, lat, (pose.altitude_agl_m ?? 25) * this.exaggeration);
+    const pos = this.worldAt(lon, lat, (pose.altitude_agl_m ?? 25) * this.verticalScale());
     g.position.copy(pos);
     g.rotation.y = -THREE.MathUtils.degToRad(pose.yaw_deg ?? 0);
     g.traverse((o) => { o.castShadow = true; });
@@ -1566,7 +1592,7 @@ varying float vA; varying float vHot;
       const st = unitState(u, this.time, this.simCtx);
       const [x, z] = toXZ(this.frame, st.lon, st.lat);
       const gy = this.groundY(x, z);
-      obj.position.set(x, gy + st.agl * this.exaggeration + (u.group === 'drones' || u.group === 'aircraft' ? 2 : 0.6), z);
+      obj.position.set(x, gy + st.agl * this.verticalScale() + (u.group === 'drones' || u.group === 'aircraft' ? 2 : 0.6), z);
       obj.rotation.y = -THREE.MathUtils.degToRad(st.heading);
       if (u.kind === 'helicopter' || u.kind === 'drone') obj.children.forEach((ch) => { if (ch.userData.rotor) ch.rotation.y += dt * 30; });
       else if (u.kind === 'air_tanker' || u.kind === 'air_attack') obj.children.forEach((ch) => { if (ch.userData.prop) ch.rotation.y += dt * 40; });
@@ -1866,25 +1892,33 @@ varying float vA; varying float vHot;
     this.flyTo(this.controls.target.clone(), undefined, 400, off);
   }
 
-  set2D(on: boolean) {
+  set2D(on: boolean, fly = true) {
     this.shadowDirty = 3;
     this.mode2D = on;
-    this.styleAnim = { from: this.uniforms.uMapStyle.value, to: on ? 1 : 0, t0: performance.now() };
+    if (fly) {
+      this.styleAnim = { from: this.uniforms.uMapStyle.value, to: on ? 1 : 0, t0: performance.now() };
+    } else {
+      this.styleAnim = undefined;
+      this.uniforms.uMapStyle.value = on ? 1 : 0;
+    }
     const t = this.controls.target.clone();
     const dist = this.camera.position.distanceTo(t);
     if (on) {
       this.controls.minPolarAngle = 0; this.controls.maxPolarAngle = 0.0001;
-      this.flyTo(t, undefined, 1100, new THREE.Vector3(0, dist * 1.1, 0.01));
+      if (fly) this.flyTo(t, undefined, 1100, new THREE.Vector3(0, dist * 1.1, 0.01));
     } else {
       this.controls.maxPolarAngle = THREE.MathUtils.degToRad(84);
-      const az = this.controls.getAzimuthalAngle();
-      this.flyTo(t, undefined, 1100, new THREE.Vector3(Math.sin(az) * dist * 0.7, dist * 0.62, Math.cos(az) * dist * 0.7));
+      if (fly) {
+        const az = this.controls.getAzimuthalAngle();
+        this.flyTo(t, undefined, 1100, new THREE.Vector3(Math.sin(az) * dist * 0.7, dist * 0.62, Math.cos(az) * dist * 0.7));
+      }
     }
     if (this.trees) this.trees.visible = this.layers.trees && !on;
     if (this.smoke) this.smoke.visible = this.layers.smoke && !on;
     if (this.flames) this.flames.visible = this.layers.active > 0.01 && !on;
     if (this.rFlames) this.rFlames.visible = this.layers.active > 0.01 && !on;
     if (this.rSmoke) this.rSmoke.visible = this.layers.smoke && this.layers.active > 0.01 && !on;
+    this.markActive();
   }
 
   /* -------------------------------------------------------------- input */

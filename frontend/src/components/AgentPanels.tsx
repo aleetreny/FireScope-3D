@@ -93,7 +93,7 @@ export function AgentPanel() {
 }
 
 export function EvidencePanel() {
-  const { events, time, selectedEventId, sources } = useStore(useShallow((s) => ({ events: s.events, time: qt(s.time, 1000), selectedEventId: s.selectedEventId, sources: s.sources })));
+  const { events, time, selectedEventId, sources, eventReviews, setEventReview } = useStore(useShallow((s) => ({ events: s.events, time: qt(s.time, 1000), selectedEventId: s.selectedEventId, sources: s.sources, eventReviews: s.eventReviews, setEventReview: s.setEventReview })));
   const [q, setQ] = useState('');
   const [res, setRes] = useState<SearchResponse | null>(null);
   const [err, setErr] = useState<string | null>(null);
@@ -146,15 +146,34 @@ export function EvidencePanel() {
         )}
       </div>
       <div className="section">
-        <div className="section-h">Event Review Queue <small>{events.filter((e) => e.review_required).length} pending</small></div>
-        {events.map((e) => (
-          <div key={e.event_id} className={'alert-card ' + e.severity} style={{ opacity: Date.parse(e.timestamp) > time ? 0.55 : 1, outline: e.event_id === selectedEventId ? '1.5px solid var(--red)' : undefined }} onClick={() => selectEvent(e.event_id)}>
-            <div className="h"><span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>{eventIcon(e.event_type, e.severity)}{e.title}</span><span className="muted mono" style={{ fontSize: 11 }}>{when(Date.parse(e.timestamp), e.start_seconds)}</span></div>
-            <div className="d">{e.description}</div>
-            <div className="m">{e.visual_evidence.map((v) => <span key={v} className="tag">{v}</span>)}</div>
-            <div className="m" style={{ marginTop: 5 }}>{e.review_required && <span className="tag review">review required</span>}<span>{e.processing_model}</span>{!regional && <span>· {fmtClock(Date.parse(e.timestamp))}</span>}<span className={'prov ' + e.provenance}>{e.provenance}</span></div>
-          </div>
-        ))}
+        <div className="section-h">Event Review Queue <small title="Review decisions stay in this browser">{events.filter((e) => e.review_required && !eventReviews[e.event_id]).length} pending</small></div>
+        {events.map((e) => {
+          const rev = eventReviews[e.event_id];
+          return (
+            <div key={e.event_id} className={'alert-card ' + e.severity} style={{ opacity: Date.parse(e.timestamp) > time ? 0.55 : 1, outline: e.event_id === selectedEventId ? '1.5px solid var(--red)' : undefined }} onClick={() => selectEvent(e.event_id)}>
+              <div className="h"><span style={{ display: 'flex', gap: 6, alignItems: 'center' }}>{eventIcon(e.event_type, e.severity)}{e.title}</span><span className="muted mono" style={{ fontSize: 11 }}>{when(Date.parse(e.timestamp), e.start_seconds)}</span></div>
+              <div className="d">{e.description}</div>
+              <div className="m">{e.visual_evidence.map((v) => <span key={v} className="tag">{v}</span>)}</div>
+              <div className="m" style={{ marginTop: 5 }}>
+                {e.review_required && !rev && <span className="tag review">review required</span>}
+                {e.review_required && rev && <span className={'tag ' + rev} title="Saved in this browser only">{rev}</span>}
+                <span>{e.processing_model}</span>{!regional && <span>· {fmtClock(Date.parse(e.timestamp))}</span>}<span className={'prov ' + e.provenance}>{e.provenance}</span>
+              </div>
+              {e.review_required && (
+                <div className="m" style={{ marginTop: 6 }} onClick={(ev) => ev.stopPropagation()}>
+                  {rev ? (
+                    <button type="button" className="btn-sm" onClick={() => setEventReview(e.event_id, null)}>Undo</button>
+                  ) : (
+                    <>
+                      <button type="button" className="btn-sm" onClick={() => setEventReview(e.event_id, 'confirmed')} title="Mark as confirmed (saved in this browser)">Confirm</button>
+                      <button type="button" className="btn-sm" onClick={() => setEventReview(e.event_id, 'dismissed')} title="Dismiss from review queue (saved in this browser)">Dismiss</button>
+                    </>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
       </div>
     </div>
   );

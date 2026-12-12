@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
-import { useStore, type ModeTab } from '../state/store';
+import { clearLocalVideo, useStore, type ModeTab } from '../state/store';
 import { buildUrl } from '../state/url';
 import { sceneRef } from '../scene/SceneView';
 import { SIM_UNITS } from '../sim/ops';
@@ -15,6 +15,7 @@ const SIM_RESOURCES = SIM_UNITS.length - SIM_DRONES;
 
 export function TopBar() {
   const { incident, incidents, mode, set, sources, t0, t1, view, compare, layers, exaggeration, notify } = useStore(useShallow((s) => ({ incident: s.incident, incidents: s.incidents, mode: s.mode, set: s.set, sources: s.sources, t0: s.t0, t1: s.t1, view: s.view, compare: s.compare, layers: s.layers, exaggeration: s.exaggeration, notify: s.notify })));
+  const hasGT = useStore((s) => s.features.some((f) => f.properties.classification === 'ground_truth_burned'));
   const [menu, setMenu] = useState<string | null>(null);
   const layout = useLayout();
   const drawer = useStore((s) => s.drawer);
@@ -25,7 +26,7 @@ export function TopBar() {
   // menus are fixed-positioned under their button: the top bar clips its overflow
   const toggle = (m: string, e: { currentTarget: Element }) => { const r = e.currentTarget.getBoundingClientRect(); setAt({ left: Math.min(r.left, innerWidth - 330), top: r.bottom + 4 }); setMenu(menu === m ? null : m); };
   const tab = (id: ModeTab, label: string, icon: string, count?: number, hint?: string) => (
-    <button className={mode === id ? 'on' : ''} title={hint} onClick={() => set({ mode: id, feedOpen: id === 'drones', follow: null, selectedUnitId: null })}>
+    <button className={mode === id ? 'on' : ''} title={hint} onClick={() => { clearLocalVideo(); set({ mode: id, feedOpen: id === 'drones', follow: null, selectedUnitId: null }); }}>
       <Icon name={icon} size={13} /><span className="lbl">{label}</span>{count ? <span className="badge">{count}</span> : null}
     </button>
   );
@@ -81,7 +82,12 @@ export function TopBar() {
         <button className="tb-menu" onClick={(e) => toggle('an', e)} aria-haspopup="menu" aria-expanded={menu === 'an'}><Icon name="chart" size={13} /><span className="lbl">Analysis</span><Icon name="chev" size={11} /></button>
         {menu === 'an' && (
           <div className="menu-pop fixed" role="menu" style={at}>
-            <button role="menuitemcheckbox" aria-checked={compare.on} onClick={() => { set({ compare: compare.on ? { on: false, before: null } : { on: true, before: Math.max(t0, useStore.getState().time - (regional ? 86400000 : 180000)) } }); close(); }}>Compare before / current<span className="muted">{compare.on ? 'on' : 'off'}</span></button>
+            <button role="menuitemcheckbox" aria-checked={compare.on} onClick={() => {
+              const s = useStore.getState();
+              if (compare.on) set({ compare: { on: false, before: null } });
+              else set({ compare: { on: true, before: Math.max(t0, s.time - (regional ? 86400000 : 180000)) }, ...(s.layers.change < 0.001 ? { layers: { ...s.layers, change: 0.6 } } : {}) });
+              close();
+            }}>Compare before / current<span className="muted">{compare.on ? 'on' : 'off'}</span></button>
             {regional ? (
               <>
                 <button role="menuitemcheckbox" aria-checked={layers.severity > 0} onClick={() => { useStore.getState().setLayer('severity', layers.severity > 0 ? 0 : 0.85); close(); }}>Burn severity (dNBR)<span className="muted">{layers.severity > 0 ? 'on' : 'off'}</span></button>
@@ -90,7 +96,7 @@ export function TopBar() {
               </>
             ) : (
               <>
-                <button role="menuitemcheckbox" aria-checked={layers.groundTruth} onClick={() => { useStore.getState().setLayer('groundTruth', !layers.groundTruth); close(); }}>Ground-truth masks<span className="muted">{layers.groundTruth ? 'on' : 'off'}</span></button>
+                <button role="menuitemcheckbox" aria-checked={hasGT && layers.groundTruth} disabled={!hasGT} title={!hasGT ? 'Not provided by the current data source' : undefined} onClick={() => { if (!hasGT) return; useStore.getState().setLayer('groundTruth', !layers.groundTruth); close(); }}>Ground-truth masks<span className="muted">{!hasGT ? 'n/a' : layers.groundTruth ? 'on' : 'off'}</span></button>
                 <button role="menuitemcheckbox" aria-checked={layers.projection} onClick={() => { useStore.getState().setLayer('projection', !layers.projection); close(); }}>Large-fire scenario (sim)<span className="muted">{layers.projection ? 'on' : 'off'}</span></button>
               </>
             )}

@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import * as THREE from 'three';
 import { FireScene } from './FireScene';
-import { useStore } from '../state/store';
+import { clearLocalVideo, useStore } from '../state/store';
 import { incidentBase } from '../api/client';
 import type { WeatherResponse } from '../api/types';
 import { simCtxFor } from '../sim/useSim';
@@ -20,8 +20,8 @@ export function SceneView() {
       onHover: (h) => useStore.getState().set({ hover: h }),
       onCamera: (c) => useStore.getState().set({ cam: c }),
       onEventClick: (id) => selectEvent(id, true),
-      onDroneClick: (id) => useStore.getState().set({ mode: 'drones', selectedSourceId: id, selectedUnitId: null, feedOpen: true }),
-      onUnitClick: (id) => { const s = useStore.getState(); s.set(id.startsWith('FT-') ? { selectedUnitId: id, feedOpen: true } : { selectedUnitId: id }); },
+      onDroneClick: (id) => { clearLocalVideo(); useStore.getState().set({ mode: 'drones', selectedSourceId: id, selectedUnitId: null, feedOpen: true }); },
+      onUnitClick: (id) => { const s = useStore.getState(); if (id.startsWith('FT-')) { clearLocalVideo(); s.set({ selectedUnitId: id, feedOpen: true }); } else { s.set({ selectedUnitId: id }); } },
       onFollowEnd: () => useStore.getState().set({ follow: null }),
       onScenario: (sc) => useStore.getState().set({ scenario: sc }),
       onProgress: (m) => useStore.getState().set({ loadMsg: m }),
@@ -37,7 +37,9 @@ export function SceneView() {
     const s = useStore.getState(), scene = sceneRef.current!;
     const src = s.sources[0];
     scene.setObservations(s.features, s.hotspots);
+    scene.setExaggeration(s.exaggeration);
     scene.setLayers(s.layers);
+    scene.setCompare(s.compare.on ? s.compare.before : null);
     scene.setTime(s.time);
     incidentBase().then((base) => scene.load(s.incident!, src, base)).then(async () => {
       const st = useStore.getState(), inc = st.incident!;
@@ -50,6 +52,12 @@ export function SceneView() {
       if (ctx) scene.setSim(ctx);
       scene.setOpsMode(st.mode);
       scene.setEvents(st.events);
+      scene.setLayers(st.layers);
+      scene.setCompare(st.compare.on ? st.compare.before : null);
+      if (st.layers.projection && !scene.regional) scene.setScenario(true);
+      if (st.selectedEventId) scene.setSelectedEvent(st.selectedEventId);
+      if (st.selectedUnitId) scene.setSelectedUnit(st.selectedUnitId);
+      if (st.view === '2d') scene.set2D(true, !/[?&]cam=/.test(location.search));
       scene.setTime(useStore.getState().time);
       updateProfile();
     }).catch((e) => useStore.getState().set({ loadError: String(e) }));
@@ -125,7 +133,8 @@ export function seekCitation(sourceId: string, startSeconds: number, eventId?: s
   }
   const src = s.sources.find((x) => x.id === sourceId) ?? s.sources[0];
   if (!src) return;
-  s.set({ playing: false, selectedSourceId: src.id, feedOpen: true, selectedEventId: eventId ?? s.selectedEventId });
+  clearLocalVideo();
+  s.set({ playing: false, selectedSourceId: src.id, selectedUnitId: null, feedOpen: true, selectedEventId: eventId ?? s.selectedEventId });
   s.setTime(Date.parse(src.recorded_start) + startSeconds * 1000);
   const e = eventId ? s.events.find((x) => x.event_id === eventId) : undefined;
   if (e?.location) sceneRef.current?.flyToLonLat(e.location[0], e.location[1], 95);

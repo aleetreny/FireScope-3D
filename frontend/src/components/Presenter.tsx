@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
-import { useStore } from '../state/store';
-import { sceneRef } from '../scene/SceneView';
+import { clearLocalVideo, useStore } from '../state/store';
+import { sceneRef, selectEvent } from '../scene/SceneView';
 import { incidentBase, mediaUrl } from '../api/client';
 import { Logo } from './Icon';
 
@@ -36,6 +36,7 @@ function shot(dx: number, dy: number, dz: number, ms = 3200, rotate = 0) {
   if (rotate) later(ms, () => { s.controls.autoRotate = true; s.controls.autoRotateSpeed = rotate; });
 }
 function base(extra: Record<string, unknown> = {}) {
+  clearLocalVideo();
   const s = st();
   s.set({ follow: null, compare: { on: false, before: null }, ...extra });
 }
@@ -142,7 +143,10 @@ const PINHAO_STEPS: Step[] = [
     body: <>Every event the measurements detect (first flames, rapid growth, flames ahead of the front, dense smoke) appears in time order and as a marker on the timeline. One click seeks the clock and flies the camera there. Each one waits for a human to confirm it.</>,
     enter: async () => {
       const s = st(); s.setLayer('groundTruth', false); s.set({ view: '3d', mode: 'incident', panel: 'layers', feedOpen: false });
-      await sleep(1600); const ev = [...document.querySelectorAll<HTMLElement>('.events .ev')][3]; ev?.click(); sc().flyFrame(240, 28, 0.2, 2200);
+      await sleep(1600);
+      const ev = st().events[3] ?? st().events[0];
+      if (ev) selectEvent(ev.event_id, false);
+      sc().flyFrame(240, 28, 0.2, 2200);
     },
   },
   {
@@ -282,7 +286,18 @@ const LAROUCO_STEPS: Step[] = [
     id: 'l-events', title: 'Key Events', dur: 12, spot: '.events', at: 'tl',
     kicker: 'Already indexed', head: 'The moments that matter, computed', tags: ['MEASURED', 'REVIEW REQUIRED'],
     body: <>Fast runs, the driest hour, the strongest gusts, each new EMS perimeter. One click moves the clock and the camera there. Each event waits for a person to confirm it.</>,
-    enter: async () => { reset(); st().set({ mode: 'incident', panel: 'layers', feedOpen: false, playing: false }); await click('.events .ev', 'Fast run: +1,945', 900); await sleep(1600); geo(-7.04, 42.46, 26); },
+    enter: async () => {
+      reset(); st().set({ mode: 'incident', panel: 'layers', feedOpen: false, playing: false });
+      await sleep(900);
+      const evs = st().events;
+      const isDay = (ts: string) => { const h = new Date(ts).getUTCHours(); return h >= 9 && h <= 19; };
+      const ev = evs.find((e) => e.event_type === 'visible_fire_expansion' && e.severity === 'alert' && /fast run/i.test(e.title) && isDay(e.timestamp))
+        ?? evs.find((e) => e.event_type === 'visible_fire_expansion' && e.severity === 'alert' && /fast run/i.test(e.title))
+        ?? evs.find((e) => e.event_type === 'visible_fire_expansion' && e.severity === 'alert')
+        ?? evs[0];
+      if (ev) selectEvent(ev.event_id, true);
+      await sleep(1600); geo(-7.04, 42.46, 26);
+    },
   },
   {
     id: 'l-agent', title: 'Ask the incident', dur: 13, spot: '.right', at: 'tl',
@@ -327,10 +342,13 @@ const LAROUCO_STEPS: Step[] = [
 
 /** Leave the tour with the app in its plain state (the tour's own layers off). */
 function leaveTour() {
+  clearLocalVideo();
   const s = st(), scene = sceneRef.current;
   if (scene) scene.controls.autoRotate = false;
   s.set({ presenting: false, follow: null, playing: false, mode: 'incident', panel: 'layers', view: '3d', feedOpen: false, selectedUnitId: null });
   s.setLayer('projection', false); s.setLayer('groundTruth', false); s.setLayer('satellite', false);
+  s.setLayer('burned', 0.95);
+  s.setLayer('imagery', s.incident?.scale === 'regional' ? 0.6 : 0.18);
   if (s.incident?.scale === 'regional') { s.setLayer('severity', 0); s.setLayer('isochrones', false); }
 }
 
@@ -436,7 +454,7 @@ export function Presenter() {
   useEffect(() => {
     epoch++;
     const sc0 = sceneRef.current; if (sc0) sc0.controls.autoRotate = false;
-    if (step.id !== 'layers') { const s0 = st(); if (s0.layers.burned < 0.5) s0.setLayer('burned', 0.95); if (s0.layers.imagery > 0.3) s0.setLayer('imagery', 0.18); }
+    if (step.id !== 'layers') { const s0 = st(), regional = s0.incident?.scale === 'regional'; if (s0.layers.burned < 0.5) s0.setLayer('burned', 0.95); if (!regional && s0.layers.imagery > 0.3) s0.setLayer('imagery', 0.18); }
     Promise.resolve().then(step.enter).catch((e) => { if (!(e instanceof Stale)) console.warn(e); });
   }, [i]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -506,7 +524,7 @@ export function Presenter() {
         </>
       )}
       <div className={'pz-bar' + (hideBar ? ' hidden' : '') + (rect && rect.top > innerHeight * 0.55 ? ' top' : '')}>
-        <button onClick={() => go(i - 1)} title="Previous (←)">‹</button>
+        <button onClick={() => go(i - 1)} title="Previous (←)" aria-label="Previous chapter" disabled={i === 0}>‹</button>
         <button className="pp" onClick={() => go(i + 1)} title="Next chapter (→ / Space)" disabled={i === STEPS.length - 1}>Next ›</button>
         <div className="pz-meta">
           <div className="pz-name"><span>{i + 1} / {STEPS.length}</span>{step.title}</div>
