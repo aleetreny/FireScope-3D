@@ -93,6 +93,8 @@ python -m pipeline.chronicle.quality $years --report
 python -m pipeline.chronicle.overlap
 python -m pipeline.chronicle.publish
 python -m pipeline.chronicle.audit
+node frontend/scripts/atlas-data.mjs
+python -m pipeline.chronicle.check_exports
 ```
 
-Run the block in Bash from the project root. The independent audit checks every annual observation against the original event ID, grid key, day offset, count and first/last minute. The screen subset is reproducible from the catalogue query by dropping the country clause and limit. Different compression library versions can alter byte checksums. The published manifest identifies this frozen edition.
+Run the block in Bash from the project root. The independent audit checks every annual observation against the original event ID, grid key, day offset, count and first/last minute. The final test exports 22 real cases, including all 13 antimeridian exceptions, a leap day, a cross-year record, high latitudes, ambiguous attribution, observation gaps, a thermal-only event and the worked example. It checks cell positions, every calendar row, sensor flags, confidence and raster counts against the catalogue and native grid. Use `--frozen` on the original release cache to additionally require exact identity with the [published SHA-256 manifest](chronicle/SHA256SUMS). The 13 antimeridian records have multiday data in the export and a final outline fallback in the browser. The screen subset is reproducible from the catalogue query by dropping the country clause and limit. Different compression library versions can alter byte checksums. The published manifest identifies this frozen edition.
