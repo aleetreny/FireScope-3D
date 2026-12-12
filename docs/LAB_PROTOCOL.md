@@ -23,3 +23,9 @@ Primary metric is Brier score, averaged over observed cells per pair, pairs per 
 For a separate outer envelope take the maximum distance of any observed target burn cell from the known burn within the domain, zero for no mapped growth. Use the maximum over all eligible pairs per calibration activation. At 80% and 90%, take order statistic ceil((m+1) × coverage) of m independent calibration units. Abstain when that rank exceeds m. Report held-out activation coverage and radius, with explicit 5 km truncation. Distribution shift, small samples, selective mapping and partial observation preclude a real-world coverage guarantee.
 
 This measures change between delivered maps for selected emergencies. It does not evaluate an active flame front, suppression decisions, containment, a physical spread model or the entire population of fires.
+
+## Prespecified delivery-delay contrast (secondary)
+
+Before scoring, also fix the following intervention. Only at the same scheduled origins with an earlier version-one map in the same AOI at least six hours old, hide the last six hours of deliveries. Reissue persistence and the frozen trees from the most recently available map at that cutoff. Age is measured at the common issue time. No refitting. Compute predictions on each map's own native grid and extent. Reproject the delayed scores with nearest-neighbour resampling for comparison, retaining only the intersection of both origin domains. The intersection limits inference to places both methods could already address. Report that fraction and abstentions.
+
+The main contrast is delayed trees minus timely persistence. Show all four scores, observational bounds and activation counts. Positive values favour the timely simple method. A delay measures the effect of withholding a delivered product with these particular models, not the value of information for firefighting.
