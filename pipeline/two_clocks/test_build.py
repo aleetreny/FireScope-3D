@@ -1,14 +1,18 @@
 """Read every delivered display mask and check the source-grid totals."""
 
 import json
+import os
 import unittest
 from datetime import datetime
+from pathlib import Path
 
 import numpy as np
 from PIL import Image
 
 from pipeline.contracts_v2 import CHANGE_CLASSES
-from pipeline.two_clocks.build import OUT, utc
+from pipeline.two_clocks.build import OUT as STAGED, utc
+
+OUT = Path(os.environ["FIRELINE_DIST"]) / "atlas/v2/two-clocks" if "FIRELINE_DIST" in os.environ else STAGED
 
 
 class ClockTest(unittest.TestCase):

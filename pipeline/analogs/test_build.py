@@ -10,7 +10,9 @@ from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
 
-from pipeline.analogs.build import OUT, read, series
+from pipeline.analogs.build import OUT as STAGED, read, series
+
+OUT = Path(os.environ["FIRELINE_DIST"]) / "atlas/v2/analogs" if "FIRELINE_DIST" in os.environ else STAGED
 
 
 def _unpack(path: Path) -> bytes:
@@ -45,9 +47,9 @@ class ComparisonTest(unittest.TestCase):
             self.assertEqual(sum(info["areaBins"]), info["total"])
             self.assertEqual(info["sample"], (info["total"] + 255) // 256)
 
-    @unittest.skipUnless(os.environ.get("ATLAS_ROOT"), "Set ATLAS_ROOT for independent annual readback")
+    @unittest.skipUnless(os.environ.get("ATLAS_ROOT") or os.environ.get("FIRELINE_DIST"), "Set ATLAS_ROOT or FIRELINE_DIST for independent annual readback")
     def test_annual_readback(self):
-        atlas = Path(os.environ["ATLAS_ROOT"]) / "frontend/public/atlas"
+        atlas = Path(os.environ["FIRELINE_DIST"]) / "atlas" if "FIRELINE_DIST" in os.environ else Path(os.environ["ATLAS_ROOT"]) / "frontend/public/atlas"
         rows = read(OUT / "world.json.gz")
         by_year = {}
         for r in rows:

@@ -43,6 +43,12 @@ jobs:
       - name: Build with all local data
         working-directory: frontend
         run: npm run build:offline
+      - name: Release download cache before staging the 3.4 GB comparison tree
+        run: |
+          # The offline build has verified and extracted the ZIPs. Keep the
+          # public and dist trees for both builds on this ephemeral runner.
+          rm -rf -- data/cache/research
+          df -h .
       - name: Validate all published event registers
         run: |
           python -m pipeline.atlas.terrain_index --check
@@ -50,6 +56,7 @@ jobs:
           python -m pipeline.atlas.validate_profiles
           python -m pipeline.chronicle.validate
           node pipeline/global_atlas/verify_chains.mjs
+          FIRELINE_DIST=frontend/dist python -m unittest pipeline.analogs.test_build pipeline.two_clocks.test_build
       - name: Exercise full local build
         working-directory: frontend
         timeout-minutes: 22
@@ -58,7 +65,7 @@ jobs:
         run: |
           node scripts/atlas-test.mjs
           EXPANDED_DIR=frontend/dist/atlas/v2/expanded node scripts/expanded-test.mjs
-          FIRELINE_DIST="$PWD/dist" node --experimental-strip-types --test src/modules/{analyst/engine,vision/stabilize,twin3d/profile}.test.mjs
+          FIRELINE_DIST="$PWD/dist" node --experimental-strip-types --test src/modules/{analyst/engine,vision/stabilize,twin3d/profile,compare/engine}.test.mjs
       - name: Rebuild open products and test cross-origin range reads
         run: |
           python -m infra.release pack frontend/dist data/cache/staged

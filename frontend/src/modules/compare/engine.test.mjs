@@ -1,12 +1,16 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { gunzipSync } from 'node:zlib'
 import { defaults, features, gap, identity, observed, presets, rank, quantile, stability } from './engine.ts'
 import { decodeYearCurves, decodeYearRows, FullAggregator } from './globfire.ts'
 
-const read = (name) =>
-  JSON.parse(gunzipSync(readFileSync(new URL('../../../../data/cache/v2/analogs/' + name + '.json.gz', import.meta.url))))
+const dist = process.env.FIRELINE_DIST
+const root = dist ? resolve(dist, 'atlas') : fileURLToPath(new URL('../../../public/atlas/', import.meta.url))
+const analogs = dist ? resolve(root, 'v2/analogs') : fileURLToPath(new URL('../../../../data/cache/v2/analogs/', import.meta.url))
+const read = (name) => JSON.parse(gunzipSync(readFileSync(resolve(analogs, name + '.json.gz'))))
 const pools = Object.fromEntries(['studies', 'regional', 'effis', 'world'].map((p) => [p, read(p)]))
 const study = pools.studies.find((r) => r.id === 'pt-001')
 const inputs = [
@@ -30,7 +34,7 @@ const inputs = [
 ]
 
 function loadRealYear(year) {
-  const atlas = (rel) => readFileSync(new URL('../../../public/atlas/' + rel, import.meta.url))
+  const atlas = (rel) => readFileSync(resolve(root, rel))
   const unzipBuf = (b) => (b[0] === 0x1f && b[1] === 0x8b ? gunzipSync(b) : b)
   const ptsRaw = atlas(`points/${year}.bin`)
   const ccRaw = atlas(`countries/${year}.bin`)
@@ -48,7 +52,7 @@ function loadRealYear(year) {
   }
 }
 
-const codes = JSON.parse(readFileSync(new URL('../../../public/atlas/geography/countries.json', import.meta.url), 'utf8'))
+const codes = JSON.parse(readFileSync(resolve(root, 'geography/countries.json'), 'utf8'))
 
 for (const [pool, rows] of Object.entries(pools))
   test(pool + ' · all case families, stable ranking and no self or Spanish EFFIS duplicates', () => {
@@ -255,7 +259,7 @@ test('FullAggregator cross-year before filter and FLC1 on-demand curve decoding 
   const byId = new Map(rows2025.map((r) => [r.id, r]))
   const sampled2025 = pools.world.filter((r) => r.year === 2025)
   assert.equal(sampled2025.length, 1646)
-  const daysRaw = readFileSync(new URL('../../../public/atlas/days/2025.bin', import.meta.url))
+  const daysRaw = readFileSync(resolve(root, 'days/2025.bin'))
   const daysBuf = gunzipSync(daysRaw)
   const targets = sampled2025.map((r) => ({ regIndex: byId.get(r.id).regIndex, ha: r.ha }))
   const decoded = decodeYearCurves(daysBuf.buffer.slice(daysBuf.byteOffset, daysBuf.byteOffset + daysBuf.byteLength), targets)
