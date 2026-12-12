@@ -3,8 +3,9 @@
 import { Map as MLMap, Marker, setWorkerUrl, type GeoJSONSource, type LngLatLike, type MapMouseEvent, type MapGeoJSONFeature, type ImageSource, type CanvasSource, type FilterSpecification, type ExpressionSpecification } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
-import { basePaint, buildStyle, isBaseLayer, modeLayers, type Base } from './style'
+import { basePaint, buildStyle, isBaseLayer, modeLayers, PNOA_BOUNDS, PNOA_MINZOOM, type Base } from './style'
 import { polygons } from './geo'
+import { FireFx, type Field, type FxStyle } from './firefx'
 import { assets, json, short, type Box, type Point, type Step } from '../data'
 import type { LayerId, Packed } from '../corpus'
 
@@ -33,7 +34,7 @@ export interface Insets {
   left: number
 }
 export type ImageId = 'surface' | 'after' | 'land' | 'dnbr'
-export type CaseLayer = 'scar' | 'front' | 'iso' | 'undated' | 'missing' | 'fire' | 'compare' | ImageId | 'hills' | 'sat' | 'labels'
+export type CaseLayer = 'scar' | 'front' | 'fx' | 'iso' | 'undated' | 'missing' | 'fire' | 'compare' | ImageId | 'hills' | 'sat' | 'pnoa' | 'labels'
 /** A satellite detection prepared for the map: hours since the case start, fire radiative power. */
 export interface Hotspot {
   lon: number
@@ -52,10 +53,29 @@ export interface CaseHover {
   hotspot?: Hotspot
 }
 const IMAGE_ORDER: ImageId[] = ['surface', 'after', 'land', 'dnbr']
+/** scientific layers that the illustrated fire draws in its own way while it is on */
+const FX_REPLACES = new Set(['case-scar', 'case-mask', 'case-front', 'case-front-glow'])
 export interface Status {
   imagery: 'loading' | 'ok' | 'fallback'
   vector: 'loading' | 'ok' | 'fallback'
   terrain: 'loading' | 'ok' | 'off'
+}
+
+/** Whether the Spanish orthophoto is on screen, for its visible credit. */
+export type Ortho = 'off' | 'on' | 'failed'
+let ortho: Ortho = 'off'
+const orthoSubs = new Set<() => void>()
+export const orthoStore = {
+  get: () => ortho,
+  subscribe: (f: () => void) => {
+    orthoSubs.add(f)
+    return () => orthoSubs.delete(f)
+  },
+}
+function setOrtho(v: Ortho) {
+  if (v === ortho) return
+  ortho = v
+  for (const f of orthoSubs) f()
 }
 
 const CORPUS: LayerId[] = ['event', 'scar', 'replay']
@@ -91,6 +111,9 @@ export class Engine {
   private freshFrame = 0
   private orbitFrame = 0
   private hoverTimer = 0
+  /** the illustrated fire, drawn from the extent of the current step */
+  readonly fx: FireFx
+  private caseVis: Partial<Record<CaseLayer, boolean>> = {}
 
   constructor(container: HTMLElement, base: Base, camera?: { center: [number, number]; zoom: number; pitch?: number; bearing?: number }) {
     this.base = base
@@ -102,7 +125,8 @@ export class Engine {
       pitch: camera?.pitch ?? 0,
       bearing: camera?.bearing ?? 0,
       minZoom: 0.4,
-      maxZoom: 17.2,
+      // street level over the Spanish orthophoto (0.15 m/px at zoom 19)
+      maxZoom: 19.5,
       maxPitch: 78,
       attributionControl: false,
       fadeDuration: 160,
@@ -113,6 +137,7 @@ export class Engine {
       reduceMotion: reduced(),
     })
     const map = this.map
+    this.fx = new FireFx(map)
     map.keyboard.enable()
     this.ready = new Promise((resolve) => {
       // the style is enough to add our layers; tiles keep arriving after
@@ -126,6 +151,15 @@ export class Engine {
       }
       if (map.isStyleLoaded()) start()
       else map.once('style.load', start)
+      // the style is applied on an animation frame, which a hidden or throttled tab may hold back: once the
+      // style object is parsed, the layers go in without waiting for any tile service
+      const poll = setInterval(() => {
+        if (map.getLayer('replay-point')) return clearInterval(poll)
+        if ((map.style as unknown as { _loaded?: boolean })?._loaded) {
+          clearInterval(poll)
+          start()
+        }
+      }, 500)
     })
     map.on('sourcedata', (e) => {
       if (e.sourceId && e.tile && e.isSourceLoaded !== undefined) this.mark(e.sourceId, true)
@@ -148,11 +182,37 @@ export class Engine {
       this.onCaseHover?.(null)
     })
     map.on('movestart', () => this.onMove?.(true))
-    map.on('moveend', () => this.onMove?.(false))
+    map.on('moveend', () => {
+      this.onMove?.(false)
+      this.checkOrtho()
+    })
+    map.once('idle', () => this.checkOrtho())
+  }
+
+  /** The orthophoto is shown when it is enabled, the camera is close enough and Spain is in view. */
+  private checkOrtho() {
+    const map = this.map
+    if (!map.getLayer('pnoa')) return
+    const visible = map.getLayoutProperty('pnoa', 'visibility') !== 'none' && map.getZoom() >= PNOA_MINZOOM - 0.5
+    const [w, s, e, n] = this.viewBox()
+    const [W, S, E, N] = PNOA_BOUNDS
+    const inside = visible && w < E && e > W && s < N && n > S
+    if (!inside) return setOrtho('off')
+    setOrtho(!this.ok.pnoa && (this.failed.pnoa ?? 0) >= 2 ? 'failed' : 'on')
+  }
+  /** Tile loads of the orthophoto, for its status. */
+  get orthoTiles() {
+    return { ok: this.ok.pnoa ?? 0, failed: this.failed.pnoa ?? 0 }
   }
 
   private mark(id: string, good: boolean) {
     const key = id === 'hs' ? 'dem' : id
+    if (key === 'pnoa') {
+      if (good) this.ok.pnoa = (this.ok.pnoa ?? 0) + 1
+      else this.failed.pnoa = (this.failed.pnoa ?? 0) + 1
+      if (ortho !== 'off' && (!good || this.ok.pnoa === 1)) this.checkOrtho()
+      return
+    }
     if (good) this.ok[key] = (this.ok[key] ?? 0) + 1
     else this.failed[key] = (this.failed[key] ?? 0) + 1
     const s = this.status
@@ -231,6 +291,7 @@ export class Engine {
     for (const [id, prop, value] of basePaint(base)) if (map.getLayer(id)) map.setPaintProperty(id, prop as never, value as never)
     if (map.getLayer('relief')) map.setLayoutProperty('relief', 'visibility', base === 'satellite' ? 'visible' : 'none')
     map.getContainer().dataset.base = base
+    this.checkOrtho()
   }
 
   // ---------- the corpus: three clustered layers ----------
@@ -486,6 +547,8 @@ export class Engine {
       this.setMask(null)
       this.setThermal([])
       this.setCompare(null)
+      this.setFx(false)
+      this.fx.setField(null)
       map.getCanvas().style.cursor = ''
       return
     }
@@ -526,7 +589,10 @@ export class Engine {
   }
   setCaseVisible(id: CaseLayer, on: boolean) {
     const map = this.map
-    const ids: Record<CaseLayer, string[]> = {
+    this.caseVis[id] = on
+    if (id === 'fx') return this.setFx(on)
+    if (id === 'scar' || id === 'front') this.fx.setStyle({ [id]: on })
+    const ids: Record<Exclude<CaseLayer, 'fx'>, string[]> = {
       scar: ['case-scar', 'case-mask'],
       front: ['case-front', 'case-front-glow'],
       iso: ['case-iso'],
@@ -540,15 +606,23 @@ export class Engine {
       dnbr: ['case-dnbr'],
       hills: ['hills'],
       sat: ['sat'],
+      pnoa: ['pnoa'],
       labels: LABELS,
     }
-    for (const l of ids[id]) if (map.getLayer(l)) map.setLayoutProperty(l, 'visibility', on && !(l === 'sat' && (this.status.imagery === 'fallback' || this.base !== 'satellite')) ? 'visible' : 'none')
+    for (const l of ids[id])
+      if (map.getLayer(l))
+        map.setLayoutProperty(l, 'visibility', on && !(this.fx.enabled && FX_REPLACES.has(l)) && !(l === 'sat' && this.status.imagery === 'fallback') && !((l === 'sat' || l === 'pnoa') && this.base !== 'satellite') ? 'visible' : 'none')
+    if (id === 'pnoa') this.checkOrtho()
   }
   setCaseOpacity(id: CaseLayer, v: number) {
     const map = this.map
+    if (id === 'scar') this.fx.setStyle({ char: v })
+    if (id === 'fx') this.fx.setStyle({ glow: v })
     if (id === 'scar' && map.getLayer('case-scar')) map.setPaintProperty('case-scar', 'fill-opacity', v)
     if (id === 'scar' && map.getLayer('case-mask')) map.setPaintProperty('case-mask', 'raster-opacity', Math.min(1, v * 1.12))
     if (id === 'sat' && map.getLayer('sat')) map.setPaintProperty('sat', 'raster-opacity', v)
+    if (id === 'pnoa' && map.getLayer('pnoa'))
+      map.setPaintProperty('pnoa', 'raster-opacity', ['interpolate', ['linear'], ['zoom'], PNOA_MINZOOM - 0.5, 0, PNOA_MINZOOM + 0.5, v])
     if (id === 'hills' && map.getLayer('hills')) map.setPaintProperty('hills', 'hillshade-exaggeration', v * (this.base === 'satellite' ? 0.4 : 0.6))
     for (const k of IMAGE_ORDER) if (id === k && map.getLayer('case-' + k)) map.setPaintProperty('case-' + k, 'raster-opacity', v)
   }
@@ -588,6 +662,23 @@ export class Engine {
     map.addSource('case-mask', { type: 'canvas', canvas, coordinates, animate: false })
     // above every draped image, under the vector burn and the hillshade
     map.addLayer({ id: 'case-mask', type: 'raster', source: 'case-mask', paint: { 'raster-fade-duration': 0, 'raster-opacity': opacity, 'raster-resampling': 'linear' } }, 'case-scar')
+    if (this.fx.enabled || this.caseVis.scar === false) map.setLayoutProperty('case-mask', 'visibility', 'none')
+  }
+  /** Illustrated fire: its char and contour replace the scientific fill, edge and bitmap while it is on. */
+  setFx(on: boolean) {
+    if (on === this.fx.enabled) return
+    this.fx.enable(on, 'case-iso', 'water-name')
+    const map = this.map
+    const vis = (l: string, key: CaseLayer) => map.getLayer(l) && map.setLayoutProperty(l, 'visibility', !on && this.caseVis[key] !== false ? 'visible' : 'none')
+    for (const l of ['case-scar', 'case-mask']) vis(l, 'scar')
+    for (const l of ['case-front', 'case-front-glow']) vis(l, 'front')
+  }
+  /** The extent the illustration is drawn from: the current step only. */
+  setFxField(field: Field | null) {
+    this.fx.setField(field)
+  }
+  setFxStyle(p: Partial<FxStyle>) {
+    this.fx.setStyle(p)
   }
   /** Upload the canvas again after it was redrawn. */
   refreshMask() {
@@ -702,6 +793,7 @@ export class Engine {
   }
   destroy() {
     this.stopOrbit()
+    this.fx.destroy()
     cancelAnimationFrame(this.freshFrame)
     this.map.remove()
   }

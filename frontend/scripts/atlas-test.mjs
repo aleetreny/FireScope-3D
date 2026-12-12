@@ -147,6 +147,30 @@ const worked = (() => {
     }
   })
 })()
+// date uncertainty of the worked case, read from the published FEQ1 file in the order of the point register
+const workedQA = (() => {
+  let q
+  try {
+    q = bytes('event-quality/2025.bin')
+  } catch {
+    return undefined
+  }
+  assert.equal(q.toString('latin1', 0, 4), 'FEQ1')
+  const count = q.readUInt32LE(4)
+  assert.equal(count, points25.length / 16, 'date quality follows the point register')
+  assert.ok(q.length >= 8 + 7 * count, 'date quality is complete')
+  let i = -1
+  for (let k = 0; k < count; k++) if (points25.readUInt32LE(k * 16) === WORKED) i = k
+  if (i < 0) return undefined
+  return { median: q[8 + i] / 2, p95: q[8 + count + i], max: q[8 + 2 * count + i], relabeled: q.readUInt16LE(8 + 3 * count + 2 * i), shortened: q.readUInt16LE(8 + 5 * count + 2 * i) }
+})()
+// La Carolina (EFFIS 281119): one mapping, a published profile and a prepared Sentinel-2 pair
+const CAROLINA = '281119'
+const carolina = (() => {
+  const row = maybe('effis/index.json')?.find((r) => r[0] === CAROLINA)
+  if (!row) return undefined
+  return { row, profile: maybe('effis-profiles/' + row[12] + '.json')?.[CAROLINA], scene: maybe('effis-scenes/' + CAROLINA + '/index.json') }
+})()
 assert.equal(shapes25.toString('latin1', 0, 4), 'FLA1')
 assert.equal(shapes25.readUInt32LE(4), points25.length / 16, 'perimeters follow the point register')
 const short = (v) => (v >= 1e6 ? (v / 1e6).toFixed(v >= 1e7 ? 0 : 1) + 'M' : v >= 1e4 ? Math.round(v / 1e3) + 'k' : v >= 1000 ? (v / 1e3).toFixed(1) + 'k' : String(v))
@@ -195,6 +219,28 @@ async function shot(page, name) {
   await page.screenshot({ path: out + '/' + name + '.jpg', quality: 82 })
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), name + ': no horizontal overflow')
   console.log('ok', name, '·', elapsed())
+}
+// The effect must be easy to distinguish from observed data, shareable and reversible.
+async function checkIllustration(page, single, mobile = false) {
+  const toggle = page.getByRole('button', { name: 'Illustrated fire', exact: true })
+  if (await toggle.getAttribute('aria-pressed') !== 'true') await toggle.click()
+  await page.waitForFunction(() => {
+    const e = window.__atlas
+    return e.fx.enabled && e.fx.field && e.map.getLayer('case-fx-ground') && e.map.getLayer('case-fx-flames')
+  })
+  await page.waitForURL(/[?&]fx=1(?:&|$)/)
+  const note = page.locator('.fa-fx-note')
+  await note.waitFor()
+  assert.match(await note.innerText(), /illustration/i)
+  assert.equal(await page.evaluate(() => window.__atlas.fx.field.single), single)
+  if (single) assert.equal(await page.getByRole('button', { name: 'Play', exact: true }).count(), 0)
+  await shot(page, mobile ? 'illustration-phone' : single ? 'illustration-outline' : 'illustration-sequence')
+  assert.equal(await page.evaluate(() => window.__atlas.fx.broken), false)
+  await note.locator('button').click()
+  await page.waitForFunction(() => {
+    const e = window.__atlas
+    return !e.fx.enabled && !e.map.getLayer('case-fx-ground') && !e.map.getLayer('case-fx-flames') && !new URLSearchParams(location.search).has('fx')
+  })
 }
 const params = (page) => new URL(page.url()).searchParams
 const mapReady = (page) => page.waitForFunction(() => window.__atlas?.map?.getLayer('replay-point') && !document.querySelector('.fa-boot'))
@@ -271,6 +317,7 @@ try {
   await burned.locator('input[type=checkbox]').uncheck()
   assert.equal(await page.evaluate(() => window.__atlas.map.getLayoutProperty('case-scar', 'visibility')), 'none')
   await burned.locator('input[type=checkbox]').check()
+  await checkIllustration(page, false)
   await page.getByRole('button', { name: '2D' }).click()
   await page.getByRole('button', { name: '3D' }).click()
   // analysis: one row per map
@@ -350,6 +397,25 @@ try {
     assert.equal(by['2025-08-17'].share_of_final_cells, '0.803622')
     console.log('ok', 'globfire-daily-csv')
   }
+  if (workedQA) {
+    // every GlobFire event states how uncertain its burn dates are; the worked case has fixed figures
+    assert.deepEqual(workedQA, { median: 3, p95: 6, max: 7, relabeled: 13, shortened: 0 })
+    await page.goto(url + '?case=' + WORKED + '&gy=2025')
+    await caseReady(page)
+    const qa = page.locator('.fa-dateqa')
+    await qa.waitFor()
+    const text = await qa.innerText()
+    assert.match(text, /Median\s*± 3 days/)
+    assert.match(text, /95th percentile\s*6 days/)
+    assert.match(text, /Maximum\s*7 days/)
+    assert.match(text, /Relabelled\s*13 cells \([\d.]+% of 1,767 dated cells\)/)
+    assert.match(text, /Short period\s*0 cells/)
+    // the multi-day GlobFire record links its source in About
+    await page.getByRole('tab', { name: 'About' }).click()
+    assert.match(await page.getByRole('link', { name: 'Source ↗ GWIS' }).getAttribute('href'), /^https:\/\//)
+    await page.getByRole('tab', { name: 'Layers' }).click()
+    console.log('ok', 'globfire-date-quality')
+  }
   if (chronicle.daily) {
     // the MODIS burn day of every cell, step by step; FIRMS days appear only up to the cursor
     await page.goto(url + '?case=' + chronicle.daily + '&gy=2025')
@@ -397,6 +463,77 @@ try {
     await done(page)
   }
 
+  // ---------------------------------------------------------------- EFFIS profile, dated pair and the Spanish orthophoto
+  if (carolina?.profile) {
+    section('EFFIS profile · La Carolina')
+    page = await open(desktop)
+    await page.goto(url + '?layers=replay,scar,event&at=-3.6207,38.2780,13.32&case=effis-' + CAROLINA)
+    await page.locator('.fa-bottom.single').waitFor()
+    await checkIllustration(page, true)
+    const p = carolina.profile
+    assert.deepEqual([carolina.row[6], p.first, p.last, p.components, p.firms], [2, '2025-09-10 12:27:00', '2025-09-10 12:27:00', 1, []])
+    const card = page.locator('.fa-effis')
+    await card.waitFor()
+    const text = await card.innerText()
+    assert.match(text, /Area of the geometry\s*1\.51 ha · EPSG:3035/)
+    assert.match(text, /EFFIS area\s*2 ha, rounded by EFFIS/)
+    assert.match(text, /Perimeter\s*607 m · geodesic/)
+    assert.match(text, /Parts\s*1 polygon/)
+    assert.match(text, /First mapping\s*10 Sep 2025 · 12:27/)
+    assert.match(text, /Last mapping\s*10 Sep 2025 · 12:27 · single mapping/)
+    assert.match(text, /not when the fire started or was put out/)
+    assert.match(text, /Other natural cover\s*100%/)
+    await card.locator('.fa-firms-zero').waitFor()
+    assert.equal(await card.getByRole('button', { name: 'Download the FIRMS days as CSV' }).isDisabled(), true)
+    const kpis = await page.locator('.fa-bottom.single .fa-kpis').innerText()
+    assert.match(kpis, /1\.51 ha/)
+    assert.match(kpis, /Geometry area · EFFIS 2 ha rounded/)
+    assert.match(kpis, /607 m/)
+    const [download] = await Promise.all([page.waitForEvent('download'), card.getByRole('button', { name: 'Download the EFFIS profile as JSON' }).click()])
+    assert.equal(download.suggestedFilename(), 'effis-' + CAROLINA + '-profile.json')
+    const saved = JSON.parse(readFileSync(await download.path(), 'utf8'))
+    assert.deepEqual([saved.id, saved.areaHa, saved.perimeterM, saved.effisRoundedHa, saved.firms], [CAROLINA, p.areaHa, p.perimeterM, 2, []])
+    // the orthophoto sits over the mosaic and under the burn, transparent outside Spain, with its own opacity
+    const ortho = await page.evaluate(() => {
+      const m = window.__atlas.map
+      const ids = m.getStyle().layers.map((l) => l.id)
+      return { tiles: m.getSource('pnoa').tiles[0], above: ids.indexOf('pnoa') > ids.indexOf('sat'), below: ids.indexOf('pnoa') < ids.indexOf('case-scar'), max: m.getMaxZoom(), vis: m.getLayoutProperty('pnoa', 'visibility') }
+    })
+    assert.match(ortho.tiles, /^https:\/\/www\.ign\.es\/wms-inspire\/pnoa-ma\?.*LAYERS=OI\.OrthoimageCoverage.*BBOX=\{bbox-epsg-3857\}.*TRANSPARENT=TRUE/)
+    assert.deepEqual([ortho.above, ortho.below, ortho.vis], [true, true, 'visible'])
+    assert.ok(ortho.max >= 19, 'street-level zoom')
+    const row = page.locator('.fa-right label.layer', { hasText: 'Orthophoto PNOA' })
+    await row.locator('input[type=range]').fill('0.4')
+    assert.deepEqual(await page.evaluate(() => window.__atlas.map.getPaintProperty('pnoa', 'raster-opacity').at(-1)), 0.4)
+    await row.locator('input[type=checkbox]').uncheck()
+    assert.equal(await page.evaluate(() => window.__atlas.map.getLayoutProperty('pnoa', 'visibility')), 'none')
+    await row.locator('input[type=checkbox]').check()
+    if (carolina.scene) {
+      // the dated pair stays off until chosen, then one scene at a time is draped over its box
+      const scene = page.locator('.fa-scene')
+      await scene.waitFor()
+      assert.match(await scene.innerText(), /Before\s*6 Sep 2025 · 11:10 UTC[\s\S]*After\s*14 Sep 2025 · 11:10 UTC/)
+      assert.match(await scene.innerText(), /ERA5 on 10 Sep 2025/i)
+      assert.equal(await scene.locator('.fa-scene-wx tbody tr').count(), 24)
+      assert.equal(await page.evaluate(() => !!window.__atlas.map.getLayer('case-after') && window.__atlas.map.getLayoutProperty('case-after', 'visibility') === 'visible'), false)
+      await scene.getByRole('button', { name: /^After/ }).click()
+      await page.waitForFunction(() => window.__atlas.map.getLayer('case-after') && window.__atlas.map.getLayoutProperty('case-after', 'visibility') === 'visible')
+      const coords = await page.evaluate(() => window.__atlas.map.getSource('case-after').coordinates)
+      const [w, s, e, n] = carolina.scene.bbox
+      assert.deepEqual(coords, [[w, n], [e, n], [e, s], [w, s]])
+      await scene.getByRole('button', { name: /^Before/ }).click()
+      await page.waitForFunction(() => window.__atlas.map.getLayoutProperty('case-surface', 'visibility') === 'visible' && window.__atlas.map.getLayoutProperty('case-after', 'visibility') === 'none')
+      await page.locator('.fa-right label.layer', { hasText: 'Before · 6 Sep' }).waitFor()
+    }
+    // any record can search an external catalogue for scenes on demand, with an announced state
+    const finder = page.locator('.fa-sf')
+    await finder.getByRole('button', { name: 'Find scenes before and after' }).click()
+    await page.waitForFunction(() => /^(Search failed: .+|\d+ before and \d+ after\.)$/.test(document.querySelector('.fa-sf [role=status]')?.textContent ?? ''))
+    assert.equal(await finder.getAttribute('aria-busy'), 'false')
+    await shot(page, 'effis-carolina')
+    await done(page)
+  }
+
   // ---------------------------------------------------------------- old links, in a fresh context
   section('old links')
   page = await open(desktop)
@@ -439,6 +576,7 @@ try {
   await page.goto(url + '?case=' + pt.id)
   await caseReady(page)
   await page.locator('.fa-pbar .track').waitFor()
+  await checkIllustration(page, false, true)
   await page.getByRole('tab', { name: 'Charts' }).click()
   await page.locator('.fa-psheet .chart').first().waitFor()
   await shot(page, 'mobile-case')

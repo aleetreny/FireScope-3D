@@ -1,11 +1,11 @@
-import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Icon, Logo } from '../components/Icon'
 import { useLayout } from '../lib/layout'
 import { useDismiss } from '../lib/ui'
 import { corpus, type ListRow } from './corpus'
 import { country, haShort, range, type Box, type Entry } from './data'
-import { Engine, type Status } from './map/engine'
-import { ATTRIBUTION, type Base } from './map/style'
+import { Engine, orthoStore, type Status } from './map/engine'
+import { ATTRIBUTION, PNOA_CREDIT, PNOA_LINK, type Base } from './map/style'
 import World, { type Pick } from './World'
 import './atlas.css'
 
@@ -58,7 +58,7 @@ export default function Atlas() {
   const phone = layout === 'phone'
   const [boot] = useState(() => {
     const m = migrate(new URLSearchParams(location.search))
-    if (m.q.toString() !== new URLSearchParams(location.search).toString()) history.replaceState(null, '', '?' + m.q)
+    if (m.q.toString() !== new URLSearchParams(location.search).toString()) history.replaceState(null, '', m.q.toString() ? '?' + m.q : location.pathname)
     return m
   })
   const [q, setQ] = useState(boot.q)
@@ -76,8 +76,10 @@ export default function Atlas() {
       if (value == null || value === '') next.delete(key)
       else next.set(key, value)
     }
-    const url = '?' + next.toString().replace(/%2C/g, ',')
-    if (url !== location.search) history[replace ? 'replaceState' : 'pushState'](null, '', url)
+    const qs = next.toString().replace(/%2C/g, ',')
+    // no residual '?' when every parameter is cleared
+    const url = qs ? '?' + qs : location.pathname + location.hash
+    if ((qs ? '?' + qs : '') !== location.search) history[replace ? 'replaceState' : 'pushState'](null, '', url)
     setQ(next)
   }, [])
   useEffect(() => {
@@ -341,8 +343,17 @@ export function Credits({ phone, extra }: { phone: boolean; extra?: string[] }) 
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useDismiss(open, () => setOpen(false), ref)
+  const ortho = useSyncExternalStore(orthoStore.subscribe, orthoStore.get)
   const text = (
     <>
+      {ortho === 'on' && (
+        <span className="fa-pnoa-credit">
+          <a href={PNOA_LINK} target="_blank" rel="noreferrer" title="Latest PNOA coverage: the photo date differs from the fire date">
+            {PNOA_CREDIT}
+          </a>
+          {' · '}
+        </span>
+      )}
       {ATTRIBUTION.map(([t, u, full], i) => (
         <span key={u}>
           {i ? ' · ' : ''}
@@ -360,6 +371,11 @@ export function Credits({ phone, extra }: { phone: boolean; extra?: string[] }) 
         ⓘ
       </button>
       {open && <div className="fa-credits-pop">{text}</div>}
+      {ortho === 'on' && !open && (
+        <a className="fa-pnoa-phone" href={PNOA_LINK} target="_blank" rel="noreferrer">
+          Ortofoto PNOA © IGN · CC BY 4.0
+        </a>
+      )}
     </div>
   ) : (
     <div className="attribution fa-credits">{text}</div>
@@ -369,23 +385,32 @@ export function Credits({ phone, extra }: { phone: boolean; extra?: string[] }) 
 function Search({ go, open, engine, phone }: { go: Go; open: (p: Pick) => void; engine: Engine; phone: boolean }) {
   const [text, setText] = useState(() => new URLSearchParams(location.search).get('q') ?? '')
   const [hits, setHits] = useState<ListRow[]>([])
+  // the query the shown hits answer: Enter on newer text searches it first instead of taking a stale hit
+  const [hitsFor, setHitsFor] = useState('')
   const [shown, show] = useState(!!text)
   const [active, setActive] = useState(0)
   const [expanded, expand] = useState(!phone)
   const ref = useRef<HTMLDivElement>(null)
   useDismiss(shown, () => show(false), ref)
   useEffect(() => {
+    let live = true
     const t = setTimeout(() => {
       if (text.trim().length < 2) {
         setHits([])
+        setHitsFor(text.trim())
         return
       }
       corpus.search(text).then((r) => {
+        if (!live) return
         setHits(r)
+        setHitsFor(text.trim())
         setActive(0)
       })
     }, 140)
-    return () => clearTimeout(t)
+    return () => {
+      live = false
+      clearTimeout(t)
+    }
   }, [text])
   const choose = (r: ListRow) => {
     show(false)
@@ -419,7 +444,15 @@ function Search({ go, open, engine, phone }: { go: Go; open: (p: Pick) => void; 
         onKeyDown={(e) => {
           if (e.key === 'ArrowDown') setActive(Math.min(hits.length - 1, active + 1))
           if (e.key === 'ArrowUp') setActive(Math.max(0, active - 1))
-          if (e.key === 'Enter' && hits[active]) choose(hits[active])
+          if (e.key === 'Enter') {
+            const q = text.trim()
+            if (hitsFor === q) {
+              if (hits[active]) choose(hits[active])
+            } else if (q.length >= 2)
+              corpus.search(q).then((r) => {
+                if (r[0]) choose(r[0])
+              })
+          }
           if (e.key === 'Escape') {
             show(false)
             if (phone) expand(false)
@@ -435,7 +468,7 @@ function Search({ go, open, engine, phone }: { go: Go; open: (p: Pick) => void; 
               <span>
                 <b>{r.name}</b>
                 <small>
-                  {r.incident ? '3D reconstruction' : r.collection === 'gofer' ? 'Hourly reconstruction' : r.steps > 1 ? r.steps + ' dated maps' : r.steps ? 'Perimeter' : 'Location'} · {r.country ? country(r.country) + ' · ' : ''}
+                  {r.incident ? '3D reconstruction' : r.collection === 'gofer' ? 'Hourly reconstruction' : r.steps > 1 ? r.steps + ' dated maps' : r.steps || r.collection === 'world' ? 'Perimeter' : 'Location'} · {r.country ? country(r.country) + ' · ' : ''}
                   {r.start.slice(0, 4)}
                 </small>
               </span>

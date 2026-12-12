@@ -6,6 +6,7 @@
 // Nothing is interpolated: each step is exactly the published hour or burn day.
 import type { Box, GoferStep, Point } from '../data'
 import { RAMP } from './engine'
+import { gridField, type Field } from './firefx'
 
 export interface Mask {
   size: number
@@ -125,6 +126,8 @@ export interface Painter {
   draw(k: number, opts: DrawOptions): void
   /** step at which the cell under a point joined the extent shown at the current step, or null */
   stepAt(lon: number, lat: number): number | null
+  /** the extent at step `k` for the illustrated fire; `rec[i]` is the recency (0–1) of step i */
+  field(k: number, rec: ArrayLike<number>): Field
 }
 
 /** Draws the extent of one hour into a canvas: colour by the hour each cell joined, a pale
@@ -179,6 +182,11 @@ export class MaskPainter implements Painter {
     if (x < 0 || y < 0 || x >= size || y >= size) return null
     const i = y * size + x
     return this.on[i] ? this.since[i] : null
+  }
+  field(k: number, rec: ArrayLike<number>): Field {
+    this.advance(k)
+    const { on, since } = this
+    return gridField(this.mask.size, this.mask.size, this.mask.box, k, rec, (i) => (on[i] ? since[i] : -1))
   }
   draw(k: number, opts: DrawOptions) {
     this.advance(k)
@@ -325,6 +333,10 @@ export class DayPainter implements Painter {
     if (x < 0 || y < 0 || x >= this.w || y >= this.h) return null
     const v = this.pix[y * this.w + x]
     return v >= 0 && v <= this.k ? v : null
+  }
+  field(k: number, rec: ArrayLike<number>): Field {
+    const pix = this.pix
+    return gridField(this.w, this.h, this.box, k, rec, (i) => pix[i])
   }
   draw(k: number, opts: DrawOptions) {
     this.k = k

@@ -69,6 +69,8 @@ export interface Entry {
   /** GlobFire: FIRMS days inside the perimeter: [day, platforms, first min, last min, count, peak FRP MW | null].
    * Empty when the annual file has no detection for the event; absent when the file is unavailable. */
   signals?: [number, number, number, number, number, number | null][]
+  /** GlobFire: uncertainty of the burn dates (event-quality/YYYY.bin); null when no cell has a unique date */
+  dateQA?: DateQA | null
 }
 interface Scene {
   date: string
@@ -596,3 +598,93 @@ export function effisEntry(
   }
 }
 export type { Scar }
+
+// ---------- EFFIS: one profile per burn scar, and an optional dated Sentinel-2 pair ----------
+/** [UTC day, detections, first HHMM UTC, last HHMM UTC, satellite codes, peak FRP MW] */
+export type EffisFirmsDay = [string, number, number, number, string, number | null]
+export interface EffisProfile {
+  id: string
+  /** first and last satellite mapping and the record update, as published (no time zone given) */
+  first: string | null
+  last: string | null
+  updated: string | null
+  category?: string
+  /** area of the geometry in EPSG:3035 (ha) and its geodesic perimeter (m) */
+  areaHa: number | null
+  perimeterM: number | null
+  components: number | null
+  /** shares (%) of the nine EFFIS land-cover classes, in EFFIS_COVER order */
+  cover: number[] | null
+  naturaPct: number | null
+  /** FIRMS centres inside the final perimeter by UTC day; null without coverage, [] without detections */
+  firms: EffisFirmsDay[] | null
+}
+export const EFFIS_COVER = [
+  'Broad-leaved forest',
+  'Coniferous forest',
+  'Mixed forest',
+  'Sclerophyllous vegetation',
+  'Transitional woodland and scrub',
+  'Other natural cover',
+  'Agricultural land',
+  'Artificial surfaces',
+  'Other cover',
+]
+const profileBatches = new Map<string, Promise<Record<string, EffisProfile>>>()
+/** The profile of an EFFIS record, from the batch named like its outline file (effis/{n}.json). */
+export async function effisProfile(e: Entry, signal?: AbortSignal): Promise<EffisProfile | undefined> {
+  const n = /effis\/(\d+)\.json$/.exec(e.file)?.[1]
+  if (e.collection !== 'effis' || !n) return undefined
+  let batch = profileBatches.get(n)
+  if (!batch) {
+    batch = json<Record<string, EffisProfile>>('effis-profiles/' + n + '.json')
+    profileBatches.set(n, batch)
+    batch.catch(() => profileBatches.delete(n))
+  }
+  if (signal?.aborted) throw new DOMException('aborted', 'AbortError')
+  return (await batch)[String(e.effisId)]
+}
+export interface SceneImage {
+  time: string
+  item: string
+  assets: string[]
+  usableShare: number
+  image: string
+  sha256?: string
+}
+export interface EffisScene {
+  id: string
+  bbox: Box
+  credit: string
+  weather?: { start: string; lat: number; lon: number; fields: string[]; rows: (number | null)[][]; url: string }
+  before?: SceneImage
+  after?: SceneImage
+}
+/** A prepared before/after Sentinel-2 pair (and 24 h of ERA5), when one exists for this record. */
+export async function effisScene(id: number, signal?: AbortSignal) {
+  const prepared = await optional<string[]>('effis-scenes/index.json', signal)
+  if (!prepared?.includes(String(id))) return undefined
+  return optional<EffisScene>('effis-scenes/' + id + '/index.json', signal)
+}
+export const effisSceneUrl = (id: number, file: string) => base + 'effis-scenes/' + id + '/' + file
+/** Decoded satellite codes of a FIRMS day (N Suomi NPP, N20/1 NOAA-20, N21 NOAA-21, A Aqua, T Terra). */
+export function firmsSats(codes: string): string[] {
+  const names: Record<string, string> = { N: 'Suomi NPP', N20: 'NOAA-20', '1': 'NOAA-20', N21: 'NOAA-21', '2': 'NOAA-21', A: 'Aqua', T: 'Terra' }
+  const out: string[] = []
+  for (const c of codes.match(/N2\d|[A-Z]|\d/g) ?? []) {
+    const name = names[c] ?? c
+    if (!out.includes(name)) out.push(name)
+  }
+  return out
+}
+
+// ---------- GlobFire: uncertainty of the MODIS burn dates of each event (event-quality/YYYY.bin) ----------
+export interface DateQA {
+  /** median, nearest-rank 95th percentile and maximum of the per-cell date uncertainty (days) */
+  median: number
+  p95: number
+  max: number
+  /** cells relabelled by their context, and cells whose mapping period was shortened */
+  relabeled: number
+  shortened: number
+}

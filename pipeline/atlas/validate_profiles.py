@@ -1,10 +1,14 @@
 """Check each displayed EFFIS row against its register, including absence semantics."""
 
 import gzip
+import hashlib
 import json
+import math
 from collections import Counter
 from datetime import date, timedelta
 from pathlib import Path
+
+from PIL import Image
 
 ROOT = Path(__file__).resolve().parents[2]
 SITE = ROOT / "frontend/public/atlas"
@@ -45,8 +49,46 @@ def verify(profile, entry):
     )
 
 
+def check_scenes(registry):
+    """Check every served pair, including its crop, weather and locator in the register."""
+    folder = SITE / "effis-scenes"
+    ids = json.loads((folder / "index.json").read_bytes())
+    records = {r[0]: r for r in registry}
+    assert len(ids) == len(set(ids))
+    assert set(ids) == {p.name for p in folder.iterdir() if p.is_dir()}
+    # The first public set covers every municipal record, including smaller scars.
+    assert {r[0] for r in registry if r[1:4] == ["ES", "Carolina, La", "Jaén"]} <= set(ids)
+    for key in ids:
+        directory = folder / key
+        entry = records[key]
+        pair = json.loads((directory / "index.json").read_bytes())
+        assert pair["id"] == key
+        w, s, e, n = pair["bbox"]
+        assert w <= entry[7] <= e and s <= entry[8] <= n
+        assert pair["before"]["time"][:10] < entry[4] <= entry[5] < pair["after"]["time"][:10]
+        sizes = set()
+        for role in ("before", "after"):
+            scene = pair[role]
+            assert scene["image"] == role + ".png" and 0.95 <= scene["usableShare"] <= 1
+            image = directory / scene["image"]
+            assert hashlib.sha256(image.read_bytes()).hexdigest() == scene["sha256"]
+            with Image.open(image) as im:
+                assert im.format == "PNG" and im.mode == "RGB"
+                sizes.add(im.size)
+                im.verify()
+        assert len(sizes) == 1
+        wx = pair["weather"]
+        assert wx["start"] == entry[4] + "T00:00Z"
+        assert len(wx["fields"]) == 5 and len(wx["rows"]) == 24
+        for row in wx["rows"]:
+            assert len(row) == 5 and all(math.isfinite(value) for value in row)
+            assert 0 <= row[1] <= 100 and row[2] >= 0 and 0 <= row[3] <= 360 and row[4] >= 0
+    print(f"Verified {len(ids)} EFFIS pairs and {24 * len(ids)} hourly weather rows")
+
+
 def main():
     registry = read(SITE / "effis/index.json")
+    check_scenes(registry)
     totals = Counter()
     for i in range(0, len(registry), 300):
         batch = read(SITE / "effis-profiles" / f"{i // 300}.json")

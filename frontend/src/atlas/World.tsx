@@ -349,7 +349,7 @@ function Row({ r, onOpen, engine }: { r: ListRow; onOpen: (r: ListRow) => void; 
       </span>
       <span className="fa-row-side">
         <b>{r.ha ? haShort(r.ha) : '—'}</b>
-        <small>{r.incident ? 'Replay' : r.collection === 'gofer' ? 'Hourly' : r.steps > 1 ? r.steps + ' maps' : r.steps ? 'Perimeter' : 'Location'}</small>
+        <small>{r.incident ? 'Replay' : r.collection === 'gofer' ? 'Hourly' : r.steps > 1 ? r.steps + ' maps' : r.steps || r.collection === 'world' ? 'Perimeter' : 'Location'}</small>
       </span>
     </button>
   )

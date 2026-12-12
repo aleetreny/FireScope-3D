@@ -533,6 +533,33 @@ function shapeAt(s: NonNullable<typeof shapes>, i: number, rows?: Map<number, nu
   return rings
 }
 
+// date uncertainty of every event of a year (FEQ1, see atlas/event-quality/README.txt)
+const quality = new Map<number, Promise<{ n: number; v: DataView }>>()
+function loadQuality(year: number) {
+  let p = quality.get(year)
+  if (!p) {
+    p = binary('event-quality/' + year + '.bin').then((buf) => {
+      const v = new DataView(buf)
+      if (String.fromCharCode(v.getUint8(0), v.getUint8(1), v.getUint8(2), v.getUint8(3)) !== 'FEQ1') throw Error('Unknown date-quality format')
+      const n = v.getUint32(4, true)
+      if (buf.byteLength < 8 + 7 * n) throw Error('Truncated date-quality file')
+      return { n, v }
+    })
+    quality.set(year, p)
+    p.catch(() => quality.delete(year))
+  }
+  return p
+}
+function qualityAt({ n, v }: { n: number; v: DataView }, i: number): Entry['dateQA'] {
+  const median = v.getUint8(8 + i)
+  if (median === 255) return null
+  const p95 = v.getUint8(8 + n + i),
+    max = v.getUint8(8 + 2 * n + i),
+    relabeled = v.getUint16(8 + 3 * n + 2 * i, true),
+    shortened = v.getUint16(8 + 5 * n + 2 * i, true)
+  return { median: median / 2, p95, max, relabeled: relabeled === 65535 ? 0 : relabeled, shortened: shortened === 65535 ? 0 : shortened }
+}
+
 async function record(id: string, year?: number): Promise<Entry | undefined> {
   const hit = researchRows.find((r) => r.id === id) ?? incidentRows.find((r) => r.id === id) ?? goferRows.find((r) => r.id === id)
   if (hit) return hit
@@ -564,7 +591,8 @@ async function record(id: string, year?: number): Promise<Entry | undefined> {
               row.steps = 1
               row.notes = 'Satellite-derived event. MODIS 500 m burned cells as mapped, holes and separate parts included. Country estimated from a representative point.'
               // optional: the burn date of every cell, and FIRMS detections inside the perimeter by day
-              const [days, signals] = await Promise.all([loadAnnual('days', y).catch(() => undefined), loadAnnual('signals', y).catch(() => undefined)])
+              const [days, signals, qa] = await Promise.all([loadAnnual('days', y).catch(() => undefined), loadAnnual('signals', y).catch(() => undefined), loadQuality(y).catch(() => undefined)])
+              if (qa && qa.n === world!.ids.length) row.dateQA = qualityAt(qa, i)
               if (days && days.offsets.length === world!.ids.length + 1) {
                 const d = days.bytes.slice(days.offsets[i], days.offsets[i + 1])
                 const xy = scanCells(rows)

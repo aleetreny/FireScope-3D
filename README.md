@@ -10,6 +10,10 @@ Fireline Atlas helps wildfire analysts, researchers and instructors study histor
 
 [Download the georeferenced case](https://github.com/aleetreny/fireline-atlas/releases/download/atlas-effis-export-v1/effis-281119.zip) · [All EFFIS records for GIS](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-effis-export-v1) · [Extract a case by ID](docs/EFFIS_EXPORT.md)
 
+### Watch a mapped change on the terrain
+
+[Covilhã, map 34 of 40](https://aleetreny.github.io/fireline-atlas/?case=pt-081&step=34&fx=1) shows the largest jump in mapped area in that series. Step back once and compare the outlines. [Ourense, fifth mapped burn day](https://aleetreny.github.io/fireline-atlas/?case=21391187&gy=2025&step=5&fx=1) shows a daily MODIS estimate. The two clocks have different resolutions. In both views the flame button switches between the mapped evidence and an illustration anchored to it. Flame height, light and movement are artistic choices. A single outline such as La Carolina has no timed spread replay.
+
 ## Evidence available for analysis
 
 | Source | Coverage in the releases | What it can establish |
@@ -124,6 +128,9 @@ cd frontend && node scripts/ai/embed.mjs       # image vectors for visual search
 python -m pytest pipeline/tests -q                                         # pipelines and packages
 cd frontend
 node scripts/atlas-test.mjs  # after npm run build, with Chrome installed
+node scripts/atlas-ortho-test.mjs  # live regional imagery and 3D elevation checks
+FIRE=1 ALL_PROVIDERS=1 MOTION=1 node scripts/atlas-ortho-test.mjs  # particle heights and step navigation
+SCENE_SEARCH_OFFLINE=1 node scripts/scene-search-test.mjs  # omit the flag for the live catalogue test
 node scripts/e2e.mjs 'http://localhost:4173/?incident=pinhao-2019-03-01&nointro'   # 87 functional checks
 URL='http://localhost:4173/?nointro' node scripts/present-test.mjs out             # the tour (either incident)
 node scripts/audit/devices.mjs '<url>' out                                 # 8 phones and tablets: overlaps, clipping
