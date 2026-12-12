@@ -169,7 +169,7 @@ export function NotesSection() {
         <div style={{ fontSize: 12, lineHeight: 1.5, color: 'var(--ink-2)' }}>
           {incident?.scale === 'regional' ? <>
             <p style={{ margin: '0 0 6px' }}><b>Interpolated timing:</b> satellites pass about six times a day; the hours in between are filled in, and the first detection is not the ignition.</p>
-            <p style={{ margin: '0 0 6px' }}><b>Slightly optimistic validation:</b> the method was tuned on the same EMS perimeters it is scored against.</p>
+            <p style={{ margin: '0 0 6px' }}><b>In-sample reconstruction.</b> the method was tuned on the same EMS perimeters it is scored against.</p>
             <p style={{ margin: '0 0 6px' }}><b>No people or houses:</b> the app describes the fire, not the emergency; the fleet around it is an exercise.</p>
           </> : <>
             <p style={{ margin: '0 0 6px' }}><b>No temperatures:</b> the camera is RGB only, so hotspots are visible-flame locations and IR* is a false-colour look.</p>

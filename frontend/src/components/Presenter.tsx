@@ -50,11 +50,11 @@ const GT = { ground: '0.90', image: '0.92', frames: 46 };
 
 const PINHAO_STEPS: Step[] = [
   {
-    id: 'title', title: 'FireScope 3D', dur: 9, kind: 'slide',
+    id: 'title', title: 'Fireline Atlas', dur: 9, kind: 'slide',
     enter: () => { const s = st(); base({ mode: 'incident', panel: 'layers', view: '3d', feedOpen: false, selectedUnitId: null, speed: 30, playing: true }); s.setLayer('projection', true); s.setTime(s.t0 + (s.t1 - s.t0) * 0.35); shot(-3400, 1700, 2900, 100, 0.35); },
     slide: () => (
       <div className="pz-title">
-        <div className="pz-logo"><Logo /> FireScope 3D</div>
+        <div className="pz-logo"><Logo /> Fireline Atlas</div>
         <div className="pz-sub">Up close: a drone over a prescribed burn, measured and checked against human annotators.</div>
         <div className="pz-hint">→ or Space next · ← back · H hide bar · Esc exit</div>
       </div>
@@ -205,7 +205,7 @@ const PINHAO_STEPS: Step[] = [
     ]} />,
   },
   {
-    id: 'close', title: 'FireScope 3D', dur: 0, kind: 'slide',
+    id: 'close', title: 'Fireline Atlas', dur: 0, kind: 'slide',
     enter: () => { const s = st(); base({ mode: 'incident', panel: 'layers', feedOpen: false, selectedUnitId: null, speed: 30, playing: true }); s.setLayer('projection', true); s.setTime(s.t0 + (s.t1 - s.t0) * 0.5); shot(3000, 1500, 3000, 2500, -0.35); },
     slide: () => <CloseSlide line="Real footage: BurnedAreaUAV (CC-BY-4.0) · the large fire, fleet and resources shown here are simulated" next={{ id: LAROUCO_ID, label: 'Next: a whole wildfire, from satellites' }} />,
   },
@@ -221,11 +221,11 @@ const reset = () => { const s = st(); for (const [k, v] of [['satellite', false]
 
 const LAROUCO_STEPS: Step[] = [
   {
-    id: 'l-title', title: 'FireScope 3D', dur: 9, kind: 'slide',
+    id: 'l-title', title: 'Fireline Atlas', dur: 9, kind: 'slide',
     enter: () => { const s = st(); reset(); base({ mode: 'incident', panel: 'layers', view: '3d', feedOpen: false, selectedUnitId: null, speed: 7200, playing: true }); s.setTime(at('2025-08-16T14:00:00Z')); sc().flyHome(); later(1500, () => { const c = sceneRef.current; if (c) { c.controls.autoRotate = true; c.controls.autoRotateSpeed = 0.25; } }); },
     slide: () => (
       <div className="pz-title">
-        <div className="pz-logo"><Logo /> FireScope 3D</div>
+        <div className="pz-logo"><Logo /> Fireline Atlas</div>
         <div className="pz-sub">A whole wildfire, hour by hour, rebuilt from open satellite data.</div>
         <div className="pz-hint">→ or Space next · ← back · H hide bar · Esc exit</div>
       </div>
@@ -313,13 +313,13 @@ const LAROUCO_STEPS: Step[] = [
     enter: () => { st().set({ playing: false, mode: 'incident', feedOpen: false, selectedUnitId: null }); },
     slide: () => <LimitsSlide items={[
       ['Timing is interpolated', 'Satellites pass about six times a day; the hours in between are filled in. The first detection is not the ignition.'],
-      ['Validated, slightly optimistic', 'The method was tuned on the same EMS perimeters it is scored against.'],
+      ['In-sample reconstruction', 'The method was tuned on the same EMS perimeters it is scored against.'],
       ['No people, no houses', 'The app has no data on who was at risk; it describes the fire, not the emergency.'],
       ['Exercise, not the real operation', 'The fleet and drones are a simulation. The spread scenario has no suppression.'],
     ]} />,
   },
   {
-    id: 'l-close', title: 'FireScope 3D', dur: 0, kind: 'slide',
+    id: 'l-close', title: 'Fireline Atlas', dur: 0, kind: 'slide',
     enter: () => { const s = st(); reset(); base({ mode: 'incident', panel: 'layers', feedOpen: false, selectedUnitId: null, speed: 7200, playing: true }); s.setTime(at('2025-08-16T00:00:00Z')); sc().flyHome(); },
     slide: () => <CloseSlide line="NASA FIRMS · Copernicus EMS and Sentinel-2 · EUMETSAT · ERA5 · IGN/CNIG · ESA WorldCover" next={{ id: PINHAO_ID, label: 'Next: up close, a drone over a burn' }} />,
   },
@@ -383,7 +383,7 @@ function CloseSlide({ line, next }: { line: string; next: { id: string; label: s
   return (
     <div className="pz-title">
       <div className="pz-kicker" style={{ textAlign: 'center' }}>Drone and satellite imagery, on one map and one clock</div>
-      <div className="pz-logo"><Logo /> FireScope 3D</div>
+      <div className="pz-logo"><Logo /> Fireline Atlas</div>
       <div className="pz-sub">Map it · Understand it · Act on it</div>
       <div className="pz-actions">
         <button className="pz-go" onClick={goNext}>{next.label} →</button>

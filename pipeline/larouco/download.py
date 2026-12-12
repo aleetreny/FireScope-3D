@@ -22,7 +22,7 @@ import numpy as np
 
 from .common import EMS_AOI, EMS_CODE, GRID, RAW
 
-UA = {"User-Agent": "FireScope3D-pipeline/1.0 (+https://github.com/aleetreny/FireScope-3D)"}
+UA = {"User-Agent": "FirelineAtlas-pipeline/1.0 (+https://github.com/aleetreny/fireline-atlas)"}
 
 
 def fetch(url: str, dest: Path, data: bytes | None = None, headers: dict | None = None, tries=3) -> Path:

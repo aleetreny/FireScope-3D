@@ -10,7 +10,7 @@ import { compass, detectLang, norm, num, t, type Lang } from './lang';
  * drone analyst — intent from the question, answer computed from the package, citations — but the evidence is moments on
  * the timeline (events, satellite passes, perimeters), not video clips. No language model, nothing generated.
  */
-export const REGIONAL_MODEL = 'FireScope incident analyst (rule-based, in the browser)';
+export const REGIONAL_MODEL = 'Fireline Atlas incident analyst (rule-based, in the browser)';
 
 interface ProgEval { mean: { iou: number; iou_firms_only: number }; perimeters: { perimeter: string; image_time: string; iou_leave_one_out: number; iou_firms_only: number; image_covers_share_of_scar: number; burned_share_of_final: number }[]; detections_in_scar: number; satellite_passes: number; severity: { classes: { id: number; label: string; ha: number; share: number }[]; mean_dnbr_in_scar: number } }
 type Intent = 'help' | 'selected' | 'where' | 'first' | 'fastest' | 'spot' | 'smoke' | 'thermal' | 'weather' | 'now' | 'spread' | 'area' | 'danger' | 'accuracy' | 'review' | 'resources' | 'drone' | 'method' | 'summary' | 'scenario';
@@ -110,8 +110,8 @@ const A: Record<Intent, (x: Ctx) => string> = {
   accuracy(x) {
     const { lang, ev } = x, rows = ev.perimeters;
     return t(lang,
-      `Each intermediate Copernicus EMS perimeter was held out and compared with the reconstruction built without it: IoU ${listJoin(rows.map((r) => `${num(r.iou_leave_one_out, lang, 2)} on ${when(Date.parse(r.image_time), lang).replace(/ at .*/, '')}${r.image_covers_share_of_scar < 0.9 ? ` (image covers ${Math.round(r.image_covers_share_of_scar * 100)}% of the scar)` : ''}`), lang)} — mean ${num(ev.mean.iou, lang, 2)} (${num(ev.mean.iou_firms_only, lang, 2)} with satellite detections alone). Parameters were picked on these scores, so they are slightly optimistic. The scar itself comes from EMS high-resolution imagery.`,
-      `Cada perímetro intermedio de Copernicus EMS se apartó y se comparó con la reconstrucción hecha sin él: IoU ${listJoin(rows.map((r) => `${num(r.iou_leave_one_out, lang, 2)} el ${when(Date.parse(r.image_time), lang).replace(/ a las .*/, '')}${r.image_covers_share_of_scar < 0.9 ? ` (la imagen cubre el ${Math.round(r.image_covers_share_of_scar * 100)}% de la cicatriz)` : ''}`), lang)}; media ${num(ev.mean.iou, lang, 2)} (${num(ev.mean.iou_firms_only, lang, 2)} solo con detecciones de satélite). Los parámetros se eligieron con estas cifras, así que son algo optimistas. La cicatriz en sí viene de imágenes de alta resolución de EMS.`);
+      `Each intermediate Copernicus EMS perimeter was held out and compared with the reconstruction built without it: IoU ${listJoin(rows.map((r) => `${num(r.iou_leave_one_out, lang, 2)} on ${when(Date.parse(r.image_time), lang).replace(/ at .*/, '')}${r.image_covers_share_of_scar < 0.9 ? ` (image covers ${Math.round(r.image_covers_share_of_scar * 100)}% of the scar)` : ''}`), lang)} — mean ${num(ev.mean.iou, lang, 2)} (${num(ev.mean.iou_firms_only, lang, 2)} without intermediate constraints). Fitting used these scores and the final outline. Performance on new fires is unknown. The scar itself comes from EMS high-resolution imagery.`,
+      `Cada perímetro intermedio de Copernicus EMS se apartó y se comparó con la reconstrucción hecha sin él: IoU ${listJoin(rows.map((r) => `${num(r.iou_leave_one_out, lang, 2)} el ${when(Date.parse(r.image_time), lang).replace(/ a las .*/, '')}${r.image_covers_share_of_scar < 0.9 ? ` (la imagen cubre el ${Math.round(r.image_covers_share_of_scar * 100)}% de la cicatriz)` : ''}`), lang)}; media ${num(ev.mean.iou, lang, 2)} (${num(ev.mean.iou_firms_only, lang, 2)} sin restricciones intermedias). El ajuste usó esas cifras y el perímetro final. Desconocemos el rendimiento en otros incendios. La cicatriz en sí viene de imágenes de alta resolución de EMS.`);
   },
   review(x) {
     const { c, lang } = x, al = c.events.filter((e) => e.severity === 'alert');

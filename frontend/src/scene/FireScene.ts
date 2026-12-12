@@ -729,11 +729,12 @@ void main() {`)
   /** Regional: the Sentinel-2 pass shown at the current time (the latest one taken before it), loaded on demand. */
   private satTex = new Map<number, THREE.Texture>();
   private satLoading = new Set<number>();
+  private satFailed = new Set<number>();
   satIndex = -1;
   private satPassAt(t: number) {
     const ps = this.incident?.satellite?.passes;
     if (!ps?.length) return -1;
-    let k = 0;
+    let k = -1;
     for (let i = 0; i < ps.length; i++) if (Date.parse(ps[i].time) <= t) k = i;
     return k;
   }
@@ -746,7 +747,9 @@ void main() {`)
       if (this.satIndex !== k || !this.uniforms.uSatOn.value) { this.uniforms.uSat.value = tex; this.satIndex = k; this.uniforms.uSatOn.value = 1; this.markActive(); this.cb.onSatellite?.(k); }
       return;
     }
-    if (this.satLoading.has(k)) return;
+    // Never display another date under the requested date's caption.
+    if (this.uniforms.uSatOn.value) { this.uniforms.uSatOn.value = 0; this.satIndex = -1; this.markActive(); }
+    if (k < 0 || this.satFailed.has(k) || this.satLoading.has(k)) return;
     this.satLoading.add(k);
     new THREE.TextureLoader().loadAsync(this.assetBase + ps[k].image).then((t) => {
       t.colorSpace = THREE.SRGBColorSpace;
@@ -754,7 +757,7 @@ void main() {`)
       this.satTex.set(k, t);
       // keep at most three passes on the GPU (2048² each)
       for (const [j, old] of this.satTex) if (this.satTex.size > 3 && j !== k && j !== this.satIndex) { old.dispose(); this.satTex.delete(j); }
-    }).catch(() => { /* missing image: keep the basemap */ }).finally(() => { this.satLoading.delete(k); if (this.frame) this.updateSatellite(); });
+    }).catch(() => { this.satFailed.add(k); }).finally(() => { this.satLoading.delete(k); if (this.frame) this.updateSatellite(); });
   }
   private hiTimer = 0;
   /** Outline a box of the inner map (fractions of the satellite image, y down), e.g. a visual-search result. */

@@ -3,26 +3,45 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FireScope 3D · Methods and sources</title>
-  <meta name="description" content="How every layer, number and model in FireScope 3D is produced, how it was validated, its limits and the open data it comes from." />
+  <title>Fireline Atlas · Methods and sources</title>
+  <meta name="description" content="How every layer, number and model in Fireline Atlas is produced, how it was validated, its limits and the open data it comes from." />
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 16'><path d='M1 15L9 4l4 5 3-4 9 10z' fill='%23d2402a'/></svg>" />
   <script type="module" src="/src/methods.ts"></script>
 </head>
 <body>
   <header class="mh">
     <a class="back" href="./">← Back to the app</a>
-    <div class="brand"><span class="logo" aria-hidden="true"></span>FireScope 3D</div>
+    <div class="brand"><span class="logo" aria-hidden="true"></span>Fireline Atlas</div>
     <h1>Methods and sources</h1>
-    <p class="lede">How every layer, number and model in the app is produced, how it was checked, what it cannot tell you, and the open data it comes from. Everything below is reproducible from the repository.</p>
+    <p class="lede">How every layer, number and model in the app is produced, how it was checked, what it cannot tell you, and the open data it comes from. Versioned inputs and known limitations are linked below.</p>
     <nav class="toc" aria-label="Contents">
-      <a href="#provenance">Provenance</a><a href="#larouco">Larouco wildfire</a><a href="#pinhao">Pinhão drone burn</a><a href="#ai">AI in the browser</a><a href="#reproduce">Reproduce</a><a href="#sources">Sources and licences</a>
+      <a href="#atlas">Atlas</a><a href="#similarity">Similar cases</a><a href="#provenance">Provenance</a><a href="#larouco">Larouco wildfire</a><a href="#pinhao">Pinhão drone burn</a><a href="#ai">AI in the browser</a><a href="#reproduce">Reproduce</a><a href="#sources">Sources and licences</a>
     </nav>
   </header>
 
   <main>
+    <section id="atlas">
+      <h2>Fireline Atlas <small>Historical mapping · data release 1</small></h2>
+      <p>Choose a past case, step through the evidence and compare it with other records. A source record can describe part of a fire, a burn complex or a managed burn. The same event can occur in several collections. <b>Counts and hectares must not be added across collections.</b></p>
+      <h3>Worldwide and regional coverage</h3>
+      <p><a href="./?atlas=world">World</a> covers every event in the 2002–2025 <a href="https://gwis.jrc.ec.europa.eu/apps/country.profile/downloads">JRC / GWIS GlobFire release</a>. MODIS MCD64A1 satellite data produced 12,567,011 records, indexed by first year. Each event contributes to one 1° cell at a representative point. Cell area varies with latitude. Approximate country labels use Natural Earth. The annual 250 largest events and the largest event of at least 1,000 ha in each 3° cell supply 26,583 simplified outlines. Small components and holes may be missing. Original GeoPackages carry the full geometry.</p>
+      <p><a href="./?atlas=effis">EFFIS</a> includes 109,675 satellite records in the 12 December 2026 snapshot. Dates are product dates. Two zero-area remnants are points only. <a href="https://forest-fire.emergency.copernicus.eu/about-effis/technical-background/rapid-damage-assessment">Detection changed in 2018</a> when Sentinel-2 allowed mapping below 30 ha. The last year is partial. Interannual changes combine coverage and actual burning. EFFIS/WILDFIRE Database © European Union 1995–2026, JRC, adapted under <a href="https://forest-fire.emergency.copernicus.eu/about-effis/data-license">the provider's terms</a>.</p>
+      <p><a href="./?atlas=spain">Spain</a> includes those same 9,557 Spanish EFFIS records, 1,097 historical outlines from Bombers, Generalitat de Catalunya, and 302 selected large-fire reports from MITECO / EGIF. EGIF points lack a confirmed datum. The 151 report links correspond to 148 distinct reports. At overview scale the Spanish and EFFIS maps group dense results into 0.5° cells. Cell colour encodes counts in five classes, 1–3, 4–12, 13–50, 51–200 and above 200. Click a cell to list its records.</p>
+      <h3>What a replay measures</h3>
+      <p><a href="https://doi.org/10.5281/zenodo.16279793">Benali et al., PT-FireSprd v2</a> and <a href="https://doi.org/10.5281/zenodo.18200075">Müller et al., FireSpread_MedEU v2</a> contribute 155 and 103 records respectively, with 1,348 source maps. Coordinates, labels, groups and outlines are adapted for display. Places use GeoNames. These sources are <a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>. Twenty records have one dated extent. In 117 Portuguese cases a separate layer retains areas with unknown timing. The quality label comes from the source. It is not a calibrated probability.</p>
+      <p>The colour scale shows the <b>first map including a location</b> within the selected outline. It cannot establish when a flame crossed it. In the chart, points are dated maps, the line is a visual guide and bars are net area differences divided by elapsed hours. Orange and blue encode positive and negative revisions. A single interval can include changes in coverage. The largest observed average is sensitive to short intervals. Playback advances one map at a time. Before and after refer to dated maps. The Sentinel-2 divider compares two georeferenced RGB mosaics and cannot quantify burn severity.</p>
+      <p><a href="./?atlas=europe&amp;case=ourense">Ourense</a> adds ten Copernicus EMS products for a fixed multi-fire region. Switch between latest image time and delivery of the downloaded version. Hatching marks unanalysed areas. Bars show coverage at the subsequent map, independent of the line for mapped area. Earlier versions may exist. These dates cannot reconstruct exactly what was public at the time.</p>
+      <h3 id="similarity">Finding similar records</h3>
+      <p>The five highest totals within the collection appear first. For World the comparison pool is the selected year's outline sample. Exclude the reference, linked overlaps, entries without outlines, the regional EMS series and records within 20 km in the same start year. A shared descriptive tag adds 2 points, excluding the generic satellite tag. Add the smaller-to-larger final area ratio, one minus circular month difference divided by six, and 1/(1 + distance in km / 250). Where available, add 1/(1 + absolute difference / scale) for frame relief (350 m) and peak hourly wind (12 km/h). Missing fields add zero. Ties use source ID. Reasons show terms above or equal to 0.68. Records with more descriptors can rank higher.</p>
+      <p>Each footprint is centred in an equal-width frame using a local longitude correction. For sequences we take the last available comparison map by the same elapsed time since each first map. The two lines show the full retrospective histories. This ranking uses final information and hand-selected weights. It has no predictive interpretation.</p>
+      <h3>Attribution and reproducibility</h3>
+      <p>Contains modified Copernicus Sentinel data (2019–2023). Retrospective ERA5 weather via <a href="https://open-meteo.com/en/licence">Open-Meteo</a> uses one grid location per case. The base map uses Natural Earth. AWS Terrain Tiles use EU-funded Copernicus EU-DEM layers, NOAA ETOPO1 and USGS GMTED2010 and SRTM. See <a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">terrain credits</a>. Elevation is exaggerated 2× in the research library.</p>
+      <p><a href="https://github.com/aleetreny/fireline-atlas/blob/main/docs/ATLAS_DATA.md">Methods, transformations and full credits</a> · <a href="https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-data-v1">Archived inputs and derived registers</a></p>
+    </section>
+
     <section id="provenance">
       <h2>Provenance: what each label means</h2>
-      <p>Every metric and layer carries one of these labels, in the app and on this page.</p>
+      <p>The two detailed incident dashboards use these labels.</p>
       <dl class="prov-list">
         <div><dt><span class="p real">real</span></dt><dd>Recorded by a sensor or published by an agency, shown as it is (drone video, camera pose, Sentinel-2 images).</dd></div>
         <div><dt><span class="p derived">derived</span></dt><dd>Computed from real data by a fixed, documented method (when each place burned, rate of spread, events).</dd></div>
@@ -45,7 +64,7 @@
       </ol>
       <p>Validation: each intermediate EMS perimeter is held out in turn and predicted from everything else.</p>
       <table>
-        <thead><tr><th>Held-out perimeter</th><th>Sensor</th><th>Image covers</th><th>IoU</th><th>IoU, FIRMS only</th></tr></thead>
+        <thead><tr><th>Held-out perimeter</th><th>Sensor</th><th>Image covers</th><th>IoU</th><th>IoU without intermediate constraints</th></tr></thead>
         <tbody>
           <tr><td>16 Aug, 11:21 UTC</td><td>Sentinel-2</td><td>89% of the scar</td><td><b>0.78</b></td><td>0.75</td></tr>
           <tr><td>20 Aug, 11:24 UTC</td><td>SPOT 6/7</td><td>53%</td><td><b>0.85</b></td><td>0.84</td></tr>
@@ -53,7 +72,7 @@
           <tr class="sum"><td colspan="3">Mean</td><td><b>0.86</b></td><td>0.85</td></tr>
         </tbody>
       </table>
-      <p class="note">The method's parameters were chosen among 18 combinations on these same scores, so they are slightly optimistic. Meteosat does not change them: the perimeters are all taken around 11:00 UTC and cannot score the hour.</p>
+      <p class="note">The final scar and image coverage define the scoring region. Selection among 18 settings used the same scores. Both columns use the final scar and satellite detections, including Meteosat. The second omits intermediate constraints. Neither measures out-of-sample performance. Similar image times around 11:00 UTC leave hourly accuracy unresolved.</p>
 
       <h3>Derived from it</h3>
       <ul>
@@ -90,7 +109,7 @@
           <tr><td>26 Aug</td><td>0.27</td><td>0.61</td><td>0.32</td><td>63,094 ha</td><td>33,124 ha</td></tr>
         </tbody>
       </table>
-      <p class="note">It spreads almost evenly in every direction, misses the run north, and burns 74,000 ha with nothing to stop it; the median timing error is 76 h. The app labels it "not what happened".</p>
+      <p class="note">The four later maps average 0.249 IoU. At the scoring horizon, 12 h after the latest reconstructed arrival, the model reaches 71,940 ha with final IoU 0.273. Median absolute timing error in the common area is 71.4 h. Initial conditions come from six hours of the retrospective reconstruction. Reanalysis and the end time also use later information.</p>
 
       <h3>Terrain, imagery and weather</h3>
       <ul>
@@ -114,7 +133,7 @@
 
       <h3>Burned area, flames, smoke <span class="p model">model</span></h3>
       <p>One frame every 4 s. <b>Burned ground</b> comes from a small neural network, LR-ASPP with a MobileNetV3-Large backbone (3.2 M parameters, torchvision, pretrained on COCO), fine-tuned on the dataset's masks at 512 × 288, with a majority vote over three frames. <b>Flames and smoke</b> come from colour rules (saturated orange-yellow; bright, grey, untextured); the dataset has no masks for them, and RGB cannot measure temperature.</p>
-      <p>Split by time, so no test frame is near a training frame: training 0–17,900 (180 frames), validation 18,000–22,500 (46), the dataset's own test split 20,250–22,450 (23).</p>
+      <p>Training covers frames 0–17,800 (179 masks). Frame 17,900 is skipped before validation at 18,000–22,500 (46 masks). The separate dataset test stream covers 20,250–22,450 (23 masks), within the same flight and time span as validation. The replay score uses the 46 validation masks. Both projected masks share the camera model, so their agreement cannot validate absolute positioning.</p>
       <table>
         <thead><tr><th>Against the hand-drawn masks</th><th>Colour rules (before)</th><th>Learned segmenter</th></tr></thead>
         <tbody>
@@ -190,9 +209,9 @@ cd frontend && node scripts/ai/embed.mjs && npm run build</code></pre>
           <tr><td>LR-ASPP MobileNetV3 (torchvision)</td><td>Segmenter backbone</td><td>BSD 3-Clause</td></tr>
         </tbody>
       </table>
-      <p class="note">FireScope 3D's code is MIT-licensed. Born at the VAST Builders Challenge (17 Oct 2026); the interface recreates the "FireTrace" prototype by Dilum Sanjaya. Exploratory decision-support prototype, not a certified emergency-management or fire-spread prediction system.</p>
+      <p class="note">Fireline Atlas's code is MIT-licensed. Born at the VAST Builders Challenge (17 Oct 2026); the interface recreates the "FireTrace" prototype by Dilum Sanjaya. Exploratory decision-support prototype, not a certified emergency-management or fire-spread prediction system.</p>
     </section>
   </main>
-  <footer class="mf"><a href="./">← Back to the app</a> · <a href="https://github.com/aleetreny/FireScope-3D">Source on GitHub</a></footer>
+  <footer class="mf"><a href="./">← Back to the app</a> · <a href="https://github.com/aleetreny/fireline-atlas">Source on GitHub</a></footer>
 </body>
 </html>

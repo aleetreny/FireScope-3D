@@ -263,7 +263,7 @@ def evaluate(perims, scar, est, use_all):
         b = iou((T_f <= hours(p.t)) & m, ref)
         rows.append({"perimeter": p.name, "image_time": iso(p.t), "sensors": p.sensors, "burned_share_of_final": round(float(frac), 3),
                      "image_covers_share_of_scar": round(float(cov), 3), "iou_leave_one_out": round(a, 3), "iou_firms_only": round(b, 3)})
-        print(f"  {p.name:12s} {iso(p.t)} {frac * 100:5.1f}% burned  cover {cov * 100:3.0f}%   IoU leave-one-out {a:.3f}   FIRMS only {b:.3f}")
+        print(f"  {p.name:12s} {iso(p.t)} {frac * 100:5.1f}% burned  cover {cov * 100:3.0f}%   IoU leave-one-out {a:.3f}   no intermediate constraints {b:.3f}")
     return rows
 
 

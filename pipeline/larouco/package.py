@@ -116,6 +116,11 @@ def main():
         Sg = np.where(inside, Sm[rr, cc], NEVER_MIN).astype("uint16")
         Image.fromarray(np.dstack([(Sg >> 8).astype("uint8"), (Sg & 255).astype("uint8"), np.zeros(Sg.shape, "uint8"), np.full(Sg.shape, 255, "uint8")]), "RGBA").save(OUT / "scenario.png", optimize=True)
         scen = json.loads((CACHE / "scenario.json").read_text())
+        # Recompute from the raster so older caches use the same horizon as final_iou.
+        reached = Ts <= T[fin].max() + 12
+        shared = fin & reached
+        scen["scenario_ha"] = round(float(reached.sum() * HA))
+        scen["median_timing_error_h"] = round(float(np.median(abs(Ts[shared] - T[shared]))), 1) if shared.any() else None
         Ts_sorted = np.sort(Ts[np.isfinite(Ts)])
     print(f"arrival.png {W}×{H}, {(OUT / 'arrival.png').stat().st_size / 1e6:.1f} MB")
 

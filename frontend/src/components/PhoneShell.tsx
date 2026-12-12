@@ -30,7 +30,7 @@ export function PhoneBar() {
   );
   return (
     <header className="topbar phone-bar">
-      <div className="brand"><Logo /><span className="pl">FireScope 3D</span></div>
+      <a href="./" className="brand" aria-label="Return to Fireline Atlas"><Logo /><span className="pl">Fireline Atlas</span></a>
       <div className="seg">
         {tab('incident', 'map', 'Incident')}
         {tab('drones', 'drone', 'Drones', sources.length + SIM_DRONES)}
@@ -51,7 +51,7 @@ function PhoneMenu({ close }: { close: () => void }) {
   );
   const share = async () => {
     const url = new URL(buildUrl(), location.href).href;
-    try { if (navigator.share) await navigator.share({ title: 'FireScope 3D', url }); else { await navigator.clipboard.writeText(url); notify('Link copied — it opens this exact view'); } }
+    try { if (navigator.share) await navigator.share({ title: 'Fireline Atlas', url }); else { await navigator.clipboard.writeText(url); notify('Link copied — it opens this exact view'); } }
     catch { /* cancelled */ }
   };
   return (
@@ -78,7 +78,7 @@ function PhoneMenu({ close }: { close: () => void }) {
         </>
       )}
       {item('Analyse a video file…', pickVideoFile)}
-      <div className="pm-h">FireScope</div>
+      <div className="pm-h">Fireline Atlas</div>
       {item('Guided tour', () => set({ presenting: true }))}
       {item('Share this view', share)}
       {item('About this demo', () => set({ mode: 'incident', panel: 'notes' }))}

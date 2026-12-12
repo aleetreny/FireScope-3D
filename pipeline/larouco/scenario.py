@@ -174,17 +174,19 @@ def main():
                      "precision": round(float((sim & ref).sum() / max(1, sim.sum())), 3),     # share of the scenario that really burned
                      "sim_ha": round(float(sim.sum() * GRID.res ** 2 / 1e4)), "real_ha": p["burned_ha"]})
         print(f"  {name} {p['t'][:16]}: IoU {rows[-1]['iou']:.3f}, recall {rows[-1]['recall']:.2f}, precision {rows[-1]['precision']:.2f}, scenario {rows[-1]['sim_ha']:,} ha vs mapped {p['burned_ha']:,} ha")
-    both = fin & np.isfinite(Tf)
+    # A finite queued arrival can lie beyond the scoring horizon.
+    reached = Tf <= t_end
+    both = fin & reached
     timing = float(np.median(np.abs(Tf[both] - Trec[both]))) if both.any() else None
-    final_iou = iou(Tf <= t_end, scar)
-    print(f"  final: IoU {final_iou:.3f}; median timing error where both burned {timing:.1f} h; scenario {np.isfinite(Tf).sum() * GRID.res ** 2 / 1e4:,.0f} ha")
+    final_iou = iou(reached, scar)
+    print(f"  final: IoU {final_iou:.3f}; median timing error where both burned {timing:.1f} h; scenario {reached.sum() * GRID.res ** 2 / 1e4:,.0f} ha")
     np.savez_compressed(CACHE / "scenario.npz", T=Tf)
     lon, lat = TO_LL.transform(GRID.x0, GRID.y0)
     write_json(CACHE / "scenario.json", {
         "method": "time-dependent least travel time on 90 m cells: R0 · fuel (WorldCover) · wind (ERA5) · slope (MDT25) · dryness (ERA5 VPD); no suppression, no spotting",
         "calibrated_on": {"perimeter": CAL, "image_time": perims[CAL]["t"], "burned_ha": target}, "R0_m_h": round(R0, 1),
         "perimeters": rows, "final_iou": round(final_iou, 3), "median_timing_error_h": None if timing is None else round(timing, 1),
-        "scenario_ha": round(float(np.isfinite(Tf).sum() * GRID.res ** 2 / 1e4)), "real_ha": round(float(scar.sum() * GRID.res ** 2 / 1e4)),
+        "scenario_ha": round(float(reached.sum() * GRID.res ** 2 / 1e4)), "real_ha": round(float(scar.sum() * GRID.res ** 2 / 1e4)),
         "fuel_factors": {str(k): v for k, v in FUEL.items()}, "grid_origin_ll": [lon, lat],
     }, indent=1)
 

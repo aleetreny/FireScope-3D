@@ -18,7 +18,7 @@ from PIL import Image
 from .common import CACHE, OUT, write_json
 
 STAC = "https://earth-search.aws.element84.com/v1/search"
-UA = {"User-Agent": "FireScope3D-pipeline/1.0"}
+UA = {"User-Agent": "FirelineAtlas-pipeline/1.0"}
 # every pass over the scar from the day before ignition to the end of the timeline (cloud cover from the STAC metadata)
 PASSES = ["20250811", "20250813", "20250816", "20250821", "20250823", "20250826"]
 SIZE = 2048            # ≈ 21 m per pixel over the 43 × 42 km box

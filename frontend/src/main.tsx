@@ -1,8 +1,12 @@
 import { createRoot } from 'react-dom/client';
 import './index.css';
-import App from './App';
+import { lazy, Suspense } from 'react';
 
-createRoot(document.getElementById('root')!).render(<App />);
+const params = new URLSearchParams(location.search);
+const replay = ['incident','nointro','tour','mode','t','sat','view','cam','panel','unit','scn','ev','gt'].some(k=>params.has(k));
+const App = lazy(() => replay ? import('./App') : import('./atlas/Atlas'));
+
+createRoot(document.getElementById('root')!).render(<Suspense fallback={<div role="status" style={{padding:24}}>Loading Fireline Atlas…</div>}><App /></Suspense>);
 
 // Offline support after the first visit (production builds only).
 if (import.meta.env.PROD && 'serviceWorker' in navigator) {

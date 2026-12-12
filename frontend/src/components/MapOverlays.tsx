@@ -58,7 +58,7 @@ export function MapOverlays() {
   const satPass = useStore((s) => {
     const ps = s.incident?.satellite?.passes;
     if (!ps?.length || !s.layers.satellite) return null;
-    let k = 0;
+    let k = -1;
     for (let i = 0; i < ps.length; i++) if (Date.parse(ps[i].time) <= s.time) k = i;
     return ps[k];
   });

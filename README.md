@@ -1,28 +1,33 @@
-# FireScope 3D
+# Fireline Atlas
 
-**Drone and satellite imagery of a wildfire, on one 3D map and one clock.**
+**How did a fire grow, what did each sensor see, and which past fires are worth comparing?**
 
-🌐 **Live:** https://aleetreny.github.io/FireScope-3D/ · 📐 [Methods and sources](https://aleetreny.github.io/FireScope-3D/methods.html) · runs entirely in your browser: no server, no keys, no account.
+[Open Fireline Atlas](https://aleetreny.github.io/fireline-atlas/) · [Methods and sources](https://aleetreny.github.io/fireline-atlas/methods.html#atlas) · [Download data release 1](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-data-v1)
 
-![The Larouco wildfire on the night of 16–17 August 2025: the reconstructed front, satellite detections and the hourly charts](docs/img/larouco.jpg)
+Fireline Atlas helps wildfire behaviour analysts, researchers and instructors reconstruct past events. Start with [Covilhã](https://aleetreny.github.io/fireline-atlas/?atlas=europe&case=pt-081), select an interval on the map timeline and compare it with another fire at the same elapsed time and scale. Switch to the Sentinel-2 divider to examine changes in the imagery.
 
-FireScope 3D turns the scattered evidence of a fire into something you can scrub through:
-- **Where and when it burned**, hour by hour, on real terrain.
-- **What the cameras and satellites saw** on each pass, searchable by what is in the pixels.
-- **Charts, weather and key events**, all on the same clock as the map.
-- **An analyst you can question** in English or Spanish, that cites the moment behind every answer.
+![First mapped dates and measured intervals in Covilhã](docs/img/atlas-covilha.jpg)
 
-Every number carries its provenance (real, derived, external, model or simulated), and the [methods page](https://aleetreny.github.io/FireScope-3D/methods.html) says how each one was produced and checked.
+| Workspace | What you can inspect | Coverage |
+|---|---|---|
+| [Case library](https://aleetreny.github.io/fireline-atlas/) | Dated outlines on terrain, hourly ERA5 context, area changes, comparisons and 18 Sentinel-2 pairs | 258 research records, 1,348 dated maps, 238 multi-map sequences |
+| [Ourense](https://aleetreny.github.io/fireline-atlas/?atlas=europe&case=ourense) | Image dates, delivery order and unanalysed areas | Ten EMS products across a multi-fire window |
+| [Spain](https://aleetreny.github.io/fireline-atlas/?atlas=spain) | Bombers, MITECO / EGIF and Spanish EFFIS records, 151 links to 148 reports | 10,654 perimeters and 302 approximate historical points |
+| [EFFIS](https://aleetreny.github.io/fireline-atlas/?atlas=effis) | European and neighbouring burn scars, cover classes and linked research cases | 109,675 records, February 2016 to 11 December 2026 |
+| [World](https://aleetreny.github.io/fireline-atlas/?atlas=world) | Select a 1° cell, filter by country, year or area and inspect source IDs | 12,567,011 GlobFire events from 2002–2025. 26,583 have simplified outlines here |
+| [Larouco](https://aleetreny.github.io/fireline-atlas/?incident=larouco-2025-08) and [Pinhão](https://aleetreny.github.io/fireline-atlas/?incident=pinhao-2019-03-01) | Two detailed dashboards for satellite reconstruction and drone computer vision | One regional wildfire and one prescribed burn |
 
-> Exploratory decision-support prototype. **Not** a certified emergency-management or fire-spread prediction system.
+**Research and training only.** The atlas does not supply operational warnings or forecasts. It cannot enumerate every fire. The collections overlap, including 9,557 Spanish EFFIS records visible in both workspaces. Satellite products can miss small fires or merge burns. Mapping times, acquisition times and delivery times answer different questions. A rise in mapped hectares per hour can reflect additional coverage or a revision.
 
-## Two incidents
+[Data formats and attribution](docs/ATLAS_DATA.md) · [GlobFire](docs/GLOBAL_ATLAS.md) · [European studies](docs/EURO_ATLAS.md) · [Spain](docs/SPAIN_ATLAS.md) · [Phase 1 engineering decisions](docs/ATLAS_ENGINEERING.md)
 
-| | Larouco wildfire (default) | Pinhão drone burn |
+## Detailed incident dashboards
+
+| | Larouco wildfire | Pinhão drone burn |
 |---|---|---|
 | **What** | Ourense, Spain, 13–27 Aug 2025: **33,132 ha** in 14 days, 42 × 41 km of terrain | Torre do Pinhão, Portugal, 1 Mar 2019: a prescribed burn, 15 min from a hovering drone |
 | **Rebuilt from** | NASA FIRMS detections + 12 dated Copernicus EMS perimeters + Meteosat every 15 min; Sentinel-2 severity and true colour; ERA5 weather | BurnedAreaUAV drone video, camera pose and hand-drawn masks |
-| **Checked against** | Each EMS perimeter held out and predicted from the rest: **IoU 0.78 / 0.85 / 0.94** | Hand-drawn masks the model never trained on: **IoU 0.92** in the image, **0.90** on the ground |
+| **Checked against** | Three intermediate maps held out individually within the known scar, tuned in-sample, **IoU 0.78 / 0.85 / 0.94** | 46 same-flight validation masks, **IoU 0.92** in the image, **0.90** on the ground |
 | **Also** | Sentinel-2 image of each pass draped by date · burn severity · daily fronts · a spread hindcast scored against reality (IoU 0.25, shown as what it is) | Video synced to the map · rate of spread · live analysis of the video in the browser |
 
 Switch with the incident menu or `?incident=pinhao-2019-03-01`. The **Tour** button walks through each incident (16 and 20 chapters), and each tour ends by offering the other.
@@ -43,7 +48,7 @@ Switch with the incident menu or `?incident=pinhao-2019-03-01`. The **Tour** but
 - **Search.** Use keywords over the events and measurements. Optional **visual search** (≈50 MB once) searches what Sentinel-2 or the drone camera saw: "smoke plume", "burn scar", "humo denso". It says "no clear match" when something is not there.
 - **Analyse a video.** Live AI runs on the Pinhão footage, or on a video file of your own, which is never uploaded.
 - **Rehearse the response.** A simulated fleet (aircraft, drones, crews) works the real front, and every part of it is tagged SIM.
-- **Share the view.** A link opens the same instant, camera and panel. It works on phones and tablets (bottom sheet, drawer) and offline after the first visit.
+- **Share the view.** A link opens the same instant, camera and panel. It works on phones and tablets (bottom sheet, drawer) and can reopen cached views offline. Video and unvisited data require a connection.
 
 ## How it works
 
@@ -59,20 +64,24 @@ Switch with the incident menu or `?incident=pinhao-2019-03-01`. The **Tour** but
             analyst + search (src/agent) · in-browser models (src/ai, ONNX Runtime Web) · simulated ops (src/sim)
 ```
 
-The full method, the validation tables and every source with its licence are on the [methods page](https://aleetreny.github.io/FireScope-3D/methods.html) (source: [`frontend/methods.html`](frontend/methods.html)). The pipelines are documented in [`pipeline/larouco/README.md`](pipeline/larouco/README.md) and [`pipeline/pinhao/README.md`](pipeline/pinhao/README.md).
+The full method, the validation tables and every source with its licence are on the [methods page](https://aleetreny.github.io/fireline-atlas/methods.html) (source: [`frontend/methods.html`](frontend/methods.html)). The pipelines are documented in [`pipeline/larouco/README.md`](pipeline/larouco/README.md) and [`pipeline/pinhao/README.md`](pipeline/pinhao/README.md).
 
 ## Run it
 
 ```bash
 cd frontend
-npm install
-npm run dev      # http://localhost:5173, the two packaged incidents
+npm ci
+npm run dev      # http://localhost:5173, atlas and replays
 npm run build    # → dist/, what GitHub Pages serves (relative paths, works under any sub-path)
 ```
 
 `npm run dev` and `npm run build` first run `scripts/export-static.mjs`. It publishes `data/processed/` and `media/` as incident packages, and fetches MobileCLIP's text encoder at a pinned revision, checking its hashes.
 
+The first build needs Node 22, curl, unzip and a network connection. The atlas exporter verifies and caches three derived archives from the GitHub release, totalling about 168 MB. The full site occupies about 636 MB and loads data on demand. No API keys are needed to serve it.
+
 ## Rebuild the data
+
+See [atlas pipelines and checksums](docs/ATLAS_DATA.md) for catalogue processing. For the two detailed replays use the following instructions.
 
 Python 3.13 and `pip install -r pipeline/requirements.txt`, from the repository root:
 
@@ -95,6 +104,7 @@ cd frontend && node scripts/ai/embed.mjs       # image vectors for visual search
 ```bash
 python -m pytest pipeline/tests -q                                         # pipelines and packages
 cd frontend
+node scripts/atlas-test.mjs  # after npm run build, with Chrome installed
 node scripts/e2e.mjs 'http://localhost:4173/?incident=pinhao-2019-03-01&nointro'   # 87 functional checks
 URL='http://localhost:4173/?nointro' node scripts/present-test.mjs out             # the tour (either incident)
 node scripts/audit/devices.mjs '<url>' out                                 # 8 phones and tablets: overlaps, clipping
@@ -109,7 +119,7 @@ The audit scripts are described in [`frontend/scripts/audit/README.md`](frontend
 
 - **Larouco:**
   - Timing between satellite passes (about six a day) is interpolated, and the first detection is not the ignition.
-  - The method was tuned on the same perimeters it is scored against, so its IoU is slightly optimistic.
+  - The method was tuned on the same perimeters it is scored against, and uses the final scar. The magnitude of optimism is unknown.
   - There is no data on people or houses.
 - **Pinhão:**
   - The camera is RGB only, so there are no temperatures.
@@ -117,11 +127,11 @@ The audit scripts are described in [`frontend/scripts/audit/README.md`](frontend
   - The segmenter was trained on this one flight.
 - **Both:** the fleet, the extra drones and the Pinhão large-fire scenario are simulated.
 
-The [methods page](https://aleetreny.github.io/FireScope-3D/methods.html#larouco) lists the limits in full.
+The [methods page](https://aleetreny.github.io/fireline-atlas/methods.html#larouco) lists the limits in full.
 
 ## History
 
-FireScope 3D was built in a day at the **VAST Builders Challenge (17 Oct 2026)**, on NVIDIA Cosmos models running on the event's cluster ([docs/historia-hackathon.md](docs/historia-hackathon.md)). This public version needs none of that:
+The original FireScope 3D prototype was built in a day at the **VAST Builders Challenge (17 Oct 2026)**, on NVIDIA Cosmos models running on the event's cluster ([docs/historia-hackathon.md](docs/historia-hackathon.md)). This public version needs none of that:
 - everything is recomputed from open data;
 - it runs as a static site;
 - its AI runs in the visitor's browser.
@@ -132,7 +142,7 @@ How the hackathon prototype was audited and turned into this is in [docs/PLAN_DE
 
 **Code:** MIT ([LICENSE](LICENSE)).
 
-**Data and models keep their own licences:**
+Data and models retain their own licences. See [atlas sources and transformations](docs/ATLAS_DATA.md) and [research dataset credits](docs/EURO_ATLAS.md#attribution-and-reuse). Additional replay sources include
 - BurnedAreaUAV, Ribeiro et al. 2023 (CC BY 4.0)
 - Copernicus Emergency Management Service (© 2025 European Union), EMSR837
 - NASA FIRMS (LANCE)

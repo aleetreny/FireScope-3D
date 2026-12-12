@@ -23,10 +23,10 @@ function IncidentSummary() {
   const f0 = timeline.frames[0], f1 = timeline.frames[timeline.frames.length - 1];
   return (
     <section className="sr-only" aria-label="Incident summary">
-      <h1>FireScope 3D: {incident.name}, {incident.location}</h1>
-      <p>Drone replay of a prescribed burn on {new Date(timeline.start).toUTCString()}. Burned ground in the drone's view grew from {Math.round(f0.burned_area_m2.value ?? 0)} to {Math.round(f1.burned_area_m2.value ?? 0)} square metres in {Math.round((Date.parse(timeline.end) - Date.parse(timeline.start)) / 60000)} minutes. {events.length} events were detected:</p>
+      <h1>Fireline Atlas: {incident.name}, {incident.location}</h1>
+      {incident.scale === 'regional' ? <p>Retrospective reconstruction of the Larouco wildfire from satellite observations and interpolated arrival times.</p> : <p>Drone replay of a prescribed burn on {new Date(timeline.start).toUTCString()}. Burned ground in the drone's view grew from {Math.round(f0.burned_area_m2.value ?? 0)} to {Math.round(f1.burned_area_m2.value ?? 0)} square metres in {Math.round((Date.parse(timeline.end) - Date.parse(timeline.start)) / 60000)} minutes. {events.length} events were detected.</p>}
       <ul>{events.map((e) => <li key={e.event_id}>{new Date(e.timestamp).toISOString().slice(11, 19)} UTC — {e.title}. {e.description}</li>)}</ul>
-      <p>Use the Analysis panel to ask questions about the incident; answers are text with links to the video.</p>
+      <p>Use the Analysis panel to ask questions about the incident. Answers draw on recorded evidence.</p>
     </section>
   );
 }

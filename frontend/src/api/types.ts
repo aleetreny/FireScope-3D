@@ -1,5 +1,5 @@
 /**
- * FireScope 3D — the incident package format (source of truth for the UI): what the pipelines write to
+ * Fireline Atlas — the incident package format (source of truth for the UI): what the pipelines write to
  * data/processed/<source>/ and scripts/export-static.mjs publishes to incidents/<id>/.
  *
  * Conventions

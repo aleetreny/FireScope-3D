@@ -6,7 +6,7 @@
 Model: LR-ASPP with a MobileNetV3-Large backbone (torchvision, pretrained on COCO), fine-tuned to one class, "burned or
 burning ground", on the BurnedAreaUAV manual masks. 3.2 M parameters: ~13 ms per frame at 512×288 on a laptop GPU.
 Split, by time so no test frame is near a training frame:
-    train  frames 0 – 17 900   (180 annotated frames)
+    train  frames 0 – 17 800   (179 annotated frames)
     val    frames 18 000 – 22 500 of the train/valid set (early stopping only)
     test   frames 20 250 – 22 450, the dataset's own test split (23 frames), never seen during training
 The HSV baseline it replaces scored IoU 0.68 on the same masks (segment.py).

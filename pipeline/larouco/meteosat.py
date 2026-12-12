@@ -52,7 +52,7 @@ def download():
                 continue
             for k in range(3):
                 try:
-                    req = urllib.request.Request(url + n, headers={"Authorization": auth, "User-Agent": "FireScope3D-pipeline/1.0"})
+                    req = urllib.request.Request(url + n, headers={"Authorization": auth, "User-Agent": "FirelineAtlas-pipeline/1.0"})
                     data = urllib.request.urlopen(req, timeout=300).read()
                     dest.write_bytes(data); got += 1
                     break

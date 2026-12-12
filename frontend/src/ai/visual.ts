@@ -13,7 +13,7 @@ export type AIStatus = 'off' | 'loading' | 'ready' | 'error';
 interface VisualState { status: AIStatus; loaded: number; total: number; error: string | null; available: boolean | null }
 export const useVisual = create<VisualState>(() => ({ status: 'off', loaded: 0, total: CLIP_DOWNLOAD_MB * 1e6, error: null, available: null }));
 
-const PREF = 'firescope.visual';
+const PREF = 'fireline-atlas.visual';
 const pref = (v?: boolean) => { try { if (v === undefined) return localStorage.getItem(PREF) === '1'; if (v) localStorage.setItem(PREF, '1'); else localStorage.removeItem(PREF); } catch { /* private mode */ } return false; };
 
 let worker: Worker | null = null, seq = 0;

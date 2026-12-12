@@ -186,3 +186,4 @@ for (const [f, kind, want] of CLIP.files) {
 if (clipOk) console.log(`export-static: ${CLIP.repo}@${CLIP.rev.slice(0, 7)} → public/models/${CLIP.dir}/ (verified)`);
 // drop packages of incidents that are no longer exported
 for (const d of readdirSync(OUT)) if (d !== 'index.json' && !index.incidents.some((i) => i.id === d)) rmSync(join(OUT, d), { recursive: true, force: true });
+await import('./atlas-data.mjs');

@@ -1,17 +1,17 @@
-// FireScope 3D service worker: after one visit the demo opens without a connection (handy for presenting).
+// Fireline Atlas service worker: after one visit the demo opens without a connection (handy for presenting).
 //  · hashed build assets (assets/*)         cache first (their names change when they change)
 //  · terrain + imagery tiles                cache first, kept across versions
 //  · page and incident data                 network first, cache as fallback
 //  · video (range requests)                 always network — never cached
 //  · in-browser models and WebAssembly      left to the page (transformers.js keeps its own cache: no second copy)
 const VERSION = new URL(self.location.href).searchParams.get('v') || 'dev';
-const APP = `firescope-app-${VERSION}`, TILES = 'firescope-tiles-v1';
+const APP = `fireline-atlas-app-${VERSION}`, TILES = 'fireline-atlas-tiles-v1';
 const TILE_HOSTS = ['s3.amazonaws.com', 'server.arcgisonline.com'];
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (e) => {
   e.waitUntil((async () => {
-    for (const k of await caches.keys()) if (k.startsWith('firescope-app-') && k !== APP) await caches.delete(k);
+    for (const k of await caches.keys()) if (k.startsWith('fireline-atlas-app-') && k !== APP) await caches.delete(k);
     await self.clients.claim();
   })());
 });

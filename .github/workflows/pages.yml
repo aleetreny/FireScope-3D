@@ -1,4 +1,4 @@
-# Build the static FireScope 3D demo and publish it to GitHub Pages on every push to main.
+# Build the static Fireline Atlas demo and publish it to GitHub Pages on every push to main.
 name: Deploy to GitHub Pages
 
 on:
@@ -30,9 +30,16 @@ jobs:
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
         env:
-          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'   # Playwright is only used by the local test scripts
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'   # use the runner’s installed Chrome
       - run: npm run build                       # prebuild exports data/processed + media/ → public/incidents/
                                                  # relative base ('./'): the site works under any repository name
+      - name: Validate all published event registers
+        run: |
+          python3 -m pip install numpy
+          cd ..
+          python3 -m pipeline.atlas.validate
+      - name: Run atlas workflows in Chrome
+        run: node scripts/atlas-test.mjs
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v4
         with:

@@ -35,6 +35,7 @@ python -m pipeline.atlas.points
 python -m pipeline.atlas.countries
 python -m pipeline.atlas.effis
 python -m pipeline.atlas.enrich --workers 4
+python -m pipeline.atlas.profiles
 python -m pipeline.larouco.download
 python -m pipeline.atlas.ourense
 python -m pytest pipeline/tests

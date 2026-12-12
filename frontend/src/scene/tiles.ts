@@ -44,7 +44,10 @@ export function decodeTerrarium(m: Mosaic) {
   const { width, height } = m.canvas;
   const d = m.canvas.getContext('2d')!.getImageData(0, 0, width, height).data;
   const h = new Float32Array(width * height);
-  for (let i = 0; i < h.length; i++) h[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
+  for (let i = 0; i < h.length; i++) {
+    if (!d[i * 4 + 3]) throw new Error('Terrain tile unavailable. Reconnect and reload this replay.');
+    h[i] = d[i * 4] * 256 + d[i * 4 + 1] + d[i * 4 + 2] / 256 - 32768;
+  }
   const sample = (px: number, py: number) => {
     const x = Math.min(width - 1.001, Math.max(0, px - 0.5)), y = Math.min(height - 1.001, Math.max(0, py - 0.5));
     const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi, i = yi * width + xi;

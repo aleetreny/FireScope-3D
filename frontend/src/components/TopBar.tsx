@@ -39,11 +39,11 @@ export function TopBar() {
   const regional = incident?.scale === 'regional';
   return (
     <header className="topbar" ref={bar}>
-      <div className="brand"><Logo /> FireScope 3D</div>
-      <div className="brand-sub">Wildfire Video Intelligence</div>
+      <a href="./" className="brand" title="Return to the fire atlas"><Logo /> Fireline Atlas</a>
+      <div className="brand-sub">Wildfire research</div>
       <div className="tb-sep" />
       <div style={{ position: 'relative', display: 'flex', minWidth: 0 }}>
-        <button className="tb-incident" disabled={!multi} onClick={(e) => toggle('inc', e)} aria-haspopup="menu" aria-expanded={menu === 'inc'} title="Incidents in this demo">
+        <button className="tb-incident" disabled={!multi} onClick={(e) => toggle('inc', e)} aria-haspopup="menu" aria-expanded={menu === 'inc'} title="Detailed replays">
           {incident?.name ?? 'Loading…'} {multi && <Icon name="chev" size={12} />}
         </button>
         {menu === 'inc' && (
@@ -102,7 +102,7 @@ export function TopBar() {
       </div>
       <div className="tb-right">
         <button className="tb-tour" onClick={() => set({ presenting: true })} title="Guided tour — → / Space next · ← back · Esc exit">Tour</button>
-        <button className="tb-menu" onClick={() => set({ panel: 'notes', mode: 'incident', drawer: true })} title="About this demo" aria-label="About this demo"><Icon name="info" size={15} /></button>
+        <button className="tb-menu" onClick={() => set({ panel: 'notes', mode: 'incident', drawer: true })} title="About this replay" aria-label="About this replay"><Icon name="info" size={15} /></button>
         {layout === 'tablet' && <button className={'tb-menu tb-drawer' + (drawer ? ' on' : '')} onClick={() => set({ drawer: !drawer })} aria-pressed={drawer} title={drawer ? 'Hide the side panel' : 'Show the side panel'} aria-label="Side panel"><Icon name="sidebar" size={16} /></button>}
       </div>
     </header>

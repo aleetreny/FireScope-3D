@@ -6,11 +6,11 @@ import { compass, detectLang, mmss, norm, num, t, utc, type Lang } from './lang'
 import { regionalAsk } from './regional';
 
 /**
- * FireScope incident analyst — answers questions about the incident in English or Spanish, in the browser, from the recorded
+ * Fireline Atlas incident analyst — answers questions about the incident in English or Spanish, in the browser, from the recorded
  * measurements and events only. It detects the intent of the question, computes the answer from the data and cites the clips
  * it used (citations seek the video and the map). No language model: nothing is generated beyond these templates.
  */
-export const ANALYST_MODEL = 'FireScope incident analyst (rule-based, in the browser)';
+export const ANALYST_MODEL = 'Fireline Atlas incident analyst (rule-based, in the browser)';
 
 type Intent = 'help' | 'selected' | 'where' | 'first' | 'fastest' | 'spot' | 'smoke' | 'thermal' | 'weather' | 'now' | 'spread' | 'area'
   | 'danger' | 'accuracy' | 'review' | 'resources' | 'drone' | 'method' | 'summary' | 'scenario';
@@ -243,8 +243,8 @@ const A: Record<Intent, (x: Ctx) => string> = {
   drone(x) {
     const { c, lang } = x, s = c.source, p = s.pose!;
     return t(lang,
-      `UAV-01 is a ${s.label} hovering ${num(p.altitude_agl_m, lang, 1)} m above the ground, with a ${num(p.hfov_deg, lang)}° field of view and the gimbal ${num(Math.abs(p.pitch_deg ?? 0), lang, 1)}° below the horizon. It recorded ${mmss(s.duration_seconds)} of RGB video (no thermal) at ${num(s.fps, lang)} fps ${atClip(x, 0)}; FireScope analysed one frame every 4 s (${num(c.frames.length, lang)} frames). Drones FT-02 to FT-06 are simulated.`,
-      `El UAV-01 es un ${s.label} en estacionario a ${num(p.altitude_agl_m, lang, 1)} m sobre el suelo, con ${num(p.hfov_deg, lang)}° de campo de visión y la cámara ${num(Math.abs(p.pitch_deg ?? 0), lang, 1)}° por debajo del horizonte. Grabó ${mmss(s.duration_seconds)} de vídeo RGB (sin térmico) a ${num(s.fps, lang)} fps ${atClip(x, 0)}; FireScope analizó un fotograma cada 4 s (${num(c.frames.length, lang)} fotogramas). Los drones FT-02 a FT-06 son simulados.`);
+      `UAV-01 is a ${s.label} hovering ${num(p.altitude_agl_m, lang, 1)} m above the ground, with a ${num(p.hfov_deg, lang)}° field of view and the gimbal ${num(Math.abs(p.pitch_deg ?? 0), lang, 1)}° below the horizon. It recorded ${mmss(s.duration_seconds)} of RGB video (no thermal) at ${num(s.fps, lang)} fps ${atClip(x, 0)}; Fireline Atlas analysed one frame every 4 s (${num(c.frames.length, lang)} frames). Drones FT-02 to FT-06 are simulated.`,
+      `El UAV-01 es un ${s.label} en estacionario a ${num(p.altitude_agl_m, lang, 1)} m sobre el suelo, con ${num(p.hfov_deg, lang)}° de campo de visión y la cámara ${num(Math.abs(p.pitch_deg ?? 0), lang, 1)}° por debajo del horizonte. Grabó ${mmss(s.duration_seconds)} de vídeo RGB (sin térmico) a ${num(s.fps, lang)} fps ${atClip(x, 0)}; Fireline Atlas analizó un fotograma cada 4 s (${num(c.frames.length, lang)} fotogramas). Los drones FT-02 a FT-06 son simulados.`);
   },
   method(x) {
     const { lang } = x;

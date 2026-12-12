@@ -26,8 +26,8 @@ export function incidentBase(): Promise<string> {
   pkg ??= loadIndex()
     .then((ix) => {
       const want = new URLSearchParams(location.search).get('incident');
-      const e = ix.incidents.find((x) => x.id === want) ?? ix.incidents.find((x) => x.id === ix.default) ?? ix.incidents[0];
-      if (!e) throw new ApiError(404, 'No incidents published', 'incidents/index.json');
+      const e = want ? ix.incidents.find((x) => x.id === want) : ix.incidents.find((x) => x.id === ix.default) ?? ix.incidents[0];
+      if (!e) throw new ApiError(404, 'Replay unavailable. Return to the atlas and select a published incident.', 'incidents/index.json');
       return `${import.meta.env.BASE_URL}${e.path}`;
     });
   pkg.catch(() => { pkg = null; });
