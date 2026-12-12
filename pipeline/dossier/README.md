@@ -12,6 +12,10 @@ python -m pipeline.dossier gofer-2020-august-complex
 
 En Python, `from pipeline.dossier import extract` y `extract("21391187", 2025)`. Un ID desconocido da `KeyError`. Omitir el año de un ID numérico da `ValueError`. La opción `--verify` valida el SHA-256 del archivo comprimido frente al manifiesto.
 
+## Edición publicada
+
+Para consultar expedientes de la edición publicada sin reconstruir los fragmentos originales, usar [el lector Python](../../sdk/README.md). El empaquetador [distribution/dossiers.py](../../distribution/dossiers.py) concatena miembros gzip sin modificar sus bytes. El lector usa el directorio por año o por registro, comprueba la respuesta parcial y verifica cada SHA-256. La estructura descrita a continuación corresponde al almacén de producción previo a la concatenación. Los datos calculados al abrir un caso, como las estadísticas del relieve dentro de 5.306 polígonos EFFIS, se añaden por separado en la interfaz y su descarga.
+
 ## Carga web
 
 La raíz es `data/cache/v2/web/`. Se necesita una consulta al archivo correspondiente. El JSON de cada archivo es un diccionario `Record<string, Dossier>` según `pipeline/contracts_v2.py` y `frontend/src/contracts/atlasV2.ts`.

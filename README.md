@@ -10,6 +10,19 @@ Fireline Atlas helps wildfire analysts, researchers and instructors study histor
 
 [Download the georeferenced case](https://github.com/aleetreny/fireline-atlas/releases/download/atlas-effis-export-v1/effis-281119.zip) · [All EFFIS records for GIS](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-effis-export-v1) · [Extract a case by ID](docs/EFFIS_EXPORT.md)
 
+### Reconstruct, check and compare
+
+Open a record and select a research tool. The map stays on the same terrain while the evidence changes.
+
+* **[Case file](https://aleetreny.github.io/fireline-atlas/?case=effis-281119&tool=dossier&lang=es)** shows the available evidence in 14 sections. The edition indexes 13,363,239 source records with another 9,557 aliases. A single event can have several records. Related records retain their identifiers, source dates and disagreements.
+* **[Copernicus timeline](https://aleetreny.github.io/fireline-atlas/?case=ourense&tool=twoClocks)** separates observation and publication for 480 maps of 152 areas. Compare changes over the common footprint in 328 consecutive pairs, then examine newly visible ground.
+* **[Compare](https://aleetreny.github.io/fireline-atlas/?case=pt-081&tool=compare)** ranks similar cases and shows how much each measurement contributes. The quick world sample contains 49,102 records. The opt-in search streams all 24 years, with fewer comparable variables. **[Ask the analyst](https://aleetreny.github.io/fireline-atlas/?case=pt-081&tool=analyst&lang=es)** calculates supported quantities in the browser and links to their map steps.
+* **[Prediction laboratory](https://aleetreny.github.io/fireline-atlas/?case=ourense&tool=lab)** compares seven historical baselines and models. On 820,182 held-out MODIS windows, 80.72% overall coverage fell to 57.08% when restricted to windows that added cells. The [protocol](pipeline/prediction_lab/README.md) reports transfer, timing, thresholds and an exploratory wider envelope. No live forecast is provided.
+* **[Terrain profile](https://aleetreny.github.io/fireline-atlas/?case=pt-081&tool=twin3d&lang=es)** samples a transect, with slope, height and the interval between mapped observations. **[Field tools](https://aleetreny.github.io/fireline-atlas/?case=pt-081&tool=proTools&lang=es)** keeps notes and imports local to the browser. [Export details and limits](frontend/src/modules/proTools/README.md) cover PDF, CSV, video, GeoJSON, GeoPackage, GeoTIFF and GeoParquet.
+* **[Vision](https://aleetreny.github.io/fireline-atlas/?case=pt-081&tool=vision)** processes a local video in your browser. Burned-area evaluation covers one flight. Smoke evaluation holds out four sites. The exported smoke model marked more than 1% of pixels in 59 of 89 negative controls. [Model cards and reproduction](pipeline/vision_v2/README.md) explain why this remains experimental.
+
+[Distribution and coverage](infra/README.md) · [GeoParquet and analytical tables](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-science-v2) · [Python reader](sdk/README.md) · [Research files](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-research-v2) · [Daily NOAA-20 archive](https://github.com/aleetreny/fireline-atlas/releases/tag/observations-2026)
+
 ### Watch a mapped change on the terrain
 
 [Covilhã, map 34 of 40](https://aleetreny.github.io/fireline-atlas/?case=pt-081&step=34&fx=1) shows the largest jump in mapped area in that series. Step back once and compare the outlines. [Ourense, fifth mapped burn day](https://aleetreny.github.io/fireline-atlas/?case=21391187&gy=2025&step=5&fx=1) shows a daily MODIS estimate. The two clocks have different resolutions. In both views the flame button switches between the mapped evidence and an illustration anchored to it. Flame height, light and movement are artistic choices. A single outline such as La Carolina has no timed spread replay.
@@ -80,7 +93,7 @@ Switch with the incident menu or `?incident=pinhao-2019-03-01`. The **Tour** but
  pipeline/larouco/   FIRMS · EMS · Meteosat · Sentinel-2 ·   incidents/<id>/  incident · timeline · events ·
                      ERA5 · MDT25/PNOA → arrival-time field   ───────────────▶  observations · weather · eval ·
                      severity · scenario · basemap · passes   export-static     manifest (methods) · basemap ·
- pipeline/pinhao/    video → learned masks → camera + DEM     (npm run build)   Sentinel-2 · visual index · video
+ pipeline/pinhao/    video → learned masks → camera + DEM     (offline build)   Sentinel-2 · visual index · video
                      → polygons · events · eval · frames                        models/  (segmenter, MobileCLIP text)
                                                                                      │
  frontend/  React 19 · TypeScript · Vite · Three.js (custom terrain, fire and sun shaders) · Zustand
@@ -98,9 +111,9 @@ npm run dev      # http://localhost:5173, atlas and replays
 npm run build    # → dist/, what GitHub Pages serves (relative paths, works under any sub-path)
 ```
 
-`npm run dev` and `npm run build` first run `scripts/export-static.mjs`. It publishes `data/processed/` and `media/` as incident packages, and fetches MobileCLIP's text encoder at a pinned revision, checking its hashes.
+`npm run build` creates a client under 50 MB. It reads data on demand from the version pinned in `infra/data-base.json`. GitHub Pages uses relative paths so the client can run under a subdirectory.
 
-The first build needs Node 22, curl, unzip and a network connection. The atlas exporter verifies and caches seven derived archives from GitHub releases, totalling about 724 MB. The full site occupies about 968 MB and loads data on demand. No API keys are needed to serve it.
+`npm run dev` and `npm run build:offline` prepare the local data trees, including the incident packages, model weights and hash-verified release archives. Use Node 22, curl and unzip. Allow disk space for the download cache, public tree, offline build and any independent staging copies. The offline build contains about 3.4 GB of data. Regional imagery and live scene catalogues require a network connection. Browsing the published edition requires no API keys.
 
 ## Rebuild the data
 
@@ -127,7 +140,7 @@ cd frontend && node scripts/ai/embed.mjs       # image vectors for visual search
 ```bash
 python -m pytest pipeline/tests -q                                         # pipelines and packages
 cd frontend
-node scripts/atlas-test.mjs  # after npm run build, with Chrome installed
+node scripts/atlas-test.mjs  # after npm run build:offline, with Chrome installed
 node scripts/atlas-ortho-test.mjs  # live regional imagery and 3D elevation checks
 FIRE=1 ALL_PROVIDERS=1 MOTION=1 node scripts/atlas-ortho-test.mjs  # particle heights and step navigation
 SCENE_SEARCH_OFFLINE=1 node scripts/scene-search-test.mjs  # omit the flag for the live catalogue test

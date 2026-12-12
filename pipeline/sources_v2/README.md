@@ -1,6 +1,6 @@
 # Fuentes y verificación de Fireline Atlas v2
 
-Corte de trabajo del 12 de diciembre de 2026. La [guía del expediente](../dossier/README.md) describe la consulta individual y las claves de los índices. La entrega es local. No requiere una API para consultar los expedientes generados.
+Corte de trabajo del 12 de diciembre de 2026. La [guía del expediente](../dossier/README.md) describe la consulta individual y las claves de los índices. La [edición analítica](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-science-v2) publica los índices de puntos, las relaciones entre registros, 398.849 filas de mediciones y control de calidad y el agregado brasileño de MapBiomas. La [edición para el explorador](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-research-v2) contiene los expedientes y la distribución del lector Python. Ninguna exige credenciales para consultar los resultados. Las API de ingesta sí pueden requerirlas.
 
 ## Reproducción
 
