@@ -1,0 +1,302 @@
+// Chrome regression check from frontend. Symlink atlas, incidents and models
+// from the matching fixed QA mirror into ../data/cache/ortho (read only).
+// BUILD=1 REGION=FR,ES,PT,US,IT node scripts/ortho-loading.mjs
+// PHONE=1 MODE=slow,stall,partial,both,down,move node scripts/ortho-loading.mjs
+// To measure an older build set BASELINE=1 ORTHO_DIST=... RUN=before.
+import assert from 'node:assert/strict'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { resolve, sep } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
+import { gunzipSync } from 'node:zlib'
+import { chromium } from 'playwright'
+import { build } from 'vite'
+
+const root = resolve('../data/cache/ortho')
+const dist = resolve(process.env.ORTHO_DIST || root + '/after')
+const pin = JSON.parse(readFileSync('../infra/data-base.json')).base
+const url = 'https://offline.invalid/'
+const cases = {
+  FR: ['effis-14935', 'data.geopf.fr'],
+  ES: ['effis-281119', 'www.ign.es'],
+  PT: ['effis-288054', 'cartografia.dgterritorio.gov.pt'],
+  US: ['gofer-2021-antelope', 'basemap.nationalmap.gov'],
+  IT: ['effis-286236', 'tiles.maps.eox.at'],
+}
+const hosts = new Set([...Object.values(cases).map(([, host]) => host), 'tiles.openfreemap.org', 'tiles.mapterhorn.com', 's3.amazonaws.com'])
+const mobile = process.env.PHONE === '1'
+const reduce = process.env.MOTION !== '1'
+const before = process.env.BASELINE === '1'
+const dir = root + '/' + (process.env.RUN || 'results')
+mkdirSync(dir, { recursive: true })
+if (process.env.BUILD) {
+  process.env.VITE_DATA_BASE = pin
+  await build({ logLevel: 'error', build: { copyPublicDir: false, outDir: root + '/after', emptyOutDir: true } })
+}
+
+function mirror(route, u) {
+  const data = u.startsWith(pin)
+  const path = decodeURIComponent(u.slice((data ? pin : url).length).split('?')[0]) || 'index.html'
+  const base = data ? root : path.startsWith('corrections/') ? resolve('public') : dist
+  const file = resolve(base, path)
+  if (!file.startsWith(base + sep)) return route.abort()
+  const headers = { 'access-control-allow-origin': '*' }
+  try {
+    const body = readFileSync(file)
+    if (body[0] === 31 && body[1] === 139) {
+      return route.fulfill({ body: gunzipSync(body), headers, contentType: path.endsWith('.json') ? 'application/json' : 'application/octet-stream' })
+    }
+    return route.fulfill({ path: file, headers })
+  } catch {
+    return route.fulfill({ status: 404, headers })
+  }
+}
+
+// Colour-coded in-memory fixtures make isolated rectangles measurable. Live
+// runs below always use the provider, including the original terrain data.
+function fixtures() {
+  const canvas = document.createElement('canvas')
+  const c = canvas.getContext('2d')
+  return ['#11a540', '#d42ccc', '#388ada', '#809400'].map((color, i) => {
+    canvas.width = canvas.height = i === 3 ? 512 : 256
+    c.fillStyle = color
+    c.fillRect(0, 0, canvas.width, canvas.height)
+    return canvas.toDataURL().split(',')[1]
+  })
+}
+
+function observe({ id, pixels }) {
+  window.framesSeen = []
+  const find = () => {
+    const m = window.__atlas?.map
+    if (!m) return requestAnimationFrame(find)
+    const probe = document.createElement('canvas')
+    probe.width = 60
+    probe.height = 36
+    const c = probe.getContext('2d', { willReadFrequently: true })
+    const mixed = () => {
+      c.drawImage(m.getCanvas(), 0, 0, 60, 36)
+      const p = c.getImageData(0, 0, 60, 36).data
+      let base = 0, photo = 0
+      for (let i = 0; i < p.length; i += 4) {
+        if (p[i + 1] > p[i] * 3 && p[i + 1] > p[i + 2] * 1.5) base++
+        if (p[i + 2] > 145 && p[i + 2] > p[i + 1] * 1.25) photo++
+      }
+      return base > 3 && photo > 3
+    }
+    const sample = (key) => {
+      const l = m.style.getLayer(key)
+      if (!l) return [0, 0, 0, false]
+      const manager = m.style.tileManagers[key]
+      return [manager.getIds().length, manager.getRenderableIds().length, +l.paint.get('raster-opacity').toFixed(2), m.isSourceLoaded(key)]
+    }
+    m.on('render', () => {
+      if (!m.getLayer(id)) return
+      const [total, loaded, opacity, complete] = sample(id)
+      const [overview, ready, alpha] = sample(id + '-overview')
+      const state = {
+        t: Math.round(performance.now()), z: +m.getZoom().toFixed(2), moving: m.isMoving(),
+        total, loaded, opacity, complete, overview, ready, alpha,
+        status: document.querySelector('.fa-rortho-status')?.dataset.status,
+        mixed: pixels && mixed(),
+      }
+      const prev = window.framesSeen.at(-1)
+      if (!prev || Object.keys(state).some(k => k !== 't' && state[k] !== prev[k])) window.framesSeen.push(state)
+    })
+  }
+  requestAnimationFrame(find)
+}
+
+async function run(browser, cc, mode) {
+  const [id, host] = cases[cc]
+  const name = dir + '/' + cc + '-' + (mobile ? 'mobile' : 'desktop') + '-' + mode + (reduce ? '' : '-motion')
+  const ctx = await browser.newContext({
+    viewport: mobile ? { width: 390, height: 844 } : { width: 1550, height: 914 },
+    isMobile: mobile, hasTouch: mobile, deviceScaleFactor: 2, serviceWorkers: 'block',
+    reducedMotion: reduce ? 'reduce' : 'no-preference',
+  })
+  const page = await ctx.newPage()
+  const issues = [], requests = []
+  const live = mode === 'live'
+  const tiles = live ? [] : (await page.evaluate(fixtures)).map(s => Buffer.from(s, 'base64'))
+  let stalled = false, online = false
+  const started = Date.now()
+  page.on('pageerror', err => issues.push(err.message))
+  page.on('request', r => {
+    if (hosts.has(new URL(r.url()).hostname)) requests.push({ r, url: r.url(), at: Date.now() - started })
+  })
+  page.on('response', res => {
+    const record = requests.find(t => t.r === res.request())
+    if (record) Object.assign(record, { status: res.status(), end: Date.now() - started })
+  })
+  await ctx.route('**/*', async route => {
+    const u = route.request().url()
+    if (u.startsWith(url) || u.startsWith(pin)) return mirror(route, u)
+    const { hostname, searchParams: p } = new URL(u)
+    if (!hosts.has(hostname)) return route.abort() // Includes any other release.
+    if (live) return route.continue()
+    const headers = { 'access-control-allow-origin': '*' }
+    const reply = i => route.fulfill({ body: tiles[i], headers, contentType: 'image/png' })
+    if (hostname === 'tiles.mapterhorn.com') return reply(3)
+    if (hostname === 'tiles.maps.eox.at') return reply(0)
+    if (hostname !== host || cc !== 'FR') return route.abort()
+    const z = +p.get('TILEMATRIX'), x = +p.get('TILECOL'), y = +p.get('TILEROW')
+    const center = z === 15 && x === 16383 && y === 11907
+    const both = mode === 'both' && ((z <= 13 && x === 2 ** (z - 1) && y === (2976 >> (13 - z))) || center)
+    if (both || (mode === 'down' && !online) || (mode === 'partial' && center)) return route.fulfill({ status: both ? 403 : 503, headers })
+    if (mode === 'stall' && center && !stalled) {
+      stalled = true
+      return // Held until aborted. The retry gets a normal response.
+    }
+    const slow = mode === 'slow' && (x + y) % 3 === 0
+    await delay(slow ? 540 : 40)
+    return reply(z <= 13 ? 1 : 2)
+  })
+  const layer = cc === 'IT' ? 'sat' : cc === 'ES' ? 'pnoa' : 'regional-ortho'
+  await page.addInitScript(observe, { id: layer, pixels: !live })
+  const snap = tag => page.screenshot({ path: name + '-' + tag + '.jpg', quality: 88, scale: 'css' })
+  const report = { id, cc, mode, mobile, issues }
+  try {
+    await page.goto(url + '?case=' + id, { waitUntil: 'domcontentloaded' })
+    await page.waitForFunction(() => document.querySelector('.fa-banner .pill') && !document.querySelector('.fa-opening'))
+    report.open = await page.evaluate(() => Math.round(performance.now()))
+    await page.waitForFunction(() => !window.__atlas.map.isMoving() && window.__atlas.map.getPitch() > 20)
+    report.view = await page.evaluate(() => {
+      const m = window.__atlas.map
+      return { at: Math.round(performance.now()), z: m.getZoom(), pitch: m.getPitch(), center: m.getCenter().toArray() }
+    })
+    if (cc === 'US' && report.view.z < 11.5) {
+      await page.waitForTimeout(550)
+      // A large fire is framed below the aerial hand-over on first open.
+      for (let step = 0; step < 4; step++) {
+        if (await page.evaluate(() => window.__atlas.map.getZoom() > 11.5)) break
+        await page.evaluate(() => { window.__atlas.zoomBy(1) })
+        await page.waitForTimeout(380)
+      }
+    }
+    if (mode === 'down') {
+      await page.waitForFunction(() => document.querySelector('.fa-rortho-status')?.dataset.status === 'failed')
+    } else {
+      await page.waitForFunction(() => window.framesSeen.some(s => !s.moving && s.z > 9 && s.loaded > 0))
+      await page.waitForTimeout(mode === 'slow' ? 150 : 280)
+      await snap('loading')
+      if (!before) {
+        await page.waitForFunction(() => window.framesSeen.at(-1)?.alpha > 0 || window.framesSeen.at(-1)?.opacity > 0)
+        await snap('coherent')
+      }
+      await page.waitForFunction(() => {
+        const s = window.framesSeen.at(-1)
+        return s?.complete && s.loaded > 0 && !s.moving
+      }, null, { timeout: before ? 10000 : 35000 }).catch(error => {
+        if (!before) throw error
+        report.timeout = true
+      })
+    }
+    await page.waitForTimeout(400)
+    await snap('final')
+    const result = await page.evaluate(() => {
+      const m = window.__atlas.map
+      return {
+        terrain: m.queryTerrainElevation(m.getCenter()), status: window.__atlas.status,
+        credit: document.querySelector('.fa-rortho-credit,.fa-pnoa-credit,.fa-pnoa-phone')?.textContent,
+        message: document.querySelector('.fa-rortho-status')?.textContent,
+        z: m.getZoom(),
+      }
+    })
+    const frames = await page.evaluate(() => window.framesSeen)
+    const seen = frames.filter(f => !f.moving && f.z > 9 && f.t >= report.view.at - 60)
+    const partial = seen.filter(f => (f.alpha > 0 && f.ready < f.overview) || (f.opacity > 0 && f.loaded < f.total && !f.alpha))
+    const counts = Object.fromEntries([...hosts].map(h => [h, requests.filter(r => new URL(r.url).hostname === h).length]))
+    Object.assign(report, {
+      counts, result, partial: partial.length, mixed: seen.filter(f => f.mixed).length,
+      coherent: seen.find(f => (f.alpha && f.ready === f.overview) || (f.opacity && f.loaded === f.total && f.total))?.t,
+      detail: seen.find(f => f.opacity && f.complete && f.loaded === f.total && f.total)?.t,
+      last: seen.at(-1),
+    })
+    console.log(JSON.stringify(report))
+    assert.deepEqual(issues, [])
+    assert.ok(result.terrain > 0, 'No DEM')
+    if (before) return
+    if (!live) {
+      if (mode !== 'both') assert.equal(partial.length, 0, 'An incomplete frame was exposed')
+      assert.equal(report.mixed, 0, 'A checkerboard was visible in WebGL pixels')
+    }
+    if (mode === 'down') {
+      assert.ok(counts[host] < 60, 'Provider flooded after outage')
+      assert.equal(result.credit, undefined)
+      assert.match(result.message, /unavailable/)
+      assert.equal(result.status.imagery, 'ok')
+      online = true
+      await page.evaluate(() => { window.dispatchEvent(new Event('online')) })
+      await page.waitForFunction(() => window.framesSeen.at(-1)?.opacity === 1 && window.framesSeen.at(-1)?.complete)
+      await page.locator('.fa-rortho-credit').waitFor()
+      await snap('recovered')
+    } else {
+      if (cc !== 'IT') assert.ok(result.credit, 'Missing credit')
+      if (mode === 'partial' || mode === 'both') assert.match(result.message, /limited detail/)
+      else assert.ok(report.detail, 'Full detail never appeared')
+      if (mode === 'stall') assert.ok(stalled)
+      if (mode === 'move') await interaction(page, snap)
+    }
+    if (cc === 'PT') assert.equal(counts['www.ign.es'], 0, 'Unneeded Spanish tiles')
+  } finally {
+    const frames = await page.evaluate(() => window.framesSeen)
+    writeFileSync(name + '.json', JSON.stringify({ ...report, frames, requests: requests.map(({ url, at, end, status }) => ({ url, at, end, status })) }, null, 2))
+    await ctx.close()
+  }
+}
+
+async function interaction(page, snap) {
+  const initial = await page.evaluate(() => {
+    const m = window.__atlas.map
+    const z = m.getZoom()
+    m.easeTo({ zoom: z + 1, bearing: 24, duration: 300, essential: true })
+    return z
+  })
+  await page.waitForFunction(z => !window.__atlas.map.isMoving() && window.__atlas.map.getZoom() > z + 0.8, initial)
+  await page.evaluate(() => { window.__atlas.map.panBy([80, -65], { duration: 200, essential: true }) })
+  await page.waitForFunction(() => !window.__atlas.map.isMoving() && window.framesSeen.at(-1)?.opacity === 1 && window.framesSeen.at(-1)?.complete)
+  await snap('zoom')
+  assert.equal(await page.evaluate(() => window.framesSeen.filter(f => f.mixed).length), 0, 'Basemap exposed during pan or zoom')
+  await page.evaluate(() => {
+    const { map } = window.__atlas
+    const center = map.getCenter()
+    map.jumpTo({ center: [center.lng + 0.3, center.lat] })
+  })
+  await page.waitForFunction(() => window.framesSeen.at(-1)?.opacity === 1 && window.framesSeen.at(-1)?.complete)
+  assert.equal(await page.evaluate(() => window.framesSeen.filter(f => f.mixed).length), 0, 'Stale image after large jump')
+  await page.evaluate(() => {
+    window.__atlas.setExaggeration(0)
+    window.__atlas.map.jumpTo({ pitch: 0 })
+  })
+  await page.waitForFunction(() => !window.__atlas.map.getTerrain() && window.__atlas.map.getPitch() < 1)
+  await page.evaluate(() => {
+    window.__atlas.setExaggeration(1.6)
+    window.__atlas.map.jumpTo({ pitch: 52 })
+  })
+  await page.waitForFunction(() => window.__atlas.map.getTerrain()?.exaggeration === 1.6 && window.__atlas.map.getPitch() > 50)
+  if (mobile) return
+  const row = page.locator('.fa-rortho')
+  await row.getByRole('slider').fill('0.4')
+  await page.waitForFunction(() => window.framesSeen.at(-1)?.opacity === 0.4)
+  await row.getByRole('checkbox').uncheck()
+  await page.locator('.fa-rortho-credit').waitFor({ state: 'hidden' })
+  await row.getByRole('checkbox').check()
+  await page.locator('.fa-rortho-credit').waitFor()
+  const group = page.getByRole('group', { name: 'Basemap' })
+  await group.getByText('Map', { exact: true }).click()
+  await page.locator('.fa-rortho-credit').waitFor({ state: 'hidden' })
+  await group.getByText('Satellite', { exact: true }).click()
+  await page.locator('.fa-rortho-credit').waitFor()
+}
+
+const browser = await chromium.launch({
+  channel: 'chrome',
+  args: ['--ignore-gpu-blocklist', '--disable-features=BackForwardCache', ...(process.platform === 'darwin' ? ['--use-angle=metal'] : [])],
+})
+try {
+  for (const cc of (process.env.REGION || 'FR').split(',')) {
+    for (const mode of (process.env.MODE || 'live').split(',')) await run(browser, cc, mode)
+  }
+} finally {
+  await browser.close()
+}

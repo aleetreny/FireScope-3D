@@ -1,11 +1,11 @@
 // High-resolution national orthophoto for cases outside Spain (Spain keeps IGN PNOA, handled elsewhere).
-// One raster layer, installed above the 2016 mosaic and the PNOA layer and below every case layer, so a
+// Two levels of the same product, above the 2016 mosaic and PNOA and below every case layer, so a
 // geographic reference never covers evidence of the fire. Sources are public, keyless, CORS * and were
-// checked live (see docs/REGIONAL_ORTHO.md). A failing source leaves its tiles empty: the EOX mosaic stays.
+// checked live (see docs/REGIONAL_ORTHO.md). An unavailable region leaves the current basemap in place.
 import { useEffect, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
-import type { MapSourceDataEvent, RasterSourceSpecification } from 'maplibre-gl'
-import type { Engine } from './map/engine'
+import { stagePhoto, visiblePhoto, type PhotoState } from './map/photo'
+import { orthoStore, type Engine } from './map/engine'
 import type { Base } from './map/style'
 import type { Entry } from './data'
 import './regional-ortho.css'
@@ -58,8 +58,8 @@ export const ORTHO_REGIONS: OrthoRegion[] = [
     // WMS with a transparent PNG: outside Portugal the answer is empty, so Spain and the sea stay untouched
     tiles:
       'https://cartografia.dgterritorio.gov.pt/wms/ortos2025?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Ortos2025-RGB&STYLES=&CRS=EPSG:3857&BBOX={bbox-epsg-3857}&FORMAT=image/png&TRANSPARENT=TRUE' +
-      (retina ? '&WIDTH=512&HEIGHT=512' : '&WIDTH=256&HEIGHT=256'),
-    tileSize: 256,
+      (retina ? '&WIDTH=1024&HEIGHT=1024' : '&WIDTH=512&HEIGHT=512'),
+    tileSize: 512,
     maxzoom: 19,
     swatch: 'linear-gradient(135deg,#6f7448,#c4b993 50%,#4f5a3a)',
   },
@@ -117,9 +117,8 @@ export function orthoRegionFor(entry: Pick<Entry, 'country' | 'lon' | 'lat'> | n
 
 // ---------- shared state between the map layer and its control ----------
 
-/** off: switched off · below: enabled, camera above the hand-over zoom · away: coverage not in view ·
- *  loading: first tiles requested · ok: tiles arrived · failed: the provider does not answer. */
-export type OrthoStatus = 'off' | 'below' | 'away' | 'loading' | 'ok' | 'failed'
+/** Status refers to the current view. The overview is a credited aerial reference too. */
+export type OrthoStatus = PhotoState
 interface State {
   on: boolean
   opacity: number
@@ -144,142 +143,99 @@ const store = {
     }
   },
 }
-/** Read-only view of the regional orthophoto, e.g. to decide defaults of other layers. */
-export const useRegionalOrtho = () => useSyncExternalStore(store.subscribe, store.get)
+const usePhoto = () => useSyncExternalStore(store.subscribe, store.get)
+/** The dated-image fallback in Case needs to react when the first complete
+ * photo appears, including a lower level or PNOA on an otherwise offline map. */
+export function useRegionalOrtho() {
+  const s = usePhoto()
+  const pnoa = useSyncExternalStore(orthoStore.subscribe, orthoStore.get)
+  if (visiblePhoto(s.status)) return { ...s, status: 'ok' as const }
+  if (!s.region && pnoa === 'on') return { ...s, status: 'ok' as const }
+  return s
+}
 
 // ---------- map layer ----------
 
-function opacityPaint(v: number) {
-  return ['interpolate', ['linear'], ['zoom'], ORTHO_MINZOOM - 0.5, 0, ORTHO_MINZOOM + 0.5, v] as unknown as number
-}
-
 export function RegionalOrtho({ engine, entry, base }: { engine: Engine; entry: Entry; base: Base }) {
   const region = orthoRegionFor(entry)
-  const s = useRegionalOrtho()
-  const key = region?.key ?? null
-
-  // install and remove the source and layer
+  const s = usePhoto()
+  const photos = useSyncExternalStore(engine.photos.subscribe, engine.photos.get)
+  useEffect(() => patch({ base }), [base])
   useEffect(() => {
-    if (!region) {
-      patch({ region: null, status: 'off' })
-      return
-    }
+    if (!region) return
     const map = engine.map
-    let ok = 0
-    let failed = 0
     let alive = true
-    patch({ region, status: 'loading' })
-
+    let photo: ReturnType<typeof stagePhoto> | undefined
+    const apply = () => photo?.set(state.on && state.base === 'satellite', state.opacity)
     const install = () => {
       if (!alive || map.getSource(ID)) return
-      const src: RasterSourceSpecification = {
+      photo?.destroy()
+      map.addSource(ID, {
         type: 'raster',
         tiles: [region.tiles],
         tileSize: region.tileSize,
-        minzoom: ORTHO_MINZOOM - 1,
+        minzoom: ORTHO_MINZOOM - 3,
         maxzoom: region.maxzoom,
         bounds: region.bounds,
         attribution: region.credit,
-      }
-      try {
-        map.addSource(ID, src)
-        map.addLayer(
-          {
-            id: ID,
-            type: 'raster',
-            source: ID,
-            minzoom: ORTHO_MINZOOM - 0.5,
-            layout: { visibility: 'none' },
-            paint: { 'raster-opacity': opacityPaint(state.opacity), 'raster-fade-duration': 180, 'raster-resampling': 'linear' },
-          },
-          map.getLayer(BEFORE) ? BEFORE : undefined,
-        )
-      } catch {
-        // style not ready yet: the next styledata installs it
-        return
-      }
+      })
+      map.addLayer({
+        id: ID, type: 'raster', source: ID, minzoom: ORTHO_MINZOOM - 0.5,
+        layout: { visibility: 'none' },
+        paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 0 }, 'raster-fade-duration': 0, 'raster-resampling': 'linear' },
+      }, BEFORE)
+      photo = stagePhoto(map, ID, {
+        minZoom: ORTHO_MINZOOM - 0.5,
+        inView: () => {
+          const b = map.getBounds()
+          const [w, s, e, n] = region.bounds
+          return b.getWest() < e && b.getEast() > w && b.getSouth() < n && b.getNorth() > s
+        },
+        status: (status) => patch({ status }),
+      })
       apply()
     }
-
-    const inView = () => {
-      const b = map.getBounds()
-      const [W, S, E, N] = region.bounds
-      return b.getWest() < E && b.getEast() > W && b.getSouth() < N && b.getNorth() > S
-    }
-    const apply = () => {
-      if (!alive || !map.getLayer(ID)) return
-      const { on, base } = state
-      const show = on && base === 'satellite'
-      map.setLayoutProperty(ID, 'visibility', show ? 'visible' : 'none')
-      let status: OrthoStatus
-      if (!show) status = 'off'
-      else if (map.getZoom() < ORTHO_MINZOOM - 0.5) status = 'below'
-      else if (!inView()) status = 'away'
-      else if (!ok && failed >= 2) status = 'failed'
-      else status = ok ? 'ok' : 'loading'
-      patch({ status })
-    }
-
-    const onData = (e: MapSourceDataEvent) => {
-      if (e.sourceId !== ID || !e.tile) return
-      ok++
-      if (ok === 1) apply()
-    }
-    const onError = (e: unknown) => {
-      if ((e as { sourceId?: string }).sourceId !== ID) return
-      failed++
-      if (!ok) apply()
-    }
-    const onStyle = () => {
-      if (!map.getSource(ID)) install()
-    }
-
-    const run = () => {
+    patch({ region, status: 'off' })
+    engine.ready.then(() => {
+      if (!alive) return
       install()
-      map.on('sourcedata', onData)
-      map.on('error', onError)
-      map.on('moveend', apply)
-      map.on('styledata', onStyle)
-    }
-    // never block start-up: wait for the engine without awaiting it in render
-    if (map.isStyleLoaded()) run()
-    else engine.ready.then(run, run)
+      map.on('style.load', install)
+    })
     const unsub = store.subscribe(apply)
-
     return () => {
       alive = false
       unsub()
-      map.off('sourcedata', onData)
-      map.off('error', onError)
-      map.off('moveend', apply)
-      map.off('styledata', onStyle)
-      try {
-        if (map.getLayer(ID)) map.removeLayer(ID)
-        if (map.getSource(ID)) map.removeSource(ID)
-      } catch {
-        // map already destroyed
-      }
+      photo?.destroy()
+      map.off('style.load', install)
+      if (map.getLayer(ID)) map.removeLayer(ID)
+      if (map.getSource(ID)) map.removeSource(ID)
       patch({ region: null, status: 'off' })
     }
-    // region is derived from key; the layer is rebuilt only when the coverage changes
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [engine, key])
+  }, [engine, region, entry.id])
 
-  useEffect(() => patch({ base }), [base])
-
-  useEffect(() => {
-    const map = engine.map
-    if (map.getLayer(ID)) map.setPaintProperty(ID, 'raster-opacity', opacityPaint(s.opacity))
-  }, [engine, s.opacity, s.status])
-
-  if (!region || s.status !== 'ok') return null
-  const host = engine.map.getContainer()
+  if (base !== 'satellite') return null
+  const current = region && region === s.region ? s.status : 'off'
+  const credit = region && visiblePhoto(current)
+  const regional = current !== 'off' && current !== 'away' && current !== 'below'
+  const spanish = photos.pnoa !== 'off' && photos.pnoa !== 'below' && photos.pnoa !== 'away'
+  const status = regional ? current : spanish ? photos.pnoa : photos.sat
+  const label = regional ? 'Orthophoto' : spanish ? 'PNOA' : 'Satellite mosaic'
+  const message = status === 'loading' ? `Loading ${label === 'PNOA' ? label : label.toLowerCase()}…`
+    : status === 'refining' ? 'Loading finer detail…'
+    : status === 'limited' ? `${label} · limited detail`
+    : status === 'failed' ? `${label} unavailable` : ''
+  if (!credit && !message) return null
   return createPortal(
-    <a className="fa-rortho-credit" href={region.link} target="_blank" rel="noreferrer" title={`${region.product} · ${region.gsd} · ${region.period}. Geographic reference: not an image of the fire.`}>
-      <span className="full">{region.credit}</span>
-      <span className="short">{region.phone}</span>
-    </a>,
-    host,
+    <>
+      {message && <span role="status" className="fa-rortho-status" data-status={status}>{message}</span>}
+      {credit && (
+        <a className="fa-rortho-credit" href={region.link} target="_blank" rel="noreferrer" title={`${region.product} · ${region.gsd} · ${region.period}. Geographic reference: not an image of the fire.`}>
+          <span className="full">{region.credit}</span>
+          <span className="short">{region.phone}</span>
+        </a>
+      )}
+    </>,
+    engine.map.getContainer(),
   )
 }
 
@@ -290,20 +246,22 @@ const STATUS_TEXT: Record<OrthoStatus, string> = {
   below: 'zoom in',
   away: 'out of view',
   loading: 'loading',
+  refining: 'loading detail',
+  limited: 'limited detail',
   ok: '',
-  failed: 'no answer',
+  failed: 'unavailable',
 }
 
 export function RegionalOrthoControl({ entry }: { entry: Entry }) {
   const region = orthoRegionFor(entry)
-  const s = useRegionalOrtho()
+  const s = usePhoto()
   if (!region) return null
   const available = s.base === 'satellite'
   const on = s.on && available
   const note =
     `${region.product}, ${region.provider}. ${region.gsd} per pixel, ${region.period}; ${region.licence}. ` +
     `Shown from zoom ${ORTHO_MINZOOM}. A geographic reference: its date is not the date of the fire. ` +
-    'If the provider does not answer, the 2016 mosaic stays.'
+    'If the provider does not answer, the current basemap stays.'
   const hint = available ? STATUS_TEXT[s.status] : 'satellite only'
   return (
     <div className="fa-rortho">
@@ -332,7 +290,7 @@ export function RegionalOrthoControl({ entry }: { entry: Entry }) {
             {region.licence}
           </a>
         </span>
-        {hint && <span className="st">{s.status === 'failed' && on ? 'No answer · 2016 mosaic kept' : hint}</span>}
+        {hint && <span className="st">{hint}</span>}
       </p>
     </div>
   )

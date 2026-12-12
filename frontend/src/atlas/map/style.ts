@@ -10,8 +10,8 @@ const OFM = 'https://tiles.openfreemap.org'
 export const TILE_HOSTS = ['tiles.mapterhorn.com', 'tiles.openfreemap.org', 'tiles.maps.eox.at', 's3.amazonaws.com', 'www.ign.es']
 /** Spanish national orthophoto (PNOA, latest coverage), IGN WMS in Web Mercator. Only over Spain. */
 // The WMS answers transparent PNG outside Spain; the WMTS returns opaque olive tiles there that would cover Portugal
-// and France. Tiles are asked at 512 px for sharp retina screens.
-const px = typeof devicePixelRatio === 'number' && devicePixelRatio >= 1.5 ? 512 : 256
+// and France. A 512 CSS pixel tile covers four of the original requests at the same ground resolution.
+const px = typeof devicePixelRatio === 'number' && devicePixelRatio >= 1.5 ? 1024 : 512
 export const PNOA_URL =
   'https://www.ign.es/wms-inspire/pnoa-ma?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=OI.OrthoimageCoverage&STYLES=&CRS=EPSG:3857&BBOX={bbox-epsg-3857}&WIDTH=' +
   px +
@@ -77,8 +77,8 @@ export function buildStyle(base: Base): StyleSpecification {
       id: 'sat',
       type: 'raster',
       source: 'sat',
-      layout: { visibility: vis('sat') },
-      paint: { 'raster-saturation': -0.08, 'raster-contrast': 0.06, 'raster-fade-duration': 220, 'raster-resampling': 'linear' },
+      layout: { visibility: 'none' },
+      paint: { 'raster-saturation': -0.08, 'raster-contrast': 0.06, 'raster-opacity': 0, 'raster-opacity-transition': { duration: 0 }, 'raster-fade-duration': 0, 'raster-resampling': 'linear' },
     },
     // high-definition orthophoto over Spain, above the mosaic and under every burn layer; when IGN does not answer
     // its tiles are simply missing and the mosaic below stays visible
@@ -87,8 +87,8 @@ export function buildStyle(base: Base): StyleSpecification {
       type: 'raster',
       source: 'pnoa',
       minzoom: PNOA_MINZOOM - 0.5,
-      layout: { visibility: vis('pnoa') },
-      paint: { 'raster-opacity': ['interpolate', ['linear'], ['zoom'], PNOA_MINZOOM - 0.5, 0, PNOA_MINZOOM + 0.5, 1], 'raster-fade-duration': 180, 'raster-resampling': 'linear' },
+      layout: { visibility: 'none' },
+      paint: { 'raster-opacity': 0, 'raster-opacity-transition': { duration: 0 }, 'raster-fade-duration': 0, 'raster-resampling': 'linear' },
     },
     { id: 'land-grass', type: 'fill', source: 'omt', 'source-layer': 'landcover', filter: ['in', ['get', 'class'], ['literal', ['grass', 'farmland']]], layout: { visibility: vis('land-grass') }, paint: { 'fill-color': '#e2e0c6', 'fill-opacity': 0.5, 'fill-antialias': false } },
     { id: 'land-wood', type: 'fill', source: 'omt', 'source-layer': 'landcover', filter: ['==', ['get', 'class'], 'wood'], layout: { visibility: vis('land-wood') }, paint: { 'fill-color': '#c9d4b4', 'fill-opacity': ['interpolate', ['linear'], ['zoom'], 3, 0.35, 10, 0.6], 'fill-antialias': false } },
@@ -208,8 +208,8 @@ export function buildStyle(base: Base): StyleSpecification {
       pnoa: {
         type: 'raster',
         tiles: [PNOA_URL],
-        tileSize: 256,
-        minzoom: PNOA_MINZOOM - 1,
+        tileSize: 512,
+        minzoom: PNOA_MINZOOM - 3,
         maxzoom: 19,
         bounds: PNOA_BOUNDS,
       },

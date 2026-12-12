@@ -6,12 +6,14 @@ import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { basePaint, buildStyle, isBaseLayer, modeLayers, PNOA_BOUNDS, PNOA_MINZOOM, type Base } from './style'
 import { polygons } from './geo'
+import { photoRequest, readPhoto, stagePhoto, visiblePhoto, type PhotoState } from './photo'
 import { spainInBox } from './spain'
 import { FireFx, type Field, type FxStyle } from './firefx'
 import { assets, json, short, type Box, type Point, type Step } from '../data'
 import type { LayerId, Packed } from '../corpus'
 
 setWorkerUrl(workerUrl)
+addProtocol('fireline-photo', ({ url }, { signal }) => readPhoto(url, signal))
 addProtocol('fireline-mosaic', ({url}, {signal}) => readMosaic(url, signal))
 
 export interface Pick {
@@ -116,6 +118,9 @@ export class Engine {
   private hoverTimer = 0
   /** the illustrated fire, drawn from the extent of the current step */
   readonly fx: FireFx
+  private satellite?: ReturnType<typeof stagePhoto>
+  private pnoa?: ReturnType<typeof stagePhoto>
+  private photoOpacity = { sat: 1, pnoa: 1 }
   private caseVis: Partial<Record<CaseLayer, boolean>> = {}
 
   constructor(container: HTMLElement, base: Base, camera?: { center: [number, number]; zoom: number; pitch?: number; bearing?: number }) {
@@ -123,7 +128,7 @@ export class Engine {
     this.map = new MLMap({
       container,
       style: buildStyle(base),
-      transformRequest: mosaicRequest,
+      transformRequest: url => mosaicRequest(url) ?? photoRequest(url),
       center: camera?.center ?? [4, 33],
       zoom: camera?.zoom ?? 1.55,
       pitch: camera?.pitch ?? 0,
@@ -147,6 +152,23 @@ export class Engine {
       // the style is enough to add our layers; tiles keep arriving after
       const start = () => {
         if (map.getLayer('replay-point')) return
+        this.satellite = stagePhoto(map, 'sat', {
+          deferDetail: new URLSearchParams(location.search).has('case'),
+          status: (s) => {
+            this.photoStatus('sat', s)
+            if (visiblePhoto(s)) this.mark('sat', true)
+            else if (s === 'failed') this.fallbackImagery()
+          },
+        })
+        this.pnoa = stagePhoto(map, 'pnoa', {
+          minZoom: PNOA_MINZOOM - 0.5,
+          inView: () => this.spainVisible(),
+          status: (s) => {
+            this.photoStatus('pnoa', s)
+            setOrtho(visiblePhoto(s) ? 'on' : s === 'failed' ? 'failed' : 'off')
+          },
+        })
+        this.syncPhotos()
         this.addCorpusLayers()
         this.addSelectionLayers()
         this.addCaseLayers()
@@ -166,11 +188,11 @@ export class Engine {
       }, 500)
     })
     map.on('sourcedata', (e) => {
-      if (e.sourceId && e.tile && e.isSourceLoaded !== undefined) this.mark(e.sourceId, true)
+      if (e.sourceId && e.sourceId !== 'sat' && e.tile && e.isSourceLoaded !== undefined) this.mark(e.sourceId, true)
     })
     map.on('error', (e) => {
       const id = (e as unknown as { sourceId?: string }).sourceId
-      if (id) this.mark(id, false)
+      if (id && id !== 'sat') this.mark(id, false)
       else if (/glyph|font|pbf/i.test(String(e.error?.message))) this.mark('omt', false)
     })
     // A service that never answers counts as unavailable after a while of the map drawing in a visible tab
@@ -182,11 +204,7 @@ export class Engine {
       this.onCaseHover?.(null)
     })
     map.on('movestart', () => this.onMove?.(true))
-    map.on('moveend', () => {
-      this.onMove?.(false)
-      this.checkOrtho()
-    })
-    map.once('idle', () => this.checkOrtho())
+    map.on('moveend', () => this.onMove?.(false))
   }
 
   /** Falls back from the services that sent nothing within 14 s of drawing. The clock starts once the style is in and
@@ -201,7 +219,7 @@ export class Engine {
     const expire = () => {
       timer = 0
       document.removeEventListener('visibilitychange', onVisibility)
-      if (!this.ok.sat && this.status.imagery === 'loading') this.fallbackImagery()
+      if (!this.ok.sat && this.photoStates.sat === 'loading' && this.status.imagery === 'loading') this.fallbackImagery()
       if (!this.ok.omt && this.status.vector === 'loading') this.fallbackVector()
       if (!this.ok.dem && !this.demDelivered() && this.status.terrain === 'loading') this.terrainOff()
     }
@@ -229,39 +247,44 @@ export class Engine {
     return t.getDrawnElevationForLngLat(c) !== undefined
   }
 
-  /** The orthophoto is shown when it is enabled, the camera is close enough and Spain is in view. */
-  private checkOrtho() {
-    const map = this.map
-    if (!map.getLayer('pnoa')) return
-    const visible = map.getLayoutProperty('pnoa', 'visibility') !== 'none' && map.getZoom() >= PNOA_MINZOOM - 0.5
+  private photoStates: { sat: PhotoState; pnoa: PhotoState } = { sat: 'off', pnoa: 'off' }
+  private photoSubs = new Set<() => void>()
+  photos = {
+    get: () => this.photoStates,
+    subscribe: (f: () => void) => {
+      this.photoSubs.add(f)
+      return () => this.photoSubs.delete(f)
+    },
+  }
+  private photoStatus(id: 'sat' | 'pnoa', state: PhotoState) {
+    this.photoStates = { ...this.photoStates, [id]: state }
+    for (const f of this.photoSubs) f()
+  }
+  private spainVisible() {
     const [w, s, e, n] = this.viewBox()
     const [W, S, E, N] = PNOA_BOUNDS
-    // the service's rectangle also covers its neighbours, where it answers with transparent tiles
-    const inside = visible && w < E && e > W && s < N && n > S && spainInBox([w, s, e, n])
-    if (!inside) return setOrtho('off')
-    setOrtho(!this.ok.pnoa && (this.failed.pnoa ?? 0) >= 2 ? 'failed' : 'on')
+    return w < E && e > W && s < N && n > S && spainInBox([w, s, e, n])
+  }
+  private syncPhotos() {
+    const satellite = this.base === 'satellite'
+    this.satellite?.set(satellite && this.caseVis.sat !== false, this.photoOpacity.sat)
+    this.pnoa?.set(satellite && this.caseVis.pnoa !== false, this.photoOpacity.pnoa)
   }
   /** Tile loads of the orthophoto, for its status. */
   get orthoTiles() {
-    return { ok: this.ok.pnoa ?? 0, failed: this.failed.pnoa ?? 0 }
+    const ok = (this.ok.pnoa ?? 0) + (this.ok['pnoa-overview'] ?? 0)
+    return { ok: ortho === 'on' ? ok : 0, failed: this.failed.pnoa ?? 0 }
   }
 
   private mark(id: string, good: boolean) {
     const key = id === 'hs' ? 'dem' : id
-    if (key === 'pnoa') {
-      if (good) this.ok.pnoa = (this.ok.pnoa ?? 0) + 1
-      else this.failed.pnoa = (this.failed.pnoa ?? 0) + 1
-      if (ortho !== 'off' && (!good || this.ok.pnoa === 1)) this.checkOrtho()
-      return
-    }
     if (good) this.ok[key] = (this.ok[key] ?? 0) + 1
     else this.failed[key] = (this.failed[key] ?? 0) + 1
     const s = this.status
-    if (key === 'sat' && good && s.imagery === 'loading') this.setStatus({ imagery: 'ok' })
+    if (key === 'sat' && good && s.imagery !== 'ok') this.setStatus({ imagery: 'ok' })
     if (key === 'omt' && good && s.vector === 'loading') this.setStatus({ vector: 'ok' })
     if (key === 'dem' && good && s.terrain === 'loading') this.setStatus({ terrain: 'ok' })
     if (!good && !this.ok[key] && (this.failed[key] ?? 0) >= 2) {
-      if (key === 'sat') this.fallbackImagery()
       if (key === 'omt') this.fallbackVector()
       if (key === 'dem') this.terrainOff()
     }
@@ -276,6 +299,7 @@ export class Engine {
     if (this.status.imagery === 'fallback') return
     this.setStatus({ imagery: 'fallback' })
     await this.ready
+    if (this.map.getSource('relief')) return
     const img = new Image()
     img.crossOrigin = 'anonymous'
     img.src = assets + 'geography/relief.jpg'
@@ -300,9 +324,9 @@ export class Engine {
     const map = this.map
     if (!map.getSource('relief')) {
       map.addSource('relief', { type: 'image', url, coordinates: [[-180, 85.0511], [180, 85.0511], [180, -85.0511], [-180, -85.0511]] })
-      map.addLayer({ id: 'relief', type: 'raster', source: 'relief', paint: { 'raster-saturation': -0.15, 'raster-brightness-max': 0.92 } }, 'sat')
+      map.addLayer({ id: 'relief', type: 'raster', source: 'relief', paint: { 'raster-saturation': -0.15, 'raster-brightness-max': 0.92 } }, 'sat-overview')
     }
-    map.setLayoutProperty('sat', 'visibility', 'none')
+    map.setLayoutProperty('relief', 'visibility', this.base === 'satellite' ? 'visible' : 'none')
   }
   private async fallbackVector() {
     if (this.status.vector === 'fallback') return
@@ -329,16 +353,16 @@ export class Engine {
   setBase(base: Base) {
     this.base = base
     const map = this.map
-    for (const id of modeLayers) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', isBaseLayer(id, base) && !(id === 'sat' && this.status.imagery === 'fallback') ? 'visible' : 'none')
+    for (const id of modeLayers) if (id !== 'sat' && id !== 'pnoa' && map.getLayer(id)) map.setLayoutProperty(id, 'visibility', isBaseLayer(id, base) ? 'visible' : 'none')
     for (const [id, prop, value] of basePaint(base)) if (map.getLayer(id)) map.setPaintProperty(id, prop as never, value as never)
     if (map.getLayer('relief')) map.setLayoutProperty('relief', 'visibility', base === 'satellite' ? 'visible' : 'none')
     map.getContainer().dataset.base = base
     if (this.caseOn) {
-      for (const id of ['sat', 'pnoa', 'hills', 'labels'] as const) {
+      for (const id of ['hills', 'labels'] as const) {
         if (this.caseVis[id] !== undefined) this.setCaseVisible(id, this.caseVis[id])
       }
     }
-    this.checkOrtho()
+    this.syncPhotos()
   }
 
   // ---------- the corpus: three clustered layers ----------
@@ -625,6 +649,10 @@ export class Engine {
   setCase(steps: Step[] | null, undated?: Point[][], delivered?: number[]) {
     const map = this.map
     this.caseOn = !!steps
+    if (steps) {
+      this.satellite?.reset()
+      this.pnoa?.reset()
+    }
     this.showCorpus(!steps)
     if (map.getLayer('peak')) map.setLayoutProperty('peak', 'visibility', steps ? 'none' : 'visible')
     this.select(null)
@@ -699,9 +727,10 @@ export class Engine {
   setCaseVisible(id: CaseLayer, on: boolean) {
     const map = this.map
     this.caseVis[id] = on
+    if (id === 'sat' || id === 'pnoa') return this.syncPhotos()
     if (id === 'fx') return this.setFx(on)
     if (id === 'scar' || id === 'front') this.fx.setStyle({ [id]: on })
-    const ids: Record<Exclude<CaseLayer, 'fx'>, string[]> = {
+    const ids: Record<Exclude<CaseLayer, 'fx' | 'sat' | 'pnoa'>, string[]> = {
       scar: ['case-scar', 'case-mask'],
       front: ['case-front', 'case-front-glow'],
       iso: ['case-iso'],
@@ -714,14 +743,11 @@ export class Engine {
       land: ['case-land'],
       dnbr: ['case-dnbr'],
       hills: ['hills'],
-      sat: ['sat'],
-      pnoa: ['pnoa'],
       labels: LABELS,
     }
     for (const l of ids[id])
       if (map.getLayer(l))
-        map.setLayoutProperty(l, 'visibility', on && !(this.fx.enabled && FX_REPLACES.has(l)) && !(l === 'sat' && this.status.imagery === 'fallback') && !((l === 'sat' || l === 'pnoa') && this.base !== 'satellite') ? 'visible' : 'none')
-    if (id === 'pnoa') this.checkOrtho()
+        map.setLayoutProperty(l, 'visibility', on && !(this.fx.enabled && FX_REPLACES.has(l)) ? 'visible' : 'none')
   }
   setCaseOpacity(id: CaseLayer, v: number) {
     const map = this.map
@@ -729,9 +755,10 @@ export class Engine {
     if (id === 'fx') this.fx.setStyle({ glow: v })
     if (id === 'scar' && map.getLayer('case-scar')) map.setPaintProperty('case-scar', 'fill-opacity', v)
     if (id === 'scar' && map.getLayer('case-mask')) map.setPaintProperty('case-mask', 'raster-opacity', Math.min(1, v * 1.12))
-    if (id === 'sat' && map.getLayer('sat')) map.setPaintProperty('sat', 'raster-opacity', v)
-    if (id === 'pnoa' && map.getLayer('pnoa'))
-      map.setPaintProperty('pnoa', 'raster-opacity', ['interpolate', ['linear'], ['zoom'], PNOA_MINZOOM - 0.5, 0, PNOA_MINZOOM + 0.5, v])
+    if (id === 'sat' || id === 'pnoa') {
+      this.photoOpacity[id] = v
+      this.syncPhotos()
+    }
     if (id === 'hills' && map.getLayer('hills')) map.setPaintProperty('hills', 'hillshade-exaggeration', v * (this.base === 'satellite' ? 0.4 : 0.6))
     for (const k of IMAGE_ORDER) if (id === k && map.getLayer('case-' + k)) map.setPaintProperty('case-' + k, 'raster-opacity', v)
   }
@@ -902,6 +929,9 @@ export class Engine {
   }
   destroy() {
     this.stopOrbit()
+    this.satellite?.destroy()
+    this.pnoa?.destroy()
+    setOrtho('off')
     this.fx.destroy()
     cancelAnimationFrame(this.freshFrame)
     this.map.remove()
