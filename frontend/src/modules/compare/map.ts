@@ -11,11 +11,15 @@ export function markers(
   pick: (key: string) => void,
 ) {
   const { map } = engine
-  const features = [query, ...rows].map((r, i) => ({
-    type: 'Feature' as const,
-    geometry: { type: 'Point' as const, coordinates: [r.lon, r.lat] },
-    properties: { key: identity(r), query: i === 0, selected: r === selected },
-  }))
+  if (map.getLayer(id)) map.removeLayer(id)
+  if (map.getSource(id)) map.removeSource(id)
+  const features = [query, ...rows]
+    .filter((r) => Number.isFinite(r.lon) && Number.isFinite(r.lat))
+    .map((r, i) => ({
+      type: 'Feature' as const,
+      geometry: { type: 'Point' as const, coordinates: [r.lon, r.lat] },
+      properties: { key: identity(r), query: i === 0, selected: r === selected },
+    }))
   map.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features } })
   map.addLayer({
     id,
@@ -39,8 +43,10 @@ export function markers(
   }
 }
 export function locate(engine: Engine, anchor: RecordRow, others: RecordRow[]) {
-  const lon = [anchor.lon, ...others.map((r) => anchor.lon + (((r.lon - anchor.lon + 540) % 360) - 180))]
-  const lat = [anchor.lat, ...others.map((r) => r.lat)]
+  const valid = others.filter((r) => Number.isFinite(r.lon) && Number.isFinite(r.lat))
+  if (!Number.isFinite(anchor.lon) || !Number.isFinite(anchor.lat)) return
+  const lon = [anchor.lon, ...valid.map((r) => anchor.lon + (((r.lon - anchor.lon + 540) % 360) - 180))]
+  const lat = [anchor.lat, ...valid.map((r) => r.lat)]
   engine.flyToBox([Math.min(...lon) - 0.01, Math.min(...lat) - 0.01, Math.max(...lon) + 0.01, Math.max(...lat) + 0.01], {
     pitch: 0,
     bearing: 0,

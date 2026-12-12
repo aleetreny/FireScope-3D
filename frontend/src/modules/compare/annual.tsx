@@ -10,7 +10,7 @@ interface Year {
 
 // Kept separate from the sampled neighbour search. These are complete
 // published-register counts, not expansions of a sample or of filtered peers.
-export function Annual({ url, t, num }: { url: string } & Text) {
+export function Annual({ url, t, num, onOpenFull }: { url: string; onOpenFull?: () => void } & Text) {
   const [rows, setRows] = useState<Year[]>([])
   const [bad, fail] = useState(false)
   const [threshold, choose] = useState(2)
@@ -40,11 +40,18 @@ export function Annual({ url, t, num }: { url: string } & Text) {
         <>
           <p>
             {t(
-              'Las búsquedas usan una muestra. Estos totales anuales incluyen todos los registros y solo aplican el umbral siguiente.',
-              'Search uses a sample. These annual totals cover all records and apply only the threshold below.',
-              'A pesquisa usa uma amostra. Estes totais anuais incluem todos os registos e só aplicam o limiar seguinte.',
+              'La muestra rápida cubre ≈1/256 por año. Estos totales anuales incluyen los 12.567.011 registros y solo aplican el umbral siguiente.',
+              'The fast sample covers ≈1/256 per year. These annual totals cover all 12,567,011 records and apply only the threshold below.',
+              'A amostra rápida cobre ≈1/256 por ano. Estes totais anuais incluem os 12.567.011 registos e só aplicam o limiar seguinte.',
             )}
           </p>
+          {onOpenFull && (
+            <p>
+              <button type="button" onClick={onOpenFull}>
+                {t('Buscar en el registro completo (12,57 M)', 'Search full register (12.57M)', 'Pesquisar no registo completo (12,57 M)')}
+              </button>
+            </p>
+          )}
           <label>
             {t('Área mínima', 'Minimum area', 'Área mínima')}
             <select value={threshold} onChange={(e) => choose(+e.target.value)}>

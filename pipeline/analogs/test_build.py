@@ -1,12 +1,21 @@
-"""Independent checks of the staged comparison assets. Run after both builds."""
+"""Independent checks of the staged comparison assets and annual GlobFire binaries."""
 
+import gzip
 import hashlib
+import json
 import os
 import struct
 import unittest
+from collections import Counter
+from datetime import date, timedelta
 from pathlib import Path
 
 from pipeline.analogs.build import OUT, read, series
+
+
+def _unpack(path: Path) -> bytes:
+    blob = path.read_bytes()
+    return gzip.decompress(blob) if blob[:2] == b"\x1f\x8b" else blob
 
 
 class ComparisonTest(unittest.TestCase):
@@ -38,45 +47,92 @@ class ComparisonTest(unittest.TestCase):
 
     @unittest.skipUnless(os.environ.get("ATLAS_ROOT"), "Set ATLAS_ROOT for independent annual readback")
     def test_annual_readback(self):
-        import gzip
-
-        import numpy as np
-
         atlas = Path(os.environ["ATLAS_ROOT"]) / "frontend/public/atlas"
         rows = read(OUT / "world.json.gz")
+        by_year = {}
+        for r in rows:
+            by_year.setdefault(r["year"], []).append(r)
+
+        codes = json.loads(_unpack(atlas / "geography/countries.json"))
+        global_index = json.loads(_unpack(atlas / "global-atlas/index.json"))
+        index_counts = {item["year"]: item["count"] for item in global_index["years"]}
+        self.assertEqual(sum(index_counts.values()), 12567011)
+
+        total_records = 0
+        total_cells = 0
         for info in read(OUT / "index.json")["annual"]:
             year = info["year"]
-            points = np.frombuffer(
-                gzip.decompress((atlas / f"points/{year}.bin").read_bytes()),
-                dtype="<u4,<u4,<u2,<u2,<u2,<u2",
-            )
-            dates = gzip.decompress((atlas / f"days/{year}.bin").read_bytes())
-            self.assertEqual(struct.unpack("<4sI", dates[:8]), (b"FLC1", len(points)))
-            # Read source sizes by locating the byte that terminates each varint.
-            data = np.frombuffer(dates, dtype="u1", offset=8)
-            stops = np.flatnonzero(data[: len(data) - info["cells"]] < 128)
-            self.assertEqual(len(stops), len(points))
-            lengths = np.diff(stops, prepend=-1)
-            sizes = np.zeros(len(stops), dtype=np.int64)
-            for pos in range(max(lengths)):
-                mask = lengths > pos
-                sizes[mask] = sizes[mask] * 128 + (data[stops[mask] - pos] & 127)
-            offsets = np.cumsum(sizes)
-            self.assertEqual(offsets[-1], info["cells"])
-            values = data[stops[-1] + 1 :]
-            selected = [r for r in rows if r["year"] == year]
-            idx = np.searchsorted(
-                points["f0"], [int(r["id"]) for r in selected], sorter=(order := points["f0"].argsort())
-            )
-            for r, i in zip(selected, order[idx], strict=True):
-                self.assertEqual(int(points["f0"][i]), int(r["id"]))
-                self.assertEqual(int(points["f1"][i]), r["ha"])
-                cells = values[offsets[i] - sizes[i] : offsets[i]]
-                bins = np.bincount(cells, minlength=256)[:254]
-                cumulative = bins.cumsum()
-                self.assertEqual([h for h, _ in r["curve"]], (np.flatnonzero(bins) * 24).tolist())
-                for h, ha in r["curve"]:
-                    self.assertAlmostEqual(ha, r["ha"] * cumulative[h // 24] / sizes[i], delta=0.000501)
+            pts = _unpack(atlas / f"points/{year}.bin")
+            cc = _unpack(atlas / f"countries/{year}.bin")
+            grid = json.loads(_unpack(atlas / f"global-atlas/{year}.json"))["grid"]
+            dates = _unpack(atlas / f"days/{year}.bin")
+
+            n = len(cc)
+            self.assertEqual(n, info["total"])
+            self.assertEqual(n, index_counts[year])
+            self.assertEqual(len(pts), 16 * n)
+            self.assertEqual(sum(cell[2] for cell in grid), n)
+            self.assertEqual(struct.unpack("<4sI", dates[:8]), (b"FLC1", n))
+            total_records += n
+
+            # Map sampled IDs for this year to verify point coordinates, dates, country and FLC1 curve.
+            selected_map = {int(r["id"]): r for r in by_year[year]}
+            wanted_indices = {}
+            epoch = date(year, 1, 1)
+            i = 0
+            for gx, gy, cell_count in grid:
+                for _ in range(cell_count):
+                    key, ha, first, last, dx, dy = struct.unpack_from("<IIHHHH", pts, i * 16)
+                    self.assertGreater(ha, 0)
+                    self.assertGreaterEqual(last, first)
+                    self.assertLess(cc[i], len(codes))
+                    if key in selected_map:
+                        r = selected_map[key]
+                        self.assertEqual(r["ha"], ha)
+                        self.assertEqual(r["country"], codes[cc[i]])
+                        self.assertAlmostEqual(r["lon"], round(gx - 0.5 + dx / 65535, 6), places=6)
+                        self.assertAlmostEqual(r["lat"], round(gy - 0.5 + dy / 65535, 6), places=6)
+                        self.assertEqual(r["start"], str(epoch + timedelta(days=first)))
+                        self.assertEqual(r["end"], str(epoch + timedelta(days=last)))
+                        wanted_indices[i] = r
+                    i += 1
+            self.assertEqual(i, n)
+            self.assertEqual(len(wanted_indices), len(selected_map))
+
+            # Independent FLC1 varint decode for all n events and exact curve check on all sampled events.
+            p = 8
+            offset = 0
+            ranges = {}
+            for idx in range(n):
+                size = 0
+                shift = 0
+                while True:
+                    b = dates[p]
+                    p += 1
+                    size |= (b & 127) << shift
+                    if b < 128:
+                        break
+                    shift += 7
+                if idx in wanted_indices:
+                    ranges[idx] = (offset, size)
+                offset += size
+            self.assertEqual(offset, info["cells"])
+            self.assertEqual(p + offset, len(dates))
+            total_cells += offset
+
+            for idx, (rel_off, size) in ranges.items():
+                r = wanted_indices[idx]
+                hist = Counter(dates[p + rel_off : p + rel_off + size])
+                expected_curve = []
+                known = 0
+                for day in sorted(k for k in hist if k < 254):
+                    known += hist[day]
+                    expected_curve.append([day * 24, round(r["ha"] * known / size, 3)])
+                self.assertEqual(r["curve"], expected_curve)
+                self.assertAlmostEqual(r["dated"], known / size if size else None, places=9)
+
+        self.assertEqual(total_records, 12567011)
+        self.assertEqual(total_cells, 424565217)
 
 
 if __name__ == "__main__":

@@ -1,12 +1,13 @@
 // Run from frontend/ after both pipelines. No server, network access or Case.tsx edits.
 import { build } from 'esbuild'
 import { chromium } from 'playwright'
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile } from 'node:fs/promises'
 import { gunzipSync } from 'node:zlib'
 import assert from 'node:assert/strict'
 
-const cache = '../data/cache/'
-const data = cache + 'v2/'
+const outDir = '../data/cache/neon-analog/'
+await mkdir(outDir, { recursive: true })
+const data = '../data/cache/v2/'
 const study = JSON.parse(gunzipSync(await readFile(data + 'analogs/studies.json.gz'))).find((r) => r.id === 'pt-001')
 const settings = {
   bundle: true,
@@ -53,7 +54,13 @@ const js = bundle.outputFiles.find((x) => x.path.endsWith('.js')).text
 const css =
   (await readFile('src/index.css', 'utf8')).split('/* ---------- app grid')[0].replace(/^@import.*$/gm, '') +
   bundle.outputFiles.find((x) => x.path.endsWith('.css')).text
+
 const errors = []
+let allowHttp500 = false
+const failPaths = new Set()
+const delayPaths = new Map()
+let delayGate = null
+
 const browser = await chromium.launch({
   channel: process.env.CHROME_CHANNEL || 'chrome',
   args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'],
@@ -65,18 +72,21 @@ try {
     hasTouch: touch,
     isMobile: touch,
   })
-  page.setDefaultTimeout(12000)
+  page.setDefaultTimeout(15000)
   page.on('pageerror', (e) => {
     console.error(e)
     errors.push(e)
   })
   page.on('console', (m) => {
     if (m.type() === 'error') {
-      console.error(m.text(), m.location())
-      errors.push(m.text())
+      const txt = m.text()
+      if (allowHttp500 && /500|Failed to load resource/.test(txt)) return
+      console.error(txt, m.location())
+      errors.push(txt)
     }
   })
   const files = []
+  const atlasRequests = []
   await page.route('**/*', async (r) => {
     const path = new URL(r.request().url()).pathname
     if (path === '/')
@@ -92,12 +102,32 @@ try {
     if (path === '/favicon.ico') return r.fulfill({ status: 204 })
     if (path === '/app.js' || path === '/compare.worker.ts')
       return r.fulfill({ contentType: 'application/javascript', body: path === '/app.js' ? js : worker.outputFiles[0].text })
+    if (failPaths.has(path)) {
+      atlasRequests.push(path)
+      return r.fulfill({ status: 500, body: 'injected error' })
+    }
+    if (delayPaths.has(path)) {
+      atlasRequests.push(path)
+      const ms = delayPaths.get(path)
+      if (delayGate) delayGate()
+      await new Promise((res) => setTimeout(res, ms))
+      try {
+        return await r.fulfill({ path: 'public/atlas/' + path.slice('/atlas/'.length) })
+      } catch {
+        return
+      }
+    }
     if (path.startsWith('/atlas/v2/')) {
       files.push(path)
       return r.fulfill({ path: '../data/cache/v2/' + path.slice('/atlas/v2/'.length) })
     }
+    if (path.startsWith('/atlas/')) {
+      atlasRequests.push(path)
+      return r.fulfill({ path: 'public/atlas/' + path.slice('/atlas/'.length) })
+    }
     return r.abort()
   })
+
   await page.goto('https://atlas.test')
   const layer = async (id, expected = true) =>
     page.waitForFunction(([id, expected]) => !!window.map.getLayer(id) === expected, [id, expected])
@@ -105,11 +135,13 @@ try {
   const main = page.locator('main')
   const narrow = async () => {
     await main.evaluate((el) => (el.style.width = '300px'))
-    assert.equal(await main.evaluate((el) => el.scrollWidth <= el.clientWidth), true)
+    assert.equal(await main.evaluate((el) => el.scrollWidth <= el.clientWidth), true, 'overflow at 300px')
     await main.evaluate((el) => (el.style.width = '430px'))
-    assert.equal(await main.evaluate((el) => el.scrollWidth <= el.clientWidth), true)
+    assert.equal(await main.evaluate((el) => el.scrollWidth <= el.clientWidth), true, 'overflow at 430px')
     await main.evaluate((el) => (el.style.width = '360px'))
   }
+
+  // 1. Existing twoClocks + handoff checks
   await page.locator('.tc-v2 select').first().selectOption('EMSR837-AOI01')
   await page.waitForFunction(() => document.querySelector('.tc-v2 details')?.textContent.includes('EMSR837'))
   await layer('v2-clocks')
@@ -121,7 +153,7 @@ try {
   if (touch) await page.locator('.tc-key').first().tap()
   else await page.locator('.tc-key').first().click()
   await narrow()
-  await page.screenshot({ path: cache + (touch ? 'clocks-touch.png' : 'clocks.png') })
+  await page.screenshot({ path: outDir + (touch ? 'clocks-touch.png' : 'clocks.png') })
   await display('clock', 'pt', Date.parse('2023-01-01'))
   await layer('v2-clocks', false)
   assert.equal(await page.locator('.tc-key').count(), 0)
@@ -140,6 +172,8 @@ try {
   await page.getByRole('button', { name: 'Next' }).click()
   await page.getByText(/Image predates/).waitFor()
   assert.equal(await page.locator('.tc-key').count(), 9)
+
+  // 2. Compare: studies, multivariable exploration, sensitivity, JSON export
   await display('compare', 'es', Date.parse(study.start))
   await layer('v2-clocks', false)
   await layer('v2-analogs')
@@ -150,16 +184,46 @@ try {
   await page.waitForFunction(() => window.lastSeek >= 0)
   await narrow()
   await page.waitForFunction(() => window.map.queryRenderedFeatures(undefined, { layers: ['v2-analogs'] }).length > 1)
-  await page.screenshot({ path: cache + (touch ? 'compare-touch.png' : 'compare.png') })
+  await page.screenshot({ path: outDir + (touch ? 'compare-touch.png' : 'compare.png') })
+
+  // Multivariable profile list + 2D scatter explorer + weights/presets
+  await page.getByText(/Perfil multivariable/).click()
+  assert.equal(await page.locator('.an-row').count(), 20)
+  await page.getByRole('group', { name: 'Ordenar lista' }).getByRole('button', { name: 'ha', exact: true }).click()
+  await page.locator('.an-row').nth(1).click()
+  await narrow()
+
+  await page.getByText(/Explorador 2D/).click()
+  await page.locator('.an-scatter .an-dot').first().waitFor()
+  await page.getByLabel('Eje Y').selectOption('elevation')
+  await page.locator('.an-scatter .an-dot').first().focus()
+  await page.keyboard.press('Enter')
+  await narrow()
+
   await page.getByText(/Cómo se parecen/).click()
   await page.getByText('Probar sin cada variable').click()
   await page.getByText(/Análogos que se mantienen/).waitFor()
   await narrow()
+
+  // Apply multivariable preset + custom weight + radius filter
+  await page.locator('.an-v2 summary').first().click()
+  await page.getByRole('button', { name: 'Meteorología' }).click()
+  await page.getByRole('button', { name: /Área \(ha\) 1×/ }).click()
+  await page.getByRole('button', { name: /Área \(ha\) 2×/ }).waitFor()
+  await page.getByRole('button', { name: '≤500 km' }).click()
+  await page.getByRole('button', { name: '10', exact: true }).click()
+  await page.waitForFunction(() => document.querySelectorAll('.an-v2 select')[1]?.options.length <= 10)
+  await page.getByRole('button', { name: 'Restablecer', exact: true }).click()
+  await page.waitForFunction(() => document.querySelectorAll('.an-v2 select')[1]?.options.length === 20)
+  await page.locator('.an-v2 summary').first().click()
+
   const saved = page.waitForEvent('download')
   await page.getByText('↓ JSON').click()
   const audit = JSON.parse(await readFile(await (await saved).path()))
   assert.equal(audit.matches.length, 20)
-  assert.equal(audit.sensitivity.length, audit.keys.length)
+  assert.ok(audit.scatter && audit.scatter.pairCount > 0)
+
+  // 3. Static pools: regional, effis, world (fast sample)
   for (const pool of ['regional', 'effis', 'world']) {
     await page.locator('.an-v2 select').first().selectOption(pool)
     await page.waitForFunction(
@@ -176,6 +240,104 @@ try {
   assert.equal(await page.locator('.an-year').count(), 24)
   await page.getByLabel('Área mínima').selectOption('3')
   await narrow()
+
+  // 4. Full GlobFire (12.57M) on-demand: NO automatic binary download before clicking search!
+  atlasRequests.length = 0
+  await page.locator('.an-v2 select').first().selectOption('world-full')
+  await page.getByText(/No se descargan binarios anuales/).waitFor()
+  await page.getByText(/registros/).first().waitFor()
+  assert.equal(
+    atlasRequests.some((p) => p.includes('/points/') || p.includes('/days/')),
+    false,
+    'world-full must NOT download points/ or days/ automatically',
+  )
+  await narrow()
+
+  // 4a. Invalid range validation (from > to)
+  const fromInput = page.getByLabel('Desde año')
+  const toInput = page.getByLabel('Hasta año')
+  await fromInput.fill('2025')
+  await toInput.fill('2020')
+  await page.getByText(/El rango debe estar entre 2002 y 2025/).waitFor()
+  assert.equal(await page.getByRole('button', { name: 'Buscar en GlobFire' }).isDisabled(), true)
+
+  // 4b. Single-year real binary scan (2025, 421,184 records)
+  await fromInput.fill('2025')
+  await toInput.fill('2025')
+  await page.getByRole('button', { name: 'Buscar en GlobFire' }).click()
+  await page.waitForFunction(() => document.querySelectorAll('.an-v2 select')[1]?.options.length === 20)
+  await page.getByText(/Cobertura: 1\/1/).waitFor()
+  await layer('v2-analogs')
+  assert.ok(atlasRequests.includes('/atlas/points/2025.bin'))
+  assert.ok(!atlasRequests.some((p) => p.includes('/days/')), 'days/ must NOT load until user requests trajectories')
+  console.log('world-full 2025', await page.locator('[role=status]').innerText())
+  await narrow()
+
+  // Single-pass sensitivity on full GlobFire (instant, zero re-download)
+  const reqsBeforeSens = atlasRequests.length
+  await page.getByText(/Cómo se parecen/).click()
+  await page.getByText('Probar sin cada variable').click()
+  await page.getByText(/Análogos que se mantienen/).waitFor()
+  assert.equal(atlasRequests.length, reqsBeforeSens, 'full GlobFire sensitivity should not re-fetch binaries')
+
+  // On-demand MODIS FLC1 trajectories for matched top-20
+  await page.getByRole('button', { name: /Cargar trayectorias MODIS/ }).click()
+  await page.locator('.an-sync input').waitFor()
+  assert.ok(atlasRequests.includes('/atlas/days/2025.bin'))
+  await page.screenshot({ path: outDir + (touch ? 'compare-full-touch.png' : 'compare-full.png') })
+  await narrow()
+
+  // Export full-GlobFire JSON audit and check coverage + sensitivity
+  const savedFull = page.waitForEvent('download')
+  await page.getByText('↓ JSON').click()
+  const fullAudit = JSON.parse(await readFile(await (await savedFull).path()))
+  assert.equal(fullAudit.pool, 'world-full')
+  assert.equal(fullAudit.coverage.scannedRecords, 421184)
+  assert.equal(fullAudit.coverage.totalGlobFire, 12567011)
+  assert.equal(fullAudit.coverage.trajectoriesLoaded, true)
+  assert.equal(fullAudit.matches.length, 20)
+  assert.equal(fullAudit.sensitivity.length, fullAudit.keys.length)
+
+  // 4c. Mid-scan Cancel on 3-year range (2023–2025; 2025 cached, 2024 delayed -> cancel before 2023!)
+  await page.getByRole('button', { name: '3 años' }).click()
+  let hit2024
+  const wait2024 = new Promise((res) => (hit2024 = res))
+  delayGate = hit2024
+  delayPaths.set('/atlas/points/2024.bin', 2000)
+  atlasRequests.length = 0
+  await page.getByRole('button', { name: /Buscar en GlobFire|Actualizar búsqueda/ }).click()
+  await wait2024
+  await page.getByRole('button', { name: 'Cancelar búsqueda' }).click()
+  await page.getByText(/Búsqueda detenida: resultados parciales/).waitFor()
+  assert.equal(atlasRequests.includes('/atlas/points/2023.bin'), false, '2023 must not be fetched after cancel')
+  delayPaths.clear()
+  delayGate = null
+
+  // 4d. Partial error (HTTP 500 on 2024 in 2024–2025 scan -> warns about 2024, keeps 2025 results)
+  allowHttp500 = true
+  failPaths.add('/atlas/points/2024.bin')
+  await fromInput.fill('2024')
+  await toInput.fill('2025')
+  await page.getByRole('button', { name: /Buscar en GlobFire|Actualizar búsqueda/ }).click()
+  await page.getByText(/No se pudieron leer algunos años: 2024/).waitFor()
+  await page.waitForFunction(() => document.querySelectorAll('.an-v2 select')[1]?.options.length === 20)
+  failPaths.clear()
+
+  // 4e. Total error + Retry recovery (HTTP 500 on 2022 single-year scan)
+  failPaths.add('/atlas/points/2022.bin')
+  await fromInput.fill('2022')
+  await toInput.fill('2022')
+  await page.getByRole('button', { name: /Buscar en GlobFire|Actualizar búsqueda/ }).click()
+  await page.getByText(/Catálogo no disponible/).waitFor()
+  failPaths.clear()
+  await page.getByRole('button', { name: 'Reintentar' }).click()
+  await page.getByText(/Cobertura: 1\/1/).waitFor()
+  await page.waitForFunction(() => document.querySelectorAll('.an-v2 select')[1]?.options.length === 20)
+  allowHttp500 = false
+
+  // 5. PT locale, zero-result filter, Reset, Open case, unmount cleanup
+  await page.locator('.an-v2 select').first().selectOption('world')
+  await page.waitForFunction(() => document.querySelectorAll('.an-v2 select')[1]?.options.length === 20)
   await display('compare', 'pt', Date.parse(study.start))
   await page.locator('.an-v2 summary').first().click()
   await page.locator('.an-v2 input[type=number]').first().fill('999999999')
@@ -189,7 +351,7 @@ try {
   await layer('v2-analogs', false)
   assert.equal(await page.evaluate(() => window.map.getSource('v2-clocks') || window.map.getSource('v2-analogs')), undefined)
   assert.deepEqual(errors, [])
-  console.log('Panels OK', files.length, 'local assets')
+  console.log('Panels OK', touch ? '(MOBILE)' : '(DESKTOP)', files.length, 'v2 assets,', atlasRequests.length, 'atlas requests')
 } finally {
   await browser.close()
 }

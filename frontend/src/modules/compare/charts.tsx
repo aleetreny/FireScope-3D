@@ -1,10 +1,27 @@
-import { useState } from 'react'
-import { observed, quantile, type Curve, type Hit, type Results } from './engine'
+import { useMemo, useState } from 'react'
+import { identity, observed, quantile, type Curve, type Hit, type Results, type Variable } from './engine'
 import type { CaseToolsProps } from '../../contracts/atlasV2'
 
 export interface Text {
   t: (es: string, en: string, pt: string) => string
   num: (x: number | null | undefined, digits?: number) => string
+}
+
+const VAR_COLORS: Record<Variable, string> = {
+  ha: '#176767',
+  month: '#c97b2c',
+  lat: '#4c6d9a',
+  span: '#8c4b6e',
+  year: '#6d7a4f',
+  slope: '#9e5c3a',
+  elevation: '#5c6b73',
+  wind: '#2b7a9b',
+  temp: '#bc3823',
+  rh: '#3f8a6b',
+  trees: '#4b7a3f',
+  forest: '#3d7042',
+  natura: '#6e8c3d',
+  compact: '#7a5c8c',
 }
 
 export function Distribution({ stats, t, num }: { stats: Results['stats'] } & Text) {
@@ -71,6 +88,310 @@ export function Distribution({ stats, t, num }: { stats: Results['stats'] } & Te
         </tbody>
       </table>
     </>
+  )
+}
+
+export function Scatter({
+  results,
+  hit,
+  metrics,
+  labels,
+  onAxes,
+  onPick,
+  t,
+  num,
+}: {
+  results: Results
+  hit: Hit | undefined
+  metrics: Variable[]
+  labels: Record<Variable, string>
+  onAxes: (x: Variable, y: Variable) => void
+  onPick: (key: string) => void
+} & Text) {
+  const sc = results.scatter
+  const tx = (v: number) => (sc.xLog ? Math.log10(Math.max(0, v) + 1) : v)
+  const ty = (v: number) => (sc.yLog ? Math.log10(Math.max(0, v) + 1) : v)
+
+  const qx = results.ref[sc.xKey]
+  const qy = results.ref[sc.yKey]
+  const hitPts = results.best
+    .map((h) => ({ h, x: h.features[sc.xKey], y: h.features[sc.yKey] }))
+    .filter((p): p is { h: Hit; x: number; y: number } => p.x != null && p.y != null)
+
+  const allX: number[] = []
+  const allY: number[] = []
+  if (sc.pairCount > 0) {
+    allX.push(sc.xMin, sc.xMax)
+    allY.push(sc.yMin, sc.yMax)
+  }
+  if (qx != null && qy != null) {
+    allX.push(qx)
+    allY.push(qy)
+  }
+  for (const p of hitPts) {
+    allX.push(p.x)
+    allY.push(p.y)
+  }
+  const hasRange = allX.length > 0 && allY.length > 0
+  const xMin = hasRange ? Math.min(...allX) : 0
+  const xMax = hasRange ? Math.max(...allX) : 1
+  const yMin = hasRange ? Math.min(...allY) : 0
+  const yMax = hasRange ? Math.max(...allY) : 1
+  const txMin = tx(xMin)
+  const txSpan = tx(xMax) - txMin || 1
+  const tyMin = ty(yMin)
+  const tySpan = ty(yMax) - tyMin || 1
+  const px = (v: number) => 12 + (276 * (tx(v) - txMin)) / txSpan
+  const py = (v: number) => 148 - (136 * (ty(v) - tyMin)) / tySpan
+
+  const matchXs = hitPts.map((p) => p.x).sort((a, b) => a - b)
+  const matchYs = hitPts.map((p) => p.y).sort((a, b) => a - b)
+  const hitKey = hit ? identity(hit.row) : ''
+
+  return (
+    <details>
+      <summary>
+        {t('Explorador 2D', '2D explorer', 'Explorador 2D')} · {labels[sc.xKey]} × {labels[sc.yKey]}
+      </summary>
+      <div className="an-grid">
+        <label>
+          {t('Eje X', 'X axis', 'Eixo X')}
+          <select value={sc.xKey} onChange={(e) => onAxes(e.target.value as Variable, sc.yKey)}>
+            {metrics.map((k) => (
+              <option key={k} value={k}>
+                {labels[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label>
+          {t('Eje Y', 'Y axis', 'Eixo Y')}
+          <select value={sc.yKey} onChange={(e) => onAxes(sc.xKey, e.target.value as Variable)}>
+            {metrics.map((k) => (
+              <option key={k} value={k}>
+                {labels[k]}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      {!hasRange || (!sc.pairCount && !hitPts.length) ? (
+        <p>
+          {t(
+            'Sin pares completos para estas dos variables.',
+            'No complete pairs for these two variables.',
+            'Sem pares completos para estas duas variáveis.',
+          )}
+        </p>
+      ) : (
+        <>
+          <svg
+            viewBox="0 0 300 160"
+            role="img"
+            className="an-scatter"
+            aria-label={t(
+              'Dispersión bivariable de candidatos y análogos',
+              'Bivariate scatter of candidates and matches',
+              'Dispersão bivariável de candidatos e análogos',
+            )}
+          >
+            {[12, 80, 148].map((y) => (
+              <path key={y} d={`M12 ${y}H288`} stroke="#e2dcd2" strokeDasharray="3 3" />
+            ))}
+            {[12, 150, 288].map((x) => (
+              <path key={x} d={`M${x} 12V148`} stroke="#e2dcd2" strokeDasharray="3 3" />
+            ))}
+            <path d="M12 12V148H288" fill="none" stroke="#786d60" />
+            {sc.background.map(([x, y], i) => (
+              <circle key={i} cx={px(x)} cy={py(y)} r={2.1} fill="#bdb5a7" opacity={0.62} />
+            ))}
+            {hitPts
+              .slice()
+              .sort((a, b) => Number(identity(a.h.row) === hitKey) - Number(identity(b.h.row) === hitKey))
+              .map(({ h, x, y }) => {
+              const k = identity(h.row)
+              const active = k === hitKey
+              return (
+                <circle
+                  key={k}
+                  cx={px(x)}
+                  cy={py(y)}
+                  r={active ? 5.6 : 4}
+                  fill={active ? '#ffb624' : '#176767'}
+                  stroke={active ? '#28241f' : '#fff8ed'}
+                  strokeWidth={active ? 1.8 : 1.1}
+                  className="an-dot"
+                  tabIndex={0}
+                  role="button"
+                  aria-label={`${h.row.name || 'GlobFire #' + h.row.id} · d ${num(h.distance, 3)}`}
+                  onClick={() => onPick(k)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      onPick(k)
+                    }
+                  }}
+                >
+                  <title>
+                    {(h.row.name || 'GlobFire #' + h.row.id) +
+                      ` (${h.row.country} ${h.row.start.slice(0, 4)}) · ${num(x)} × ${num(y)} · d ${num(h.distance, 3)}`}
+                  </title>
+                </circle>
+              )
+            })}
+            {qx != null && qy != null && (
+              <g>
+                <title>
+                  {t('Ficha', 'Case', 'Ficha')}: {num(qx)} × {num(qy)}
+                </title>
+                <path
+                  d={`M${px(qx) - 6} ${py(qy)}H${px(qx) + 6}M${px(qx)} ${py(qy) - 6}V${py(qy) + 6}`}
+                  stroke="#bc3823"
+                  strokeWidth={2}
+                />
+                <circle cx={px(qx)} cy={py(qy)} r={3.2} fill="#bc3823" stroke="#fff8ed" strokeWidth={1.2} />
+              </g>
+            )}
+          </svg>
+          <div className="an-edge">
+            <span>
+              X: {num(xMin)}–{num(xMax)}
+              {sc.xLog ? ' (log)' : ''}
+            </span>
+            <span>
+              Y: {num(yMin)}–{num(yMax)}
+              {sc.yLog ? ' (log)' : ''}
+            </span>
+          </div>
+          <p>
+            <b className="an-red">{t('Ficha', 'Case', 'Ficha')}</b> {num(qx)} × {num(qy)} ·{' '}
+            <b className="an-teal">{t('Análogos P50', 'Matches P50', 'Análogos P50')}</b> {num(quantile(matchXs, 0.5))} ×{' '}
+            {num(quantile(matchYs, 0.5))}
+            <br />
+            {sc.pairCount > sc.background.length
+              ? t(
+                  `Fondo: muestra determinista de ${num(sc.background.length)} de ${num(sc.pairCount)} candidatos con ambas variables. Pulsa un punto verde para seleccionarlo.`,
+                  `Background: deterministic sample of ${num(sc.background.length)} from ${num(sc.pairCount)} candidates with both variables. Click a teal dot to select.`,
+                  `Fundo: amostra determinista de ${num(sc.background.length)} de ${num(sc.pairCount)} candidatos com ambas as variáveis. Clique num ponto para selecionar.`,
+                )
+              : t(
+                  `Fondo: todos los ${num(sc.pairCount)} candidatos con ambas variables. Pulsa un punto verde para seleccionarlo.`,
+                  `Background: all ${num(sc.pairCount)} candidates with both variables. Click a teal dot to select.`,
+                  `Fundo: todos os ${num(sc.pairCount)} candidatos com ambas as variáveis. Clique num ponto para selecionar.`,
+                )}
+          </p>
+        </>
+      )}
+    </details>
+  )
+}
+
+type SortBy = 'distance' | 'ha' | 'span' | 'year'
+
+export function MultivariableList({
+  results,
+  hit,
+  labels,
+  onPick,
+  t,
+  num,
+}: {
+  results: Results
+  hit: Hit
+  labels: Record<Variable, string>
+  onPick: (key: string) => void
+} & Text) {
+  const [sortBy, setSortBy] = useState<SortBy>('distance')
+  const totalW = useMemo(
+    () => results.keys.reduce((s, k) => s + (results.weights[k] ?? 1), 0) || 1,
+    [results.keys, results.weights],
+  )
+  const ordered = useMemo(() => {
+    const arr = results.best.map((h, rankIdx) => ({ h, rankIdx }))
+    if (sortBy === 'distance') return arr
+    return arr.sort((a, b) => {
+      if (sortBy === 'ha') return (b.h.features.ha ?? -1) - (a.h.features.ha ?? -1)
+      if (sortBy === 'span') return (b.h.features.span ?? -1) - (a.h.features.span ?? -1)
+      return (b.h.features.year ?? -1) - (a.h.features.year ?? -1)
+    })
+  }, [results.best, sortBy])
+
+  const hitKey = identity(hit.row)
+  const sortLabels: Record<SortBy, string> = {
+    distance: 'd',
+    ha: 'ha',
+    span: t('h', 'h', 'h'),
+    year: t('Año', 'Year', 'Ano'),
+  }
+
+  return (
+    <details>
+      <summary>
+        {t('Perfil multivariable', 'Multivariable profile', 'Perfil multivariável')} · {results.best.length}
+      </summary>
+      <div className="an-pills" role="group" aria-label={t('Ordenar lista', 'Sort list', 'Ordenar lista')}>
+        {(['distance', 'ha', 'span', 'year'] as SortBy[]).map((s) => (
+          <button key={s} type="button" aria-pressed={sortBy === s} onClick={() => setSortBy(s)}>
+            {sortLabels[s]}
+          </button>
+        ))}
+      </div>
+      <div className="an-legend">
+        {results.keys.map((k) => (
+          <span key={k}>
+            <i style={{ background: VAR_COLORS[k] }} />
+            {labels[k].replace(/\s*\([^)]*\)/, '')}
+            {(results.weights[k] ?? 1) !== 1 ? ` ×${results.weights[k]}` : ''}
+          </span>
+        ))}
+      </div>
+      <div className="an-list">
+        {ordered.map(({ h, rankIdx }) => {
+          const k = identity(h.row)
+          const active = k === hitKey
+          return (
+            <button
+              key={k}
+              type="button"
+              className="an-row"
+              aria-pressed={active}
+              onClick={() => onPick(k)}
+            >
+              <span className="an-row-top">
+                <b>
+                  #{rankIdx + 1} {h.row.name || 'GlobFire #' + h.row.id}
+                </b>
+                <span>
+                  {h.row.country} · {h.row.start.slice(0, 4)} · {num(h.row.ha, 0)} ha
+                  {h.km != null ? ` · ${num(h.km, 0)} km` : ''} · d {num(h.distance, 3)}
+                </span>
+              </span>
+              <span className="an-bar" aria-hidden="true">
+                {results.keys.map((v) => {
+                  const w = results.weights[v] ?? 1
+                  const part = h.parts[v] ?? 1
+                  const pct = ((w * part) / totalW) * 100
+                  return (
+                    <i
+                      key={v}
+                      style={{ width: pct + '%', background: VAR_COLORS[v], opacity: h.parts[v] == null ? 0.35 : 0.9 }}
+                      title={`${labels[v]}: ${num(h.parts[v], 3)}`}
+                    />
+                  )
+                })}
+              </span>
+            </button>
+          )
+        })}
+      </div>
+      <p>
+        {t(
+          'Cada segmento muestra la aportación ponderada de cada variable a la distancia total (0 = idéntico, barra completa = 1).',
+          'Each bar segment shows a variable’s weighted contribution to total distance (0 = identical, full width = 1).',
+          'Cada segmento mostra a contribuição ponderada de cada variável para a distância total (0 = idêntico, barra cheia = 1).',
+        )}
+      </p>
+    </details>
   )
 }
 
@@ -141,7 +462,7 @@ export function Sync({
           <path key={v} d={'M2 ' + v + 'H298'} stroke="#d7d0c6" strokeDasharray="3 3" />
         ))}
         {group.map((h) => (
-          <g key={h.id}>{line(h.row.curve!, '#abaaa0', 0.85)}</g>
+          <g key={identity(h.row)}>{line(h.row.curve!, '#abaaa0', 0.85)}</g>
         ))}
         {hit.row.curve && line(hit.row.curve, '#176767', 2.2)}
         {query.curve && line(query.curve, '#bc3823', 2.1)}
@@ -177,7 +498,7 @@ export function Sync({
         {num(quantile(values, 0.75))} ha
       </p>
       {linked && (
-        <button aria-pressed={cursor === null} onClick={() => setCursor(null)}>
+        <button type="button" aria-pressed={cursor === null} onClick={() => setCursor(null)}>
           {t('Seguir reloj de ficha', 'Follow case clock', 'Seguir relógio da ficha')}
         </button>
       )}
