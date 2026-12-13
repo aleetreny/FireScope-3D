@@ -1,0 +1,47 @@
+# Consolidación de Fireline Atlas
+
+Registro de ejecución local, iniciado el 13 de diciembre de 2026. Ampliación de fuentes y funcionalidades congelada. Las evidencias voluminosas se guardan en `data/cache/consolidacion`, fuera de Git. No hay promoción a producción hasta completar las comprobaciones del candidato.
+
+| Hito | Condición de salida | Estado |
+|---|---|---|
+| 1. Referencia | Inventario, versión y edición contrastadas, censo, capturas y mediciones reproducibles | Comprobada |
+| 2. Pérdidas silenciosas | Fallos repetidos antes, recuperados después, sin recargar ni contaminar otra ficha | En curso |
+| 3. Decisiones | Paridad Python y cliente, cuatro modos, ocho estados, procedencia y cobertura de consumidores | Pendiente |
+| 4. Renderizado | Cámara y capas proyectadas, cobertura, desconexiones, recuperación y limpieza en el mismo lienzo | Pendiente |
+| 5. Sistema visual | Guía aprobada aplicada, catálogo, idiomas, teclado, táctil, contraste y cinco anchos | Pendiente |
+| 6. Verificación | Comprobación rápida y completa, edición íntegra, Chrome con 1.000 IDs o más y segunda semilla, comparación y proveedores | Pendiente |
+| 7. Entrega | Sin incidencias pendientes, presupuestos, reversión, candidato comprobado, promoción y prueba pública | Pendiente |
+
+## Referencia congelada
+
+- Raíz física del repositorio `fireline-atlas`, rama local `main`, revisión `76bd3ad59c8f55de0d4cccd434bf1fc2dea1015d`. Árbol seguido limpio al inicio. Se conservan aparte los archivos previos de diseño y auditoría. Sus originales permanecen intactos.
+- Compilación `data/cache/map-rounds/pages-76bd3ad59c8f55de0d4cccd434bf1fc2dea1015d` idéntica a dist al inicio. En producción, /?case=effis-14935 carga main-DDgT2lIk.js, la edición 07a2e0b3, cuatro detecciones y tres de confianza baja. La vista oculta en la previsualización se estabilizó al mostrarla. Incluir suspensión y reanudación en la matriz.
+- El SHA-256 del manifiesto local de datos es `aff568257dcc98566749a6697aa24d80c1c4ceffe800cd427681ec6ab816b8ac`, igual al pin de producción. Referencias en `reference/{revision,design.sha256,censo.csv,reproduce.json}`. El censo recalculado coincide byte por byte con el de diagnóstico.
+- 13.363.239 registros canónicos, 9.557 alias excluidos. Una relación entre registros no demuestra identidad física. 3.366 sin ubicación, 34.061 puntos, 2.718.493 perímetros, 10.607.319 secuencias (10.607.050 diarias, 28 horarias y 241 de mapas o anotaciones). 46.242 correcciones regionales, 811 recuperan contornos sin representación previa. Este recuento no valida cada píxel.
+
+## Incidencias y verificación pendiente
+
+| Clave | Síntoma y ejemplo | Causa y alcance a comprobar | Corrección y prueba |
+|---|---|---|---|
+| R1 | au-v4-20253 se convierte en punto al cortar correcciones | La excepción elimina geometría sin conservar evidencia del contorno esperado. Alcance potencial de 46.242 | Pendiente |
+| R2 | 21391187 de 2025 aparece como perímetro en la selección y pierde sus 12 días ante un fallo anual | Estado inferido del número de geometrías, lectura conjunta de activos independientes. 10.607.050 con varios días | Pendiente |
+| R3 | Losse pierde cuatro detecciones sin aviso | El cargador opcional confunde error y ausencia de perfil. 109.675 registros EFFIS | Pendiente |
+| R4 | Cambio entre effis-288821 y effis-19922, terreno incompleto | Comprobar que el estado de servicio no se hereda entre encuadres | Pendiente |
+
+## Mediciones iniciales
+
+`frontend/scripts/qa/benchmark.mjs` en Chrome. 5 repeticiones de 4 fichas (Losse, GlobFire 21391187, NSW 20253, pt-081) a 1440 × 900 y movimiento reducido. Cada contexto abre en frío y navega de nuevo con caché de transporte simulada por URL y rango. El interceptor sirve la aplicación y los datos reales, con imágenes y DEM de control y 40 ms de latencia por petición no reutilizada. No mide latencia de proveedores ni caché HTTP nativa. La vista útil requiere la cabecera de evidencia, la geometría requiere un objeto renderizado o máscara activa y el detalle exige cámara quieta, terreno e imágenes listos durante 300 ms. Se registra el comienzo de ese intervalo. El heap es el de JS antes de forzar recogida de basura, no la memoria de GPU. Tráfico medido como cuerpo servido sin cabeceras.
+
+| Medida, mediana / p95 | Frío | Reutilizado |
+|---|---|---|
+| Ficha, ms | 490 / 617 | 368 / 445 |
+| Geometría, ms | 538 / 721 | 416 / 549 |
+| Detalle, ms | 755 / 934 | 497 / 697 |
+| Solicitudes sin acierto | 84 / 113 | 0 / 1 |
+| Bytes | 4252466 / 5521750 | 0 / 2375 |
+| Heap, bytes | 50300525 / 95121961 | 92106562 / 157462841 |
+| p95 entre fotogramas, ms | 17 / 17 | 17 / 17 |
+
+Datos por visita en `reference/perf.json`, capturas de control en `reference/*.jpg`. Para cartografía con proveedores, conservar también las rondas reales anteriores en `data/cache/map-rounds`. Ver [mapa del sistema](ARQUITECTURA_ATLAS.md).
+
+La primera medición omitía el archivo separado de posiciones de FIRMS. Tras incorporar su espejo se repitió la tanda completa. La tabla corresponde a esa segunda tanda. En la referencia fallan 8 de 14 ensayos de recuperación, incluidos búsqueda y selección. El bloqueo del índice rápido por sí solo sí conserva los doce días. Evidencia en `reference/recovery.json`.
