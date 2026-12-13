@@ -141,3 +141,6 @@
 .ev-jump button:has(~button) { background:transparent; color:var(--ink); border-color:var(--line); }
 .ev-jump button:hover { background:var(--ink-2); color:white; }
 .fa-psheet .ev-jump button { min-height:38px; font-size:12.5px; }
+.ev-summary .ev-file {display:flex; justify-content:space-between; align-items:center; width:100%; color:#8b3218; padding:8px 0 1px; font-size:11.5px; font-weight:600; }
+.ev-file:hover {text-decoration:underline}
+.ev-file span {font-size:15px}

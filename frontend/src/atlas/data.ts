@@ -384,15 +384,20 @@ export const haShort = (ha: number) =>
 export const short = (v: number) =>
   v >= 1e6 ? (v / 1e6).toFixed(v >= 1e7 ? 0 : 1) + 'M' : v >= 1e4 ? Math.round(v / 1e3) + 'k' : v >= 1000 ? (v / 1e3).toFixed(1) + 'k' : String(Math.round(v))
 const names = new Intl.DisplayNames('en', { type: 'region' })
-export const country = (c: string) => (/^[A-Z]{2}$/.test(c) && c !== 'ZZ' ? (names.of(c) ?? c) : c === 'ZZ' ? 'Unassigned' : c)
+const translated = { es: new Intl.DisplayNames('es',{type:'region'}), pt: new Intl.DisplayNames('pt',{type:'region'}) }
+export function country(c:string, locale='en') {
+  if(c==='ZZ')return locale==='es'?'Sin asignar':locale==='pt'?'Por atribuir':'Unassigned'
+  const labels=locale==='en' ? names : locale==='es' ? translated.es : translated.pt
+  return /^[A-Z]{2}$/.test(c) ? labels.of(c) ?? c : c
+}
 export const plain = (s: string) =>
   s
     .normalize('NFD')
     .replace(/[̀-ͯ]/g, '')
     .toLowerCase()
-export function when(s: string) {
-  if (!s || s.length < 10 || !Number.isFinite(Date.parse(s))) return s || 'Undated'
-  const day = new Date(s).toLocaleDateString('en-GB', {
+export function when(s: string, locale = 'en') {
+  if (!s || s.length < 10 || !Number.isFinite(Date.parse(s))) return s || (locale === 'es' ? 'Sin fecha' : locale === 'pt' ? 'Sem data' : 'Undated')
+  const day = new Date(s).toLocaleDateString(locale === 'en' ? 'en-GB' : locale, {
     day: 'numeric',
     month: 'short',
     year: 'numeric',
@@ -400,10 +405,10 @@ export function when(s: string) {
   })
   return s.includes('T') ? day + ' · ' + new Date(s).toISOString().slice(11, 16) + ' UTC' : day
 }
-export const range = (r: Entry) =>
+export const range = (r: Entry, locale = 'en') =>
   !r.end || r.start.slice(0, 10) === r.end.slice(0, 10)
-    ? when(r.start.slice(0, 10))
-    : when(r.start.slice(0, 10)) + ' – ' + when(r.end.slice(0, 10))
+    ? when(r.start.slice(0, 10), locale)
+    : when(r.start.slice(0, 10), locale) + ' – ' + when(r.end.slice(0, 10), locale)
 export const kindOf = (r: Entry): Kind => (r.incident || r.steps > 1 ? 'replay' : r.steps ? 'perimeter' : 'point')
 export const year = (r: Entry) => Number(r.start.slice(0, 4))
 

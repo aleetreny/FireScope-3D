@@ -10,6 +10,16 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const pin = JSON.parse(readFileSync(join(root, '../infra/data-base.json'), 'utf8'))
 const evidence = JSON.parse(readFileSync(join(root, 'src/atlas/evidence-index.json'), 'utf8'))
 if (pin.manifestSha256 !== evidence.pin) throw Error('Regenerate evidence masks for the pinned atlas')
+// The calendar histograms and quartiles must be regenerated together with the archive.
+if (pin.manifestSha256 !== 'aff568257dcc98566749a6697aa24d80c1c4ceffe800cd427681ec6ab816b8ac')
+  throw Error('Regenerate dossier statistics for the current edition')
+for (const [name, hash] of Object.entries({
+  'area-reference.json':'b3446fd91560d13adbc3312cf268d25be1ae23290bc926bc4df228fa9b2dd5e7',
+  'burn-window.json':'d9b51aab91ec32c35e83eedfdc2ced55cf784069e982534a7f5ff4cbbbf96332',
+})) {
+  if (createHash('sha256').update(readFileSync(join(root, 'src/modules/dossier', name))).digest('hex') !== hash)
+    throw Error('Dossier data mismatch for '+name)
+}
 const indexes = join(root, 'public/evidence')
 for (const name of ['revisit.csv','timing.csv','composite.csv','acquisitions.csv','dates.csv','masks.csv']) {
   if (createHash('sha256').update(readFileSync(join(indexes,name))).digest('hex') !== evidence.reviewFiles[name])

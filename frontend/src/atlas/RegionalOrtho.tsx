@@ -8,6 +8,8 @@ import { stagePhoto, visiblePhoto, type PhotoState } from './map/photo'
 import { orthoStore, type Engine } from './map/engine'
 import type { Base } from './map/style'
 import type { Entry } from './data'
+import { translate } from '../i18n/field'
+import type { Locale } from '../contracts/atlasV2'
 import './regional-ortho.css'
 
 export interface OrthoRegion {
@@ -156,7 +158,8 @@ export function useRegionalOrtho() {
 
 // ---------- map layer ----------
 
-export function RegionalOrtho({ engine, entry, base }: { engine: Engine; entry: Entry; base: Base }) {
+export function RegionalOrtho({ engine, entry, base, locale = 'en' }: { engine: Engine; entry: Entry; base: Base; locale?: Locale }) {
+  const t=translate(locale)
   const region = orthoRegionFor(entry)
   const s = usePhoto()
   const photos = useSyncExternalStore(engine.photos.subscribe, engine.photos.get)
@@ -219,11 +222,12 @@ export function RegionalOrtho({ engine, entry, base }: { engine: Engine; entry: 
   const regional = current !== 'off' && current !== 'away' && current !== 'below'
   const spanish = photos.pnoa !== 'off' && photos.pnoa !== 'below' && photos.pnoa !== 'away'
   const status = regional ? current : spanish ? photos.pnoa : photos.sat
-  const label = regional ? 'Orthophoto' : spanish ? 'PNOA' : 'Satellite mosaic'
-  const message = status === 'loading' ? `Loading ${label === 'PNOA' ? label : label.toLowerCase()}…`
-    : status === 'refining' ? 'Loading finer detail…'
-    : status === 'limited' ? `${label} · limited detail`
-    : status === 'failed' ? `${label} unavailable` : ''
+  const label = regional ? t('Ortofoto','Orthophoto','Ortofoto') : spanish ? 'PNOA' : t('Mosaico satelital','Satellite mosaic','Mosaico de satélite')
+  const subject = label === 'PNOA' ? label : label.toLowerCase()
+  const message = status === 'loading' ? t('Cargando ','Loading ','A carregar ')+subject+'…'
+    : status === 'refining' ? t('Cargando detalle…','Loading finer detail…','A carregar detalhe…')
+    : status === 'limited' ? label+t(' · detalle limitado',' · limited detail',' · detalhe limitado')
+    : status === 'failed' ? label+t(' sin servicio',' unavailable',' indisponível') : ''
   if (!credit && !message) return null
   return createPortal(
     <>

@@ -12,6 +12,8 @@ Fireline Atlas helps wildfire analysts, researchers and instructors study histor
 
 ### Reconstruct, check and compare
 
+[Read the scientific record for Covilhã](https://fireline-atlas.pages.dev/?case=pt-081&tool=dossier) to inspect each capture, compare the footprint with a local land-cover sample and check which monthly VIIRS burn dates fall outside the record. [Laza](https://fireline-atlas.pages.dev/?case=effis-209585&tool=dossier) illustrates the week before the first EFFIS map. [Methods](https://fireline-atlas.pages.dev/methods.html#observation-calendar) · [Product priorities and acceptance criteria in Spanish](docs/PRODUCTO.md)
+
 Open a record and select one of the eight research tools. The map stays on the same terrain while the evidence changes. The globe also links directly to the Larouco case for exploring Copernicus maps, comparing fires and testing models.
 
 For an example of why publication order matters, open [Ourense at 22:30 UTC on 26 August](https://aleetreny.github.io/fireline-atlas/?case=ourense&clock=delivery&time=2025-08-26T22%3A30%3A00Z). The fourth available map was number eight by capture order. Switch clocks to see how later deliveries fill the gaps.

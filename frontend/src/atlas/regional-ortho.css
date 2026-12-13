@@ -44,3 +44,6 @@
 @media (max-width: 760px) {
   .fa-rortho-status { top: 89px; left: 10px; font-size: 10px; }
 }
+
+/* The scene and illustration occupy two more lines under the date. */
+.fa.phone .fa-stage:has(.fa-scene-date, .fa-fx-note) .fa-rortho-status {top:148px;}

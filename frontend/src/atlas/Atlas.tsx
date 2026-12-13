@@ -224,13 +224,16 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
     document.title = (row?.entry ? row.entry.name + ' · ' : '') + 'Fireline Atlas · Wildfire history in 3D'
   }, [row])
 
+  const lang = q.get('lang')
+  const locale = lang === 'es' || lang === 'pt' ? lang : 'en'
+  const t = translate(locale)
   const [copied, copy] = useState('')
   const share = async () => {
     try {
       await navigator.clipboard.writeText(location.href)
-      copy('Link copied')
+      copy(t('Enlace copiado','Link copied','Ligação copiada'))
     } catch {
-      copy('Copy the address bar')
+      copy(t('Copia la dirección del navegador','Copy the address bar','Copie o endereço do navegador'))
     }
     setTimeout(() => copy(''), 2400)
   }
@@ -252,40 +255,41 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
         <span className="tb-sep" />
         {inCase ? (
           <>
-            <button className="fa-backbtn" onClick={back} aria-label="Back to the atlas">
+            <button className="fa-backbtn" onClick={back} aria-label={t('Volver al atlas','Back to the atlas','Voltar ao atlas')}>
               <span aria-hidden="true">←</span> {phone ? '' : 'Atlas'}
             </button>
             <div className="fa-case-title">
-              <b>{entry?.name ?? (selected?.error ? 'Record unavailable' : 'Opening…')}</b>
+              <b>{entry?.name ?? (selected?.error ? t('Ficha no disponible','Record unavailable','Ficha indisponível') : t('Abriendo…','Opening…','A abrir…'))}</b>
               {entry && !phone && !separateClock && (
                 <span className="tb-meta">
-                  {entry.collection !== 'spain' && entry.country ? country(entry.country) + ' · ' : ''}
-                  {range(entry)}
+                  {entry.collection !== 'spain' && entry.country ? country(entry.country,locale) + ' · ' : ''}
+                  {range(entry,locale)}
                 </span>
               )}
             </div>
           </>
         ) : (
-          ready && <Search go={go} open={open} phone={phone} lang={q.get('lang')}
+          ready && <Search go={go} open={open} phone={phone} lang={lang}
             key={evidenceMask(q) ? ['evidence','layers','sources','year','gy','country','min'].map(k=>q.get(k)).join('|') : ''}
             scope={evidenceMask(q) ? parseLayers(q, phone).join(',') : undefined} />
         )}
         <div className="tb-right">
           {entry && !phone && !unlocated && !separateClock && (
-            <button className="tb-menu fa-feature" onClick={() => go({tool: 'vision'}, true)} title="Analyze your own footage here, without uploading it">
+            <button className="tb-menu fa-feature" onClick={() => go({tool: 'vision'}, true)} title={t('Analiza tu vídeo en este dispositivo, sin subirlo','Analyze your own footage here, without uploading it','Analise o vídeo neste dispositivo, sem o enviar')}>
               <Icon name="video" />
-              {q.get('lang') === 'es' ? 'Analizar vídeo local' : q.get('lang') === 'pt' ? 'Analisar vídeo local' : 'Analyze local video'}
+              {t('Analizar vídeo local','Analyze local video','Analisar vídeo local')}
             </button>
           )}
-          <button className="tb-menu" onClick={share} aria-label="Share this view">
-            <Icon name="share" /> {phone ? '' : copied || 'Share'}
+          <button className="tb-menu" onClick={share} aria-label={t('Compartir esta vista','Share this view','Partilhar esta vista')}>
+            <Icon name="share" /> {phone ? '' : copied || t('Compartir','Share','Partilhar')}
           </button>
-          <a className="tb-menu" href="./methods.html#atlas" aria-label="Methods and sources">
-            <Icon name="info" /> {phone ? '' : 'Methods'}
+          {phone && copied && <span className="fa-copy-status" role="status">{copied}</span>}
+          <a className="tb-menu" href="./methods.html#atlas" aria-label={t('Métodos y fuentes','Methods and sources','Métodos e fontes')}>
+            <Icon name="info" /> {phone ? '' : t('Métodos','Methods','Métodos')}
           </a>
         </div>
       </header>
-      {unlocated && <Suspense fallback={null}><WithoutLocation key={entry.id} go={go} entry={entry} locale={q.get('lang') === 'pt' ? 'pt' : q.get('lang') === 'es' ? 'es' : 'en'} /></Suspense>}
+      {unlocated && <Suspense fallback={null}><WithoutLocation key={entry.id} go={go} entry={entry} locale={locale} /></Suspense>}
       <div hidden={!!unlocated} style={unlocated?{display:'none'}:undefined} className={'fa-main' + (inCase ? ' case' : '') + (separateClock ? ' standalone-clock' : '')}>
         <div className="fa-left">
           <div className="fa-stage">
@@ -296,8 +300,8 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
               </div>
             )}
             {status && (status.imagery === 'fallback' || status.vector === 'fallback') && (
-              <div className="fa-offline" role="status" title="A live basemap service did not answer. Archived terrain and imagery are used where available.">
-                {phone?'Offline basemap':'Offline basemap · Natural Earth'}
+              <div className="fa-offline" role="status" title={t('Un servicio cartográfico no responde. Se usan los datos archivados disponibles.','A live basemap service did not answer. Archived terrain and imagery are used where available.','Um serviço cartográfico não responde. São usados os dados arquivados disponíveis.')}>
+                {t('Mapa de reserva','Offline basemap','Mapa de reserva')}{!phone && ' · Natural Earth'}
               </div>
             )}
             {engine && ready && !inCase && <World engine={engine} q={q} go={go} open={open} ready={ready} />}

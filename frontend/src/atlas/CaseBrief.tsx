@@ -113,5 +113,8 @@ export function CaseBrief({series,locale,firms,passes,paired,thermal,onMap,onMin
       </>}
       {!focus && !passes && !onScene && <button onClick={onFile}>{t('Consultar expediente','Read case file','Consultar dossiê')} →</button>}
     </div>
+    {(focus || passes || onScene) && <button className="ev-file" onClick={onFile}>
+      {t('Leer el expediente científico','Read the scientific record','Ler o dossiê científico')} <span aria-hidden>→</span>
+    </button>}
   </section>
 }

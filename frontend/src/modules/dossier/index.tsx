@@ -1,8 +1,13 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { SECTIONS, type CaseToolsProps, type Dossier, type Locale, type Fact, type SectionId } from '../../contracts/atlasV2'
 import { useDossier } from './record'
 import { json } from '../../atlas/data'
 import { downloadCsv } from '../../lib/ui'
+import { Chronology, Monthly, DateNotice } from './Chronology'
+import { AreaReference, Landscape, FollowUp, LandCover, coverName } from './Context'
+import { areaGroup, burnWindows, seriesFor, withArea, withReading, vegetationKeys } from './reading'
+import reference from './area-reference.json'
+import burnRegistry from './burn-window.json'
 import './style.css'
 
 const words = {
@@ -13,12 +18,39 @@ const words = {
 const language=(l:Locale)=>(en:string,es:string,pt:string)=>({en,es,pt})[l]
 const readable=(k:string)=>k.replace(/_/g,' ').replace(/([a-z])([A-Z])/g,'$1 $2').replace(/^./,c=>c.toUpperCase())
 const captions:Record<string,[string,string,string]>={
+  areaGroupN:['Records with positive area','Registros con superficie positiva','Registos com área positiva'],
+  areaGroupQ1:['Area · first quartile','Área · primer cuartil','Área · primeiro quartil'],
+  areaGroupMedian:['Area · median','Área · mediana','Área · mediana'],
+  areaGroupQ3:['Area · third quartile','Área · tercer cuartil','Área · terceiro quartil'],
+  modisAndFirmsDays:['Days with MODIS dates and FIRMS','Días con fechas MODIS y FIRMS','Dias com datas MODIS e FIRMS'],
+  modisOnlyDays:['Days with MODIS dates only','Días solo con fechas MODIS','Dias só com datas MODIS'],
+  firmsOnlyDays:['Days with FIRMS only','Días solo con FIRMS','Dias só com FIRMS'],
+  firmsActiveDays:['Days with detections','Días con detecciones','Dias com deteções'],
+  firmsWindowDays:['FIRMS query window','Ventana de consulta FIRMS','Janela de consulta FIRMS'],
+  viirsValidCentres:['Valid land cells','Celdas terrestres válidas','Células terrestres válidas'],
+  viirsBefore:['VIIRS before record dates','VIIRS antes del intervalo','VIIRS antes do intervalo'],
+  viirsWithin:['VIIRS within record dates','VIIRS dentro del intervalo','VIIRS dentro do intervalo'],
+  viirsAfter:['VIIRS after record dates','VIIRS después del intervalo','VIIRS depois do intervalo'],
+  ghsl2020:['GHSL · reference cell (2020)','GHSL · celda de referencia (2020)','GHSL · célula de referência (2020)'],
+  worldpop2020:['WorldPop · reference cell (2020)','WorldPop · celda de referencia (2020)','WorldPop · célula de referência (2020)'],
+  beforeMedianNBR:['NBR before','NBR anterior','NBR anterior'],
+  afterMedianNBR:['NBR after','NBR posterior','NBR posterior'],
+  followUpMedianNBR:['NBR follow-up','NBR de seguimiento','NBR de seguimento'],
   footprintMin:['Lowest sampled elevation','Cota mínima muestreada','Cota mínima amostrada'],
   footprintMax:['Highest sampled elevation','Cota máxima muestreada','Cota máxima amostrada'],
   footprintMean:['Mean elevation in footprint','Altitud media en el perímetro','Altitude média no perímetro'],
   gridSpacing:['Approx. grid spacing','Paso de malla aproximado','Espaçamento aproximado da grelha'],
   gridCentres:['Grid centres in footprint','Centros de celda en el perímetro','Centros de célula no perímetro'],
   terrariumZoom:['Terrarium tile zoom','Nivel de tesela Terrarium','Nível do mosaico Terrarium'],
+  fwiMax:['Maximum daily FWI','Máximo diario de FWI','Máximo diário de FWI'],
+  gediShots:['Valid GEDI shots','Pulsos GEDI válidos','Pulsos GEDI válidos'],
+  knownPixels:['Outline · known pixels','Huella · píxeles clasificados','Perímetro · píxeis classificados'],
+  wcValid:['Window · valid cells','Ventana · celdas válidas','Janela · células válidas'],
+  max_temperature_2m:['Max temperature at 2 m','Temperatura máxima a 2 m','Temperatura máxima a 2 m'],
+  min_relative_humidity_2m:['Min relative humidity at 2 m','Humedad relativa mínima a 2 m','Humidade relativa mínima a 2 m'],
+  max_wind_speed_10m:['Max wind at 10 m','Viento máximo a 10 m','Vento máximo a 10 m'],
+  catalogueStart:['Catalogue start','Inicio de catálogo','Início do catálogo'],
+  catalogueEnd:['Catalogue end','Fin de catálogo','Fim do catálogo'],
   fwiStart:['First-day fire weather index','Índice meteorológico de incendios del primer día','Índice meteorológico de incêndio no primeiro dia'],
   sm_surface:['Surface soil moisture','Humedad superficial del suelo','Humidade superficial do solo'],
   sm_rootzone:['Root-zone soil moisture','Humedad del suelo en la zona radicular','Humidade na zona radicular'],
@@ -100,7 +132,7 @@ function Reports({id,locale}:{id:string;locale:Locale}){
   </div>
 }
 
-type FileProps = Pick<CaseToolsProps,'dossier'|'entry'|'locale'|'go'|'steps'|'seek'>
+type FileProps = Pick<CaseToolsProps,'dossier'|'entry'|'locale'|'go'|'steps'|'seek'|'profile'> & { step?:number }
 export function WithoutLocation({entry,locale,go}:Pick<FileProps,'entry'|'locale'|'go'>) {
   const t=language(locale)
   const d=useDossier({entry,steps:[],hotspots:[]},true)
@@ -109,29 +141,69 @@ export function WithoutLocation({entry,locale,go}:Pick<FileProps,'entry'|'locale
     <File entry={entry} locale={locale} go={go} dossier={d} steps={[]} seek={()=>{}}/>
   </div>
 }
-export default function File({dossier:d,entry,locale,go,steps,seek}:FileProps) {
+export default function File({dossier:raw,entry,locale,go,steps,seek,step,profile}:FileProps) {
   const t=language(locale)
   const [filter,setFilter]=useState('')
-  const [showAll,toggle]=useState(false)
+  const [showAll,toggle]=useState<boolean>()
+  const search=useRef<HTMLInputElement>(null)
+  const series=useMemo(()=>seriesFor(entry,steps,profile),[entry,steps,profile])
+  const group=useMemo(()=>raw && areaGroup(raw,reference),[raw])
+  const windows=useMemo(()=>raw ? burnWindows(raw,burnRegistry) : [],[raw])
+  const d=useMemo(()=>raw && withArea(withReading(raw,series,windows),group),[raw,series,windows,group])
+  useLayoutEffect(()=>{
+    if(document.activeElement===search.current) search.current?.scrollIntoView({block:'nearest'})
+  },[filter])
   if(!d) return null
   const count=SECTIONS.filter(id=>d.sections[id].facts.length).length
+  const hasReading=!!(series || group || windows.length || d.sections.recovery.facts.length || d.sections.weather.facts.length)
   const source=(id:string)=>d.sources.find(x=>x.id===id)
   const additional=!['Full case file unavailable. Reopen to retry.','Loading additional sources…'].includes(d.sections.quality.reason ?? '')
   const anyLink=d.links.length>0
-  const describe=(k:string)=>captions[k]?t(...captions[k]):readable(k)
+  const describe=(k:string)=>{
+    if(captions[k])return t(...captions[k])
+    const wc=k.match(/^(wcWindow|worldcover)_(\d+)$/)
+    if(wc && vegetationKeys[+wc[2]]) {
+      const view=wc[1]==='wcWindow'?t('Window','Ventana','Janela'):t('Display grid','Rejilla visual','Grelha visual')
+      return view+' · '+coverName(vegetationKeys[+wc[2]],locale)
+    }
+    return coverName(readable(k),locale)
+  }
   const title=(k:SectionId)=>words[locale][SECTIONS.indexOf(k)]
   const find=filter.trim().toLocaleLowerCase()
   const heading={reported:t('Reported','Publicado','Publicado'),derived:t('Calculated','Calculado','Calculado'),estimated:t('Estimate','Estimación','Estimativa'),simulated:t('Simulation','Simulación','Simulação')}
   const matching=SECTIONS.filter(id=>!find || [title(id),id,...d.sections[id].facts.map(f=>[describe(f.key),readable(f.key),f.value,source(f.source)?.title].join(' '))].join(' ').toLocaleLowerCase().includes(find))
   return <section className="fd" data-rich={additional}>
-    <div className="fd-line"><strong>{entry.name}</strong><span>{count}/14</span></div>
-    <p>{t('Sections with evidence. Retrospective file, including later updates.','Apartados con evidencia. Expediente retrospectivo con actualizaciones posteriores.','Secções com dados. Dossiê retrospetivo com atualizações posteriores.')}</p>
-    {!additional && <p role="status">{d.sections.quality.reason}</p>}
+    <header className="fd-header">
+      <strong>{entry.name}</strong>
+      <div className="fd-origin">{entry.year ? entry.year+' / ' : ''}{entry.id}</div>
+      <p>{t('Includes later observations.','Incluye observaciones posteriores.','Inclui observações posteriores.')}</p>
+      {hasReading && !find && <button className="fd-skip" onClick={()=>{search.current?.focus({preventScroll:true});search.current?.scrollIntoView({block:'center'})}}>
+        {t('Measurements and sources','Medidas y fuentes','Medições e fontes')} ↓
+      </button>}
+    </header>
+    {!additional && <p role="status">{d.sections.quality.reason?.startsWith('Loading')?
+      t('Checking additional sources…','Comprobando fuentes adicionales…','A verificar fontes adicionais…'):
+      t('Only local data available. Reopen to retry.','Solo hay datos locales. Vuelve a abrir para reintentar.','Apenas dados locais. Reabra para tentar novamente.')}</p>}
+    <div hidden={!!find}>
+      <DateNotice d={d} locale={locale}/>
+      {series && <Chronology key={d.id} series={series} locale={locale} seek={seek} step={step}/>}
+      {entry.collection==='effis' && profile?.firms===null && <p className="fd-caveat">
+        {t('Incomplete FIRMS coverage. No detection count is available.','Cobertura FIRMS incompleta. Se desconoce el número de detecciones.','Cobertura FIRMS incompleta. Desconhece-se o número de deteções.')}
+      </p>}
+      {group && <AreaReference g={group} locale={locale}/>}
+      {windows.length>0 && <Monthly windows={windows} d={d} locale={locale}/>}
+      <Landscape d={d} locale={locale}/>
+      <LandCover d={d} locale={locale}/>
+      <FollowUp d={d} locale={locale}/>
+      {hasReading && <a className="fd-method" href="./methods.html#observation-calendar" target="_blank" rel="noreferrer">{t('How to read these measurements','Cómo leer estas medidas','Como ler estas medições')} ↗</a>}
+    </div>
+    <div className="fd-line fd-catalog"><strong>{t('Measurements and sources','Medidas y fuentes','Medições e fontes')}</strong>
+      <small>{count}/14 {t('sections with data','apartados con datos','secções com dados')}</small></div>
     <div className="fd-exports">
       <button onClick={()=>save(d)}>JSON ↓</button><button onClick={()=>csv(d)}>CSV ↓</button>
       <button onClick={()=>toggle(!showAll)}>{showAll?t('Collapse','Contraer','Fechar'):t('Expand all','Desplegar todo','Expandir')}</button>
     </div>
-    <input type="search" value={filter} onChange={e=>setFilter(e.target.value)} placeholder={t('Find a measurement or source','Buscar una medida o fuente','Procurar medidas ou fontes')} aria-label={t('Find evidence','Buscar evidencias','Procurar dados')}/>
+    <input ref={search} type="search" value={filter} onChange={e=>setFilter(e.target.value)} placeholder={t('Find a measurement or source','Buscar una medida o fuente','Procurar medidas ou fontes')} aria-label={t('Find evidence','Buscar evidencias','Procurar dados')}/>
     {anyLink && !find && <details className="fd-links">
       <summary>{t('Related records','Registros relacionados','Registos relacionados')} · {d.links.length}</summary>
       <p>{t('Overlap alone cannot identify a fire.','El solapamiento por sí solo no identifica el incendio.','A sobreposição por si só não identifica o incêndio.')}</p>
@@ -148,9 +220,14 @@ export default function File({dossier:d,entry,locale,go,steps,seek}:FileProps) {
       const {facts,status,reason}=d.sections[id]
       const counts=facts.length
       const reports=id==='response' && facts.some(f=>f.key==='situation_reports' && /ics$/.test(f.source))
-      return <details key={id} data-section={id} open={showAll||!!find||id==='geometry'||reports}>
+      return <details key={id} data-section={id} open={!!find || (showAll ?? (id==='geometry'||reports))}>
         <summary><span>{title(id)}</span><span className={counts?'fd-count':''}>{counts||'—'}</span></summary>
         <small>{describe(status)}{reason?' · '+reason:''}</small>
+        {id==='exposure' && facts.some(f=>f.key==='ghsl2020'||f.key==='worldpop2020') && <p className="fd-grid-note">
+          {t('GHSL and WorldPop estimate population in separate 2020 grid cells. Do not add them or infer people affected.',
+            'GHSL y WorldPop estiman población en celdas distintas de 2020. No se suman ni indican personas afectadas.',
+            'GHSL e WorldPop estimam população em células distintas de 2020. Não se somam nem indicam pessoas afetadas.')}
+        </p>}
         {reports && <Reports id={entry.id} locale={locale}/>}
         {facts.map((f,i)=>{
           const s=source(f.source)

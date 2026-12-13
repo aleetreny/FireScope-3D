@@ -21,3 +21,67 @@
 .fd-ics {padding:9px;background:var(--panel);border-radius:6px;margin:8px 0}
 .fd-ics button {margin-top:6px}
 .fd-unlocated {padding:16px max(12px,calc((100% - 680px)/2)); font-size:13px;overflow-y:auto;background:var(--panel);color:var(--ink)}
+
+/* The paired calendar and the area ruler use the same ink, mineral and
+   ember as the two outlines on the atlas. The cursor marks a date. */
+.fd { --fd-mineral:#356372; --fd-ember:#a43d1c; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
+.fd-header { padding-bottom:10px; }
+.fd-header strong {display:block; font-size:17px; letter-spacing:-.025em; }
+.fd .fd-skip,.fd .fd-seek,.fd-method { background:none; border:none; line-height:1.4; font-size:11.5px; font-weight:600; padding:4px 0; color:#8b3218; }
+.fd .fd-skip:hover,.fd .fd-seek:hover,.fd-method:hover { text-decoration:underline; }
+.fd-origin {font:500 10.5px/1.4 var(--mono); color:var(--muted); margin:4px 0; }
+.fd-reading {display:block; border-top:1px solid var(--line); padding:12px 0; }
+.fd-reading h3 {font:650 14px/1.25 'Inter Variable',sans-serif; color:var(--ink); margin:0 0 7px; letter-spacing:-.02em; }
+.fd-reading b {font-weight:650;color:var(--ink)}
+.fd-reading p {font-size:12px;line-height:1.45}
+.fd-reading small {color:var(--muted); font-size:11px; line-height:1.47}
+.fd-readout,.fd-ends,.fd-measure,.fd-cursor,.fd-split {display:flex; align-items:baseline; justify-content:space-between; gap:3px 6px;}
+.fd-measure {padding:3px 0; font-size:11.5px; color:var(--ink-2);}
+.fd-measure b,.fd-readout b,.fd-split b {font:600 11.5px/1.5 var(--mono);white-space:nowrap}
+.fd-readout {margin:9px 0 3px; flex-wrap:wrap; font-size:11.5px;}
+.fd-readout i {display:inline-block; width:8px; height:8px; margin-right:4px; background:var(--fd-mineral);}
+.fd-readout .heat {background:var(--fd-ember)}
+.fd .fd-trace {position:relative; margin:3px 0;}
+.fd-trace svg,.fd-area svg {display:block; width:100%;height:auto}
+.fd .fd-trace input {position:absolute; inset:0; margin:0; height:100%; cursor:ew-resize; opacity:0; touch-action:pan-y;}
+.fd-trace:focus-within {outline:2px solid var(--fd-mineral);outline-offset:2px;}
+.fd-ends {font-size:10.5px; color:var(--muted); margin:0 0 6px;}
+.fd-cursor {align-items:center;}
+.fd-cursor output {text-align:center; font:600 11px/1.35 var(--mono); margin:auto}
+.fd-cursor button {font:500 20px/1 var(--mono); width:31px; height:30px; padding:0;}
+.fd-cursor button:disabled {opacity:.35}
+.fd .fd-seek {display:block;margin:3px auto}
+.fd-area .fd-readout {margin-bottom:0}
+.fd-area svg {margin:2px 0}
+.fd-month {margin:9px 0;}
+.fd-month .fd-line b {margin:0;font:600 11.5px/1.5 'Inter Variable',sans-serif;}
+.fd-segments {display:flex;height:9px;margin:4px 0}
+.fd-segments i {background:repeating-linear-gradient(-45deg,#af9f89 0 2px, #e3dbce 2px 4px);}
+.fd-segments i:nth-child(2) {background:var(--fd-ember);}
+.fd-segments i:last-child {background:var(--fd-mineral);}
+.fd-split {font-size:11px; flex-wrap:wrap;}
+.fd-split span:nth-child(2),.fd-split span:nth-child(2) b,.fd .fd-caveat {color:#8b3218; font-weight:600;}
+.fd .fd-catalog {border-top:1px solid var(--line);margin-top:10px;padding-top:14px;}
+.fd .fd-catalog small {margin:0;}
+.fd .fd-grid-note {font-size:11px;}
+.fd .fd-origin+.fd-measure,.fd-reading small+.fd-origin {margin-top:8px;}
+.fd .fd-exports {flex-wrap:wrap}
+.phone .fd .fd-skip,.phone .fd .fd-seek,.phone .fd-cursor button {min-height:35px}
+
+.fd .fd-current {display:block; margin:6px 0; text-align:center; color:var(--fd-mineral); font-size:11.5px; font-weight:600;}
+.fd .fd-dates {white-space:nowrap;}
+.fd aside.fd-caveat {font-size:11.5px; padding:8px 0; border-top:1px solid var(--line); color:#873914;}
+.fd aside.fd-caveat div {color:var(--ink); margin-block:3px;}
+.fd-month .fd-line b::first-letter {text-transform:uppercase;}
+.fa-psheet .fd-header strong {display:none;}
+.fa-psheet .fd-header {display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:0 6px; padding-bottom:5px;}
+.fa-psheet .fd-header p {order:-1; width:100%; margin:0;}
+.fa-psheet .fd-header .fd-origin {min-width:0; max-width:100%;}
+.fd-land {width:100%;margin-block:6px;border-collapse:collapse;font-size:11.5px;}
+.fd-land th,.fd-land td {padding:4px 0;border-bottom:1px solid var(--line);text-align:right;}
+.fd-land th:first-child {text-align:left;max-width:110px;}
+.fd-land thead th {color:var(--muted);font-weight:500;}
+.fd-land tbody th {font-weight:500;color:var(--ink-2);}
+.fd-land td {font:500 11.5px var(--mono);white-space:nowrap;padding-left:5px;}
+.fd-land tbody tr:first-child td {font-weight:700;color:var(--fd-mineral);}
+.fd-land tr:last-child > * {border-bottom:0;}

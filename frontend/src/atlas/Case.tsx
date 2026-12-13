@@ -788,7 +788,7 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
   }, [separateClock])
   // regional orthophotos (Portugal, France, United States) live as long as the record is open
   return data && !separateClock ? <>
-    <RegionalOrtho engine={engine} entry={data.entry} base={base ?? 'satellite'} />
+    <RegionalOrtho locale={localeFrom(q)} engine={engine} entry={data.entry} base={base ?? 'satellite'} />
     <SatelliteOverlay engine={engine} entry={data.entry} frame={data.frame} key={data.entry.id} />
   </> : null
 }
@@ -1051,7 +1051,7 @@ function Stage({ engine, locale, reference, contrast }: { engine: Engine; locale
               {mapCaption(data,k,delivery,locale)}
             </span>
           ) : (
-            <span className="pill">{data.steps.length ? t('Perímetro único', 'One mapped perimeter', 'Perímetro único') + ' · ' + range(data.entry) : t('Solo ubicación, sin perímetro','Location only · no outline published','Só localização, sem perímetro')}</span>
+            <span className="pill">{data.steps.length ? t('Perímetro único', 'One mapped perimeter', 'Perímetro único') + ' · ' + range(data.entry, locale) : t('Solo ubicación, sin perímetro','Location only · no outline published','Só localização, sem perímetro')}</span>
           )}
           {reference && data.entry.collection === 'world' && !compare && (
             <ReferenceOverlay key={data.entry.year + '/' + data.entry.id + '/' + reference}
@@ -1069,8 +1069,8 @@ function Stage({ engine, locale, reference, contrast }: { engine: Engine; locale
           )}
           {photo ? <button className="pill fa-scene-date" onClick={() => choosePhoto()}>{photo.scene.platform} · {photo.scene.time.slice(0,10)} ×</button> : sceneShown ? (
             <span className="pill fa-scene-date" title={visibleScene?.products?.join(', ')}>
-              {satellite(visibleScene)}{!(afterOn && after?.date) && (scene?.dates?.length ?? 0) > 1 ? ' composite · to ' : ' · '}
-              {when(visibleScene!.date!)} · {afterOn && after?.date ? 'after' : scene?.relation === 'reference' ? 'reference scene' : 'before the fire'}
+              {satellite(visibleScene)}{!(afterOn && after?.date) && (scene?.dates?.length ?? 0) > 1 ? t(' compuesto · hasta ', ' composite · to ', ' composto · até ') : ' · '}
+              {when(visibleScene!.date!, locale)} · {afterOn && after?.date ? t('después','after','depois') : scene?.relation === 'reference' ? t('referencia','reference scene','referência') : t('antes','before the fire','antes')}
             </span>
           ) : null}
         </div>
@@ -1862,7 +1862,7 @@ function Single({ data, phone, engine, locale }: { data: Data; phone: boolean; e
             <div className="l">{prof?.perimeterM != null ? t('Perímetro geodésico','Geodesic perimeter','Perímetro geodésico') : t('Longitud del contorno','Perimeter of the outline','Comprimento do contorno')}</div>
           </div>
           <div>
-            <div className="v fa-v-date">{prof?.first ? published(prof.first, true) : range(e)}</div>
+            <div className="v fa-v-date">{prof?.first ? published(prof.first, true, locale) : range(e, locale)}</div>
             <div className="l">{e.collection === 'world' ? 'MODIS burn dates' : e.collection === 'effis' ? (prof?.first ? isMidnight(prof.first) ? t('Primer mapa EFFIS','First EFFIS map','Primeiro mapa EFFIS') : t('Primer mapa EFFIS · zona horaria sin indicar','First EFFIS map · time zone unknown','Primeiro mapa EFFIS · fuso desconhecido') : t('Cartografía satelital','Satellite mapping dates','Cartografia de satélite')) : t('Fechas publicadas','Dates in the source','Datas publicadas')}</div>
           </div>
           <div>
@@ -2257,7 +2257,7 @@ const hhmm = (v: number) => pad2(Math.floor(v / 100)) + ':' + pad2(v % 100)
 /** '2025-09-10 12:27:00' → '10 Sep 2025 · 12:27' (as published, no time zone) */
 // Preserve EFFIS midnight source stamps in the detailed record. They may be date-only.
 const isMidnight = (t: string) => t.length === 10 || /^[T ]00:00(?::00(?:\.0+)?)?Z?$/.test(t.slice(10))
-const published = (t: string | null, brief = false) => (t ? dmy(t) + (t.length > 10 && !(brief && isMidnight(t)) ? ' · ' + t.slice(11, 16) : '') : '—')
+const published = (t: string | null, brief = false, locale = 'en') => (t ? (locale === 'en' ? dmy(t) : when(t.slice(0,10),locale)) + (t.length > 10 && !(brief && isMidnight(t)) ? ' · ' + t.slice(11, 16) : '') : '—')
 const metres = (m: number | null) => (m == null ? '—' : m < 1000 ? num(m) + ' m' : num(m / 1000, m < 10000 ? 2 : 1) + ' km')
 function saveJson(name: string, value: unknown) {
   const a = document.createElement('a')

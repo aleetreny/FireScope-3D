@@ -477,3 +477,5 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 0 4px; border: 1px s
 .fa.in-case.phone .fa-stage:has(.fa-flight) .fa-rortho-credit { bottom: 60px; }
 .fa.in-case.phone .fa-stage:has(.fa-pnoa-phone) .fa-rortho-credit { bottom: 81px; }
 .fa.in-case.phone .fa-stage:has(.fa-credits-pop) .fa-rortho-credit { visibility: hidden; }
+
+.fa-top .fa-copy-status {position:absolute;top:calc(100% + 6px);right:8px;padding:7px 12px;border-radius:5px;background:var(--ink);color:var(--card);font-size:12px;z-index:12;}
