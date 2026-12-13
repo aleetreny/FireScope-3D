@@ -51,13 +51,22 @@ export function frameComparison(engine: Engine, key: HTMLElement, bounds: Box, p
   }
   // At a steep pitch the first DEM can lift a previously flat outline under
   // the key. Don't wait for imagery, labels and the rest of the map to idle.
+  // A DEM tile becomes queryable before the next render. Reproject at the
+  // data event so the first raised frame and the map key stay in sync.
+  const onTerrain=({sourceId}:{sourceId?:string})=>{
+    if(sourceId==='dem') firstElevation()
+  }
+  const stopWatching=()=>{
+    map.off('sourcedata',onTerrain)
+    map.off('render',firstElevation)
+  }
   const firstElevation=()=>{
     if(userMoved || !map.terrain) {
-      map.off('render',firstElevation)
+      stopWatching()
       return
     }
     if(map.isMoving() || map.terrain.getDrawnElevationForLngLat(map.getCenter())===undefined) return
-    map.off('render',firstElevation)
+    stopWatching()
     adjust()
   }
   const fit = (force=false) => {
@@ -73,9 +82,11 @@ export function frameComparison(engine: Engine, key: HTMLElement, bounds: Box, p
     userMoved=false
     engine.flyToBox(box,{extra:14,maxZoom:16,duration:0})
     adjust()
-    map.off('render',firstElevation)
-    if(map.terrain && map.terrain.getDrawnElevationForLngLat(map.getCenter())===undefined)
+    stopWatching()
+    if(map.terrain && map.terrain.getDrawnElevationForLngLat(map.getCenter())===undefined) {
+      map.on('sourcedata',onTerrain)
       map.on('render',firstElevation)
+    }
     map.off('idle',adjust)
     map.once('idle',adjust)
   }
@@ -96,7 +107,7 @@ export function frameComparison(engine: Engine, key: HTMLElement, bounds: Box, p
   return ()=>{
     observer.disconnect()
     cancelAnimationFrame(pending)
-    map.off('render',firstElevation)
+    stopWatching()
     map.off('idle',adjust)
     container.removeEventListener('pointerdown',gesture)
     container.removeEventListener('wheel',gesture)

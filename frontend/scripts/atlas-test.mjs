@@ -611,6 +611,7 @@ try {
   // The eighth acquisition was delivered fourth. The seventh was not
   // delivered until September and must not leak into the August mosaic.
   await page.locator('.fa-banner', {hasText:'Map 8 of 10'}).waitFor()
+  await page.locator('.fa-mark.sel .full',{hasText:'Map 8 ·'}).waitFor({state:'attached'})
   await page.waitForFunction(() => window.__atlas.map.queryRenderedFeatures({layers:['case-front']}).some(f=>f.properties.i===7))
   assert.deepEqual(await page.evaluate(()=>window.__atlas.map.getFilter('case-scar')),['<=',['get','deliveryRank'],3])
   assert.equal(await page.evaluate(()=>window.__atlas.map.queryRenderedFeatures({layers:['case-scar']}).some(f=>![0,1,2,7].includes(f.properties.i))),false)
@@ -703,6 +704,7 @@ try {
   await file.locator('.fd-seek').click()
   await page.waitForURL(u=>u.searchParams.get('step')==='1')
   await file.locator('.fd-current').waitFor()
+  assert.doesNotMatch(await page.getByRole('slider',{name:'Replay time'}).getAttribute('aria-valuetext'), /\d\d:\d\d/)
   await file.locator('.fd-skip').click()
   await file.getByRole('searchbox').fill('median')
   assert.ok(await file.locator('[data-section=geometry]').count())

@@ -265,7 +265,12 @@ const setLayer = (key: LayerKey, p: Partial<Layer>) => {
 // ---------------------------------------------------------------- formatting
 const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 const pad2 = (v: number) => String(v).padStart(2, '0')
-const day = (ms: number) => {
+const calendarLabels = {
+  es: new Intl.DateTimeFormat('es', { day:'numeric', month:'short', timeZone:'UTC' }),
+  pt: new Intl.DateTimeFormat('pt', { day:'numeric', month:'short', timeZone:'UTC' }),
+}
+const day = (ms: number, locale:Locale='en') => {
+  if (locale!=='en') return calendarLabels[locale].format(ms)
   const d = new Date(ms)
   return MON[d.getUTCMonth()] + ' ' + d.getUTCDate()
 }
@@ -275,9 +280,14 @@ const hm = (ms: number) => {
 }
 const stamp = (ms: number) => day(ms) + ' ' + hm(ms)
 /** A step time as the source states it: burn days have no time of day. */
-const when2 = (d: Data, ms: number) => (d.unit === 'day' ? day(ms) : stamp(ms))
+const when2 = (d: Data, ms: number, locale:Locale='en') => day(ms,locale) + (d.unit === 'day' ? '' : ' '+hm(ms))
 const utc = (d: Data) => (d.unit === 'day' ? '' : ' UTC')
-const unitName = (d: Data) => ({ map: 'Map', hour: 'Hour', day: 'Day' })[d.unit]
+const unitName = (d: Data, locale:Locale) => {
+  const t=translate(locale)
+  return { map:t('Mapa','Map','Mapa'),hour:t('Hora','Hour','Hora'),day:t('Día','Day','Dia') }[d.unit]
+}
+// Capture numbers remain stable when a late product changes its delivery rank.
+const mapNumber = (data:Data,k:number) => (data.order?.[k] ?? k) + 1
 const extentWord = (d: Data) => (d.unit === 'map' ? 'map' : d.unit === 'hour' ? 'extent' : 'burn day')
 /** Approximate areas (cell shares of the recorded area) say so. */
 const areaOf = (d: Data, ha: number) => (d.approx ? '≈ ' : '') + area(ha)
@@ -862,7 +872,7 @@ function PhotoButtons({ data, locale }: {data: Data; locale: Locale}) {
 function mapCaption(data: Data, k: number, delivery: boolean, locale: Locale) {
   const t = translate(locale)
   if (k < 0) return t('Antes del primer mapa','Before the first ' + extentWord(data),'Antes do primeiro mapa')
-  const index = (data.order?.[k] ?? k) + 1
+  const index = mapNumber(data,k)
   const position = index + t(' de ',' of ',' de ') + data.steps.length
   const ms = activeTimes(data, delivery)[k]
   const date = new Date(ms)
@@ -932,7 +942,7 @@ function Stage({ engine, locale, reference, contrast }: { engine: Engine; locale
       if (!at) return
       const el = document.createElement('div')
       el.className = 'scene-label fa-mark'
-      el.innerHTML = `<div class="lbl-event"><span class="ring"></span><span class="txt"><b>${when2(data, times[i])}</b><span class="full">${unitName(data)} ${i + 1} · ${haShort(data.steps[i].ha)}</span></span></div>`
+      el.innerHTML = `<div class="lbl-event"><span class="ring"></span><span class="txt"><b>${when2(data, times[i], locale)}</b><span class="full">${unitName(data,locale)} ${mapNumber(data,i)} · ${haShort(data.steps[i].ha)}</span></span></div>`
       el.onclick = () => seek(times[i])
       m.set(i, { el, off: engine.marker(el, at, 'top-left') })
       L.set('m' + i, { el, at, prio: i === data.steps.length - 1 ? 3 : i === 0 ? 2 : 1 })
@@ -943,7 +953,7 @@ function Stage({ engine, locale, reference, contrast }: { engine: Engine; locale
       m.clear()
       for (const key of [...L.keys()]) if (key.startsWith('m')) L.delete(key)
     }
-  }, [data, chosen, anchors, labelsOn, engine, delivery])
+  }, [data, chosen, anchors, labelsOn, engine, delivery, locale])
   // the current map's label moves with the clock
   useEffect(() => {
     const m = marks.current
@@ -954,7 +964,7 @@ function Stage({ engine, locale, reference, contrast }: { engine: Engine; locale
     if (data.dated && k >= 0 && !m.has(k) && anchors[k]) {
       const el = document.createElement('div')
       el.className = 'scene-label fa-mark sel'
-      el.innerHTML = `<div class="lbl-event alert"><span class="ring"></span><span class="txt"><b>${when2(data, times[k])}</b><span class="full">${unitName(data)} ${k + 1} · ${haShort(data.steps[k].ha)}</span></span></div>`
+      el.innerHTML = `<div class="lbl-event alert"><span class="ring"></span><span class="txt"><b>${when2(data, times[k], locale)}</b><span class="full">${unitName(data,locale)} ${mapNumber(data,k)} · ${haShort(data.steps[k].ha)}</span></span></div>`
       extra = engine.marker(el, anchors[k], 'top-left')
       L.set('cur', { el, at: anchors[k]!, prio: 10 })
     }
@@ -969,7 +979,7 @@ function Stage({ engine, locale, reference, contrast }: { engine: Engine; locale
       extra?.()
       L.delete('cur')
     }
-  }, [k, data, anchors, labelsOn, engine, delivery])
+  }, [k, data, anchors, labelsOn, engine, delivery, locale])
   useEffect(() => {
     const run = () => {
       const placed: { x: number; y: number }[] = []
@@ -991,15 +1001,16 @@ function Stage({ engine, locale, reference, contrast }: { engine: Engine; locale
       clearTimeout(t)
       clearTimeout(first)
     }
-  }, [engine, data, k, labelsOn, chosen, peaks])
+  }, [engine, data, k, labelsOn, chosen, peaks, locale])
   // summits from the DEM
   useEffect(() => {
+    const label=translate(locale)
     const L = live.current
     if (!labelsOn || !peaks.length) return
     const offs = peaks.map((p, i) => {
       const el = document.createElement('div')
       el.className = 'lbl-peak fa-peak'
-      el.innerHTML = `<span>▲</span><div>${i === 0 ? 'Summit' : 'Peak'}<b>${n(p.m)} m</b></div>`
+      el.innerHTML = `<span>▲</span><div>${i === 0 ? label('Cumbre','Summit','Cume') : label('Pico','Peak','Pico')}<b>${n(p.m)} m</b></div>`
       L.set('p' + i, { el, at: [p.lon, p.lat], prio: 0.5 - i * 0.1 })
       return engine.marker(el, [p.lon, p.lat], 'top-left')
     })
@@ -1007,7 +1018,7 @@ function Stage({ engine, locale, reference, contrast }: { engine: Engine; locale
       offs.forEach((f) => f())
       for (const key of [...L.keys()]) if (key.startsWith('p')) L.delete(key)
     }
-  }, [peaks, labelsOn, engine])
+  }, [peaks, labelsOn, engine, locale])
 
   if (error)
     return (
@@ -1096,7 +1107,7 @@ function Stage({ engine, locale, reference, contrast }: { engine: Engine; locale
         </div>
       )}
       {data && !phone && <Legend data={data} locale={locale} />}
-      {hover && data && !phone && <CaseTip h={hover} data={data} />}
+      {hover && data && !phone && <CaseTip locale={locale} h={hover} data={data} />}
       {data && flight ? (
         <Suspense fallback={<button className="fa-opening" onClick={closeFlight}>Cancel virtual flight</button>}>
           <Flight engine={engine} entry={data.entry} frame={data.frame} locale={locale} phone={phone}
@@ -1208,7 +1219,8 @@ function Legend({ data, locale }: { data: Data; locale: Locale }) {
   )
 }
 
-function CaseTip({ h, data }: { h: CaseHover; data: Data }) {
+function CaseTip({ h, data, locale }: { h: CaseHover; data: Data; locale:Locale }) {
+  const t=translate(locale)
   const delivery = useCase((s) => s.delivery)
   const times = activeTimes(data, delivery)
   return (
@@ -1217,10 +1229,10 @@ function CaseTip({ h, data }: { h: CaseHover; data: Data }) {
         <>
           <div>
             <span className="dot burn" />
-            <b>{h.hotspot.sensor} detection</b>
+            <b>{h.hotspot.sensor} · {t('detección','detection','deteção')}</b>
           </div>
           <div>
-            {when(h.hotspot.time.length === 17 ? h.hotspot.time.replace('Z', ':00Z') : h.hotspot.time)} · {num(h.hotspot.frp, 1)} MW
+            {when(h.hotspot.time.length === 17 ? h.hotspot.time.replace('Z', ':00Z') : h.hotspot.time, locale)} · {num(h.hotspot.frp, 1)} MW
           </div>
         </>
       ) : h.step != null ? (
@@ -1228,10 +1240,13 @@ function CaseTip({ h, data }: { h: CaseHover; data: Data }) {
           <span className="dot burn" />
           {data.dated ? (
             <>
-              {data.unit === 'hour' ? 'In the extent since' : data.unit === 'day' ? 'Burned on' : delivery ? 'First delivered' : 'First mapped'} <b>{when2(data, times[h.step]) + utc(data)}</b> · {data.unit === 'day' ? 'MODIS burn day' : data.unit} {h.step + 1}
+              {data.unit === 'hour' ? t('En la huella desde','In the extent since','No perímetro desde') :
+                data.unit === 'day' ? t('Fecha MODIS','MODIS date','Data MODIS') :
+                delivery ? t('Primera entrega','First delivered','Primeira entrega') : t('Primer mapa','First mapped','Primeiro mapa')}{' '}
+              <b>{when2(data, times[h.step], locale) + utc(data)}</b> · {unitName(data,locale)} {mapNumber(data,h.step)}
             </>
           ) : (
-            <b>Inside the mapped perimeter</b>
+            <b>{t('Dentro del perímetro cartografiado','Inside the mapped perimeter','Dentro do perímetro cartografado')}</b>
           )}
         </div>
       ) : null}
@@ -1385,7 +1400,7 @@ function Bottom({ engine, locale }: { engine: Engine; locale: Locale }) {
   return (
     <div className="bottom fa-bottom">
       <div className="tl">
-        <Timeline data={data} />
+        <Timeline locale={locale} data={data} />
         <Charts data={data} />
       </div>
       <Events data={data} />
@@ -1412,7 +1427,7 @@ function PhoneBar({ data, locale }: { data: Data; locale: Locale }) {
   }, [])
   return (
     <div className="fa-pbar" ref={ref}>
-      <Timeline data={data} compact />
+      <Timeline locale={locale} data={data} compact />
       <PhoneTabs locale={locale} />
     </div>
   )
@@ -1446,7 +1461,10 @@ function PhoneTabs({locale}: {locale:Locale}) {
   )
 }
 
-function Timeline({ data, compact }: { data: Data; compact?: boolean }) {
+function Timeline({ data, compact, locale }: { data: Data; compact?: boolean; locale:Locale }) {
+  const tr=translate(locale)
+  const previous=tr('Mapa anterior','Previous map','Mapa anterior')
+  const next=tr('Mapa siguiente','Next map','Mapa seguinte')
   const clock = useCase((s) => s.clock)
   const k = useCase((s) => s.k)
   const playing = useCase((s) => s.playing)
@@ -1464,9 +1482,9 @@ function Timeline({ data, compact }: { data: Data; compact?: boolean }) {
     const hours = span / H
     const stepH = tickHours(hours)
     const first = Math.ceil(data.start / (stepH * H)) * stepH * H
-    for (let t = first; t <= data.end; t += stepH * H) out.push({ t, label: stepH < 24 ? hm(t) : day(t), sub: stepH < 24 && new Date(t).getUTCHours() === 0 ? day(t) : undefined })
+    for (let t = first; t <= data.end; t += stepH * H) out.push({ t, label: stepH < 24 ? hm(t) : day(t,locale), sub: stepH < 24 && new Date(t).getUTCHours() === 0 ? day(t,locale) : undefined })
     return out
-  }, [data, span])
+  }, [data, span, locale])
   // detections along the track, binned
   const bins = useMemo(() => {
     if (!data.hotspots.length && !data.signals?.length) return []
@@ -1510,42 +1528,42 @@ function Timeline({ data, compact }: { data: Data; compact?: boolean }) {
       {!compact && (
         <div className="tl-head">
           <span className="fa-tl-title">
-            Timeline
+            {tr('Cronología','Timeline','Cronologia')}
             {data.delivered && (
-              <span className="fa-clock" role="group" aria-label="Clock">
+              <span className="fa-clock" role="group" aria-label={tr('Reloj','Clock','Relógio')}>
                 <button className={!delivery ? 'on' : ''} aria-pressed={!delivery} onClick={() => switchAxis(false)}>
-                  Acquired
+                  {tr('Captura','Acquired','Captura')}
                 </button>
                 <button className={delivery ? 'on' : ''} aria-pressed={delivery} onClick={() => switchAxis(true)}>
-                  Delivered
+                  {tr('Entrega','Delivered','Entrega')}
                 </button>
               </span>
             )}
-            <small className="fa-tl-sub" title={data.unit === 'hour' ? 'Each hour as reconstructed' : data.unit === 'day' ? 'MODIS dates, no time of day' : 'Nothing is drawn between maps'}>
-              {day(data.start)} – {day(data.end)}, {new Date(data.end).getUTCFullYear()} ·{' '}
+            <small className="fa-tl-sub" title={data.unit==='day' ? tr('MODIS sin hora','MODIS dates, no time of day','MODIS sem hora') : tr('Sin interpolación','No interpolation','Sem interpolação')}>
+              {day(data.start,locale)} – {day(data.end,locale)}, {new Date(data.end).getUTCFullYear()} ·{' '}
               {data.unit === 'hour'
-                ? n(data.steps.length) + ' hourly extents over ' + duration(span0) + ' · each hour as reconstructed'
+                ? n(data.steps.length) + tr(' mapas horarios en ',' hourly extents over ',' mapas horários em ') + duration(span0) + tr(' · reconstrucción horaria',' · each hour as reconstructed',' · reconstrução horária')
                 : data.unit === 'day'
-                  ? data.steps.length + ' burn days over ' + duration(span0) + ' · MODIS dates, no time of day'
-                  : data.steps.length + ' dated maps over ' + duration(span0) + ' · nothing is drawn between maps'}
+                  ? data.steps.length + tr(' días de quema en ',' burn days over ',' dias de queima em ') + duration(span0) + tr(' · MODIS sin hora',' · MODIS dates, no time of day',' · MODIS sem hora')
+                  : data.steps.length + tr(' mapas fechados en ',' dated maps over ',' mapas datados em ') + duration(span0) + tr(' · sin interpolación',' · nothing is drawn between maps',' · sem interpolação')}
             </small>
           </span>
         </div>
       )}
       <div className="tl-row">
         <div className="tl-ctrl">
-          <button onClick={() => stepBy(-1)} aria-label="Previous map" title="Previous map (←)">
+          <button onClick={() => stepBy(-1)} aria-label={previous} title={previous+' (←)'}>
             <Icon name="prev" size={11} />
           </button>
-          <button className="on fa-play" onClick={togglePlay} aria-label={playing ? 'Pause' : 'Play'} title="Play / pause (space)">
+          <button className="on fa-play" onClick={togglePlay} aria-label={playing ? tr('Pausa','Pause','Pausa') : tr('Reproducir','Play','Reproduzir')} title={tr('Reproducir o pausar (espacio)','Play / pause (space)','Reproduzir ou pausar (espaço)')}>
             <Icon name={playing ? 'pause' : 'play'} size={12} />
           </button>
-          <button onClick={() => stepBy(1)} aria-label="Next map" title="Next map (→)">
+          <button onClick={() => stepBy(1)} aria-label={next} title={next+' (→)'}>
             <Icon name="step" size={11} />
           </button>
           <div className="fa-speed" ref={menuRef}>
             <button className="speed" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
-              {speedLabel(speed)} <Icon name="chev" size={10} />
+              {speed===0?tr('Mapa a mapa','Map by map','Mapa a mapa'):speedLabel(speed)} <Icon name="chev" size={10} />
             </button>
             {menu && (
               <div className="menu-pop fa-speed-menu" role="menu">
@@ -1559,15 +1577,15 @@ function Timeline({ data, compact }: { data: Data; compact?: boolean }) {
                       setMenu(false)
                     }}
                   >
-                    {speedLabel(s)}
-                    <small>{s === 0 ? 'one map a second' : 'whole record in ' + playTime(span / H / s)}</small>
+                    {s===0?tr('Mapa a mapa','Map by map','Mapa a mapa'):speedLabel(s)}
+                    <small>{s === 0 ? tr('un mapa por segundo','one map a second','um mapa por segundo') : tr('duración total ','whole record in ','duração total ') + playTime(span / H / s)}</small>
                   </button>
                 ))}
               </div>
             )}
           </div>
         </div>
-        <div className="track" ref={track} onPointerDown={drag} role="slider" aria-label="Replay time" aria-valuemin={data.start} aria-valuemax={data.end} aria-valuenow={clock} aria-valuetext={stamp(clock) + ' UTC'} tabIndex={0}
+        <div className="track" ref={track} onPointerDown={drag} role="slider" aria-label={tr('Tiempo de reproducción','Replay time','Tempo de reprodução')} aria-valuemin={data.start} aria-valuemax={data.end} aria-valuenow={clock} aria-valuetext={when2(data,clock,locale) + utc(data)} tabIndex={0}
           onKeyDown={(e) => {
             if (e.key === 'ArrowRight') { e.preventDefault(); stepBy(1) }
             if (e.key === 'ArrowLeft') { e.preventDefault(); stepBy(-1) }
@@ -1583,11 +1601,11 @@ function Timeline({ data, compact }: { data: Data; compact?: boolean }) {
             <div className="fill" style={{ width: x(clock) + '%' }} />
           </div>
           {data.unit !== 'hour' && times.length <= 120 && times.map((t, i) => (
-            <span key={i} className={'fa-map-mk' + (i <= k ? ' past' : '') + (i === k ? ' cur' : '')} style={{ left: x(t) + '%' }} title={'Map ' + ((data.order?.[i] ?? i) + 1) + ' · ' + stamp(t) + ' UTC · ' + area(data.steps[i].ha)} />
+            <span key={i} className={'fa-map-mk' + (i <= k ? ' past' : '') + (i === k ? ' cur' : '')} style={{ left: x(t) + '%' }} title={unitName(data,locale)+' ' + mapNumber(data,i) + ' · ' + when2(data,t,locale) + utc(data) + ' · ' + area(data.steps[i].ha)} />
           ))}
           <div className="handle" style={{ left: x(clock) + '%' }} />
           <div className="bubble" style={{ left: `clamp(62px, ${x(clock)}%, calc(100% - 62px))` }}>
-            {data.unit === 'day' ? day(clock) + ' · day ' + (k + 1) : stamp(clock) + ' UTC'}
+            {data.unit === 'day' ? day(clock,locale) + tr(' · día ',' · day ',' · dia ') + (k + 1) : when2(data,clock,locale) + ' UTC'}
           </div>
           {!compact && (
             <div className="ticks">
