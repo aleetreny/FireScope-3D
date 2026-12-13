@@ -221,7 +221,10 @@ export class Engine {
       document.removeEventListener('visibilitychange', onVisibility)
       if (!this.ok.sat && this.photoStates.sat === 'loading' && this.status.imagery === 'loading') this.fallbackImagery()
       if (!this.ok.omt && this.status.vector === 'loading') this.fallbackVector()
-      if (!this.ok.dem && !this.demDelivered() && this.status.terrain === 'loading') this.terrainOff()
+      if (!this.ok.dem && this.status.terrain === 'loading') {
+        if (this.demDelivered()) this.setStatus({ terrain: 'ok' })
+        else this.terrainOff()
+      }
     }
     const run = () => {
       if (timer || document.hidden || !pending()) return
@@ -276,18 +279,18 @@ export class Engine {
     return { ok: ortho === 'on' ? ok : 0, failed: this.failed.pnoa ?? 0 }
   }
 
-  private mark(id: string, good: boolean) {
-    const key = id === 'hs' ? 'dem' : id
+  private mark(key: string, good: boolean) {
+    // Shading and terrain can request the same tile. Two early failures do not
+    // tell us whether another DEM tile or the archive will cover the view.
+    // Only the visible-time deadline above can turn off terrain.
+    if (key === 'hs') return
     if (good) this.ok[key] = (this.ok[key] ?? 0) + 1
     else this.failed[key] = (this.failed[key] ?? 0) + 1
     const s = this.status
     if (key === 'sat' && good && s.imagery !== 'ok') this.setStatus({ imagery: 'ok' })
     if (key === 'omt' && good && s.vector === 'loading') this.setStatus({ vector: 'ok' })
     if (key === 'dem' && good && s.terrain === 'loading') this.setStatus({ terrain: 'ok' })
-    if (!good && !this.ok[key] && (this.failed[key] ?? 0) >= 2) {
-      if (key === 'omt') this.fallbackVector()
-      if (key === 'dem') this.terrainOff()
-    }
+    if (key === 'omt' && !good && !this.ok[key] && (this.failed[key] ?? 0) >= 2) this.fallbackVector()
   }
   private setStatus(p: Partial<Status>) {
     this.status = { ...this.status, ...p }
@@ -500,6 +503,7 @@ export class Engine {
   }
 
   // ---------- camera ----------
+  comparisonFrame?: () => void
   setInsets(i: Insets) {
     this.insets = i
   }
@@ -631,6 +635,10 @@ export class Engine {
     map.addSource('case-cmp', { type: 'geojson', data: empty })
     map.addLayer({ id: 'case-cmp-fill', type: 'fill', source: 'case-cmp', layout: { visibility: 'none' }, paint: { 'fill-color': '#7fd3ea', 'fill-opacity': 0.12 } }, fills)
     map.addLayer({ id: 'case-cmp', type: 'line', source: 'case-cmp', layout: { visibility: 'none', 'line-join': 'round' }, paint: { 'line-color': '#a8ecff', 'line-width': 2, 'line-dasharray': [2, 1.4] } }, below)
+    // Final outlines from an independent register stay in geographic coordinates.
+    map.addSource('case-reference', { type: 'geojson', data: empty })
+    map.addLayer({ id: 'case-reference-edge', type: 'line', source: 'case-reference', paint: { 'line-color': '#16303d', 'line-width': 4, 'line-opacity': 0.8 } }, below)
+    map.addLayer({ id: 'case-reference', type: 'line', source: 'case-reference', paint: { 'line-color': '#9aeeff', 'line-width': 2.5, 'line-dasharray': [3, 1.6] } }, below)
     // satellite detections, revealed as the replay clock passes them
     map.addSource('case-fire', { type: 'geojson', data: empty })
     const age: ExpressionSpecification = ['-', 0, ['get', 'h']]
@@ -683,6 +691,8 @@ export class Engine {
       this.setMask(null)
       this.setThermal([])
       this.setCompare(null)
+      this.setFootprints(null)
+      this.setReference(null)
       this.setFx(false)
       this.fx.setField(null)
       this.caseVis = {}
@@ -762,7 +772,7 @@ export class Engine {
     }
     for (const l of ids[id])
       if (map.getLayer(l))
-        map.setLayoutProperty(l, 'visibility', on && !(this.fx.enabled && FX_REPLACES.has(l)) ? 'visible' : 'none')
+        map.setLayoutProperty(l, 'visibility', on && !(this.fx.enabled && FX_REPLACES.has(l)) && !(l === 'case-mask' && map.getLayer('case-zones')) ? 'visible' : 'none')
   }
   setCaseOpacity(id: CaseLayer, v: number) {
     const map = this.map
@@ -897,6 +907,44 @@ export class Engine {
     map.setPaintProperty('case-fire-glow', 'circle-opacity', glow)
     return lo
   }
+  // Final comparison is mutually exclusive with the advancing day mask.
+  setFootprints(surface: import('./footprints').Surface | null, rings?: Point[][], reported?: Point) {
+    const map = this.map
+    if (map.getLayer('case-report')) map.removeLayer('case-report')
+    if (map.getSource('case-report')) map.removeSource('case-report')
+    if (map.getLayer('case-zones')) map.removeLayer('case-zones')
+    if (map.getSource('case-zones')) map.removeSource('case-zones')
+    if (map.getLayer('case-world-edge')) map.removeLayer('case-world-edge')
+    if (map.getSource('case-world-edge')) map.removeSource('case-world-edge')
+    if (map.getLayer('case-mask')) map.setLayoutProperty('case-mask','visibility',
+      surface || this.fx.enabled || this.caseVis.scar === false ? 'none' : 'visible')
+    if (!surface || !rings) return
+    const {canvas, box:[w,s,e,n]} = surface
+    map.addSource('case-zones', { type: 'canvas', canvas, coordinates: [[w,n],[e,n],[e,s],[w,s]], animate: false })
+    map.addLayer({id:'case-zones',type:'raster',source:'case-zones',paint:{
+      'raster-fade-duration':0, 'raster-resampling':'nearest', 'raster-opacity':0.72,
+    }},'hills')
+    map.addSource('case-world-edge', {type:'geojson',data:{type:'Feature',properties:{},
+      geometry:{type:'MultiLineString', coordinates:rings.map(r=>[...r,r[0]])}}})
+    map.addLayer({id:'case-world-edge',type:'line',source:'case-world-edge',
+      paint:{'line-color':'#ffb66b','line-width':1.7}},'case-reference-edge')
+    if (reported) {
+      map.addSource('case-report', {type:'geojson', data:{type:'Feature',properties:{},
+        geometry:{type:'Point',coordinates:reported}}})
+      map.addLayer({id:'case-report',type:'circle',source:'case-report',paint:{
+        'circle-radius':5,'circle-color':'#473491','circle-stroke-color':'#ffffff',
+        'circle-stroke-width':2,'circle-pitch-alignment':'viewport',
+      }})
+    }
+  }
+
+  setReference(rings: Point[][] | null) {
+    const features: GeoJSON.Feature[] = rings?.length ? polygons(rings).map(p => ({
+      type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: p },
+    })) : []
+    ;(this.map.getSource('case-reference') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features })
+  }
+
   setCompare(rings: Point[][] | null) {
     const features: GeoJSON.Feature[] = rings?.length ? polygons(rings).map((p) => ({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: p } })) : []
     ;(this.map.getSource('case-cmp') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features })

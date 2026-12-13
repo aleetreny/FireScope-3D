@@ -1,10 +1,8 @@
 /// <reference lib="webworker" />
 import * as ort from 'onnxruntime-web/webgpu'
-import wasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url'
-import mjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url'
+import { prepareRuntime } from '../../ai/runtime'
 import { motion, stabilize } from './stabilize'
 
-ort.env.wasm.wasmPaths = { wasm: new URL(wasm, self.location.href).href, mjs: new URL(mjs, self.location.href).href }
 ort.env.wasm.numThreads = 1
 ort.env.logLevel = 'error'
 let model: ort.InferenceSession | undefined
@@ -30,7 +28,11 @@ self.onmessage = async ({
   const request = generation
   const { url, pixels, width: w, height: h, at, smooth, burn } = data
   try {
-    model ??= await ort.InferenceSession.create(url, { executionProviders: ['wasm'] })
+    if (!model) {
+      await prepareRuntime(ort.env.wasm)
+      model = await ort.InferenceSession.create(url, { executionProviders: ['wasm'] })
+      delete ort.env.wasm.wasmBinary
+    }
     const start = performance.now(),
       n = w * h
     const rgb = new Float32Array(n * 3),

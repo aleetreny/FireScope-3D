@@ -5,8 +5,7 @@
  * scripts/export-static.mjs) and the ONNX Runtime WebAssembly. The browser cache keeps them after the first time.
  */
 import { AutoTokenizer, CLIPTextModelWithProjection, env, type PreTrainedTokenizer, type PreTrainedModel } from '@huggingface/transformers';
-import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
-import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
+import { prepareRuntime } from './runtime'
 import { modelRoot } from '../lib/edition';
 import { CLIP_LOCAL } from './models';
 
@@ -24,7 +23,6 @@ if (remote) {
 // transformers.js keeps the files in its own Cache API store: skip the HTTP cache (no second 45 MB copy on disk)
 env.fetch = (input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, cache: 'no-store' });
 const wasm = env.backends.onnx.wasm!;
-wasm.wasmPaths = { wasm: new URL(ortWasm, self.location.href).href, mjs: new URL(ortMjs, self.location.href).href };
 wasm.numThreads = 1;   // GitHub Pages cannot send the COOP/COEP headers that threads need
 
 let tok: PreTrainedTokenizer | null = null, model: PreTrainedModel | null = null;
@@ -40,7 +38,9 @@ function load() {
       postMessage({ type: 'progress', loaded: l, total: t });
     };
     tok = await AutoTokenizer.from_pretrained(CLIP_LOCAL, { progress_callback });
+    await prepareRuntime(wasm)
     model = await CLIPTextModelWithProjection.from_pretrained(CLIP_LOCAL, { dtype: 'q8', device: 'wasm', progress_callback });
+    delete wasm.wasmBinary
   })();
   return loading;
 }

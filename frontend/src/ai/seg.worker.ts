@@ -6,10 +6,8 @@
  */
 import { modelRoot } from '../lib/edition';
 import * as ort from 'onnxruntime-web/webgpu';
-import ortWasm from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm?url';
-import ortMjs from 'onnxruntime-web/ort-wasm-simd-threaded.asyncify.mjs?url';
+import { prepareRuntime } from './runtime'
 
-ort.env.wasm.wasmPaths = { wasm: new URL(ortWasm, self.location.href).href, mjs: new URL(ortMjs, self.location.href).href };
 ort.env.wasm.numThreads = 1;
 ort.env.logLevel = 'error';
 
@@ -27,10 +25,12 @@ function load() {
     let got = 0;
     for (;;) { const { done, value } = await reader.read(); if (done) break; parts.push(value); got += value.length; postMessage({ type: 'progress', loaded: got, total }); }
     const buf = new Uint8Array(got); let o = 0; for (const p of parts) { buf.set(p, o); o += p.length; }
+    await prepareRuntime(ort.env.wasm)
     const gpu = 'gpu' in navigator && (await (navigator as Navigator & { gpu: { requestAdapter(): Promise<unknown> } }).gpu.requestAdapter().catch(() => null));
     for (const want of gpu ? ['webgpu', 'wasm'] : ['wasm']) {
       try { session = await ort.InferenceSession.create(buf, { executionProviders: [want], graphOptimizationLevel: 'all' }); ep = want; break; } catch { session = null; }
     }
+    delete ort.env.wasm.wasmBinary
     if (!session) throw new Error('no execution provider could run the model');
   })();
   loading.catch(() => { loading = null; });

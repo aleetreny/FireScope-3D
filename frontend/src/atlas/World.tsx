@@ -1,3 +1,5 @@
+import { evidenceMask } from './evidence'
+import { EvidenceFilters } from './EvidenceFilters'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { useLayout } from '../lib/layout'
@@ -51,6 +53,7 @@ export function parseFilter(q: URLSearchParams): CorpusFilter {
     minHa: Math.max(0, Number(q.get('min')) || 0),
     country: /^[A-Z]{2}$/.test(q.get('country') ?? '') ? q.get('country')! : '',
     expandedSources,
+    evidence: evidenceMask(q),
   }
 }
 /** The GlobFire year on show: the chosen year when it has a register, else the latest. */
@@ -79,7 +82,11 @@ export default function World({ engine, q, go, open, ready }: Props) {
   const layout = useLayout()
   const phone = layout === 'phone'
   const layers = useMemo(() => parseLayers(q, phone), [q, phone])
-  const filter = useMemo(() => parseFilter(q), [q])
+  const filter = useMemo(() => {
+    const f = parseFilter(q)
+    if (f.evidence && layers.includes('event')) f.evidenceYear = worldYear(f, q)
+    return f
+  }, [q, layers])
   const gy = worldYear(filter, q)
   const [view, setView] = useState<{ list: ListRow[]; counts: Partial<Record<LayerId, number>> }>({ list: [], counts: {} })
   const [hist, setHist] = useState<Hist>({})
@@ -154,10 +161,17 @@ export default function World({ engine, q, go, open, ready }: Props) {
   useEffect(() => {
     if (!ready) return
     const seq = ++filterSeq.current
+    setLoading(s => ({ ...s, evidence: filter.evidence ? 'evidence' : 'records' }))
     corpus.filter(filter).then(({ hist, totals }) => {
       if (seq !== filterSeq.current) return
       setHist(hist)
       setTotals(totals)
+      setLoading(s => { const next = { ...s }; delete next.evidence; return next })
+      refresh()
+    }).catch(() => {
+      if (seq !== filterSeq.current) return
+      setLoading(s => ({ ...s, evidence: 'error: evidence' }))
+      setHist({})
       refresh()
     })
   }, [ready, filterKey]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -344,6 +358,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
           })}
         </div>
       )}
+      <EvidenceFilters mask={filter.evidence ?? 0} layers={layers} go={go} lang={q.get('lang')} toggle={toggle} />
       <div className="fa-filters">
         <span className="fa-inview" aria-live="polite">
           <b>{n(Object.entries(view.counts).reduce((a, [, v]) => a + (v ?? 0), 0))}</b> in view
@@ -595,9 +610,10 @@ function Selected({ sel, onClose, onOpen, go }: { go: Go; sel: { id: string; row
 function Years({ hist, filter, go, gy, layers }: { hist: Hist; filter: CorpusFilter; go: Go; gy: number; layers: LayerId[] }) {
   const years = useMemo(() => Array.from({ length: LAST_YEAR - FIRST_YEAR + 1 }, (_, i) => FIRST_YEAR + i), [])
   const expandedOn = layers.includes('expanded')
-  const total = (y: number) => (hist.scar?.[y] ?? 0) + (hist.replay?.[y] ?? 0) + (expandedOn ? (hist.expanded?.[y] ?? 0) : 0)
+  const total = (y: number) => (layers.includes('scar') ? (hist.scar?.[y] ?? 0) : 0) +
+    (layers.includes('replay') ? (hist.replay?.[y] ?? 0) : 0) + (expandedOn ? (hist.expanded?.[y] ?? 0) : 0)
   const peak = Math.max(1, ...years.map(total))
-  const events = layers.includes('event')
+  const events = layers.includes('event') && !(filter.evidence && (filter.country || filter.minHa)) && (!filter.evidence || !!Object.values(hist.event ?? {}).some(Boolean))
   const ePeak = Math.max(1, ...years.map((y) => hist.event?.[y] ?? 0))
   const label = filter.year ?? 'All years'
   return (
@@ -645,7 +661,7 @@ function Years({ hist, filter, go, gy, layers }: { hist: Hist; filter: CorpusFil
               key={y}
               aria-pressed={on}
               aria-label={y + ' · ' + n(v) + ' records'}
-              title={y + ' · ' + n(v) + ' records' + (hist.replay?.[y] ? ' · ' + hist.replay[y] + ' replays' : '') + (hist.event?.[y] ? ' · ' + n(hist.event[y]) + ' satellite events' : '')}
+              title={y + ' · ' + n(v) + ' records' + (layers.includes('replay') && hist.replay?.[y] ? ' · ' + hist.replay[y] + ' replays' : '') + (events && hist.event?.[y] ? ' · ' + n(hist.event[y]) + ' satellite events' : '')}
               className={(on ? 'on' : '') + (events && y === gy && !filter.year ? ' gy' : '')}
               onClick={() => go({ year: on ? undefined : String(y), gy: undefined })}
             >

@@ -88,10 +88,12 @@ async function open(viewport, { offline = offlineRun } = {}) {
   await page.route('**/*', async (route) => {
     const u = route.request().url()
     const remote = dataRoot && u.startsWith(dataRoot)
+    // Count requests on both hosted and intercepted runs, including worker
+    // requests to a real data origin when ATLAS_LIVE_DATA is enabled.
+    const prefix = remote ? dataRoot : url
+    const rel = owns(u) ? new URL(u).pathname.slice(new URL(prefix).pathname.length) || 'index.html' : null
+    if (rel !== null) reqs.push(rel)
     if (local && (u.startsWith(url) || (remote && !env.ATLAS_LIVE_DATA))) {
-      const prefix = remote ? dataRoot : url
-      const rel = new URL(u).pathname.slice(new URL(prefix).pathname.length) || 'index.html'
-      reqs.push(rel)
       const path = resolve(dist, rel)
       if (!path.startsWith(dist + sep)) return route.abort()
       const headers = remote ? { 'access-control-allow-origin': '*' } : undefined

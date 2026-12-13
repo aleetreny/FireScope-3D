@@ -9,7 +9,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const source = resolve(root, 'frontend/dist')
 const dest = resolve(root, process.argv[2] || 'data/cache/cloudflare-pages')
 const limit = 25 * 1024 ** 2
-const allowed = ['assets', 'corrections', 'index.html', 'methods.html', 'sw.js', 'data-base.json']
+const allowed = ['assets', 'corrections', 'evidence', 'index.html', 'methods.html', 'sw.js', 'data-base.json']
 const entries = readdirSync(source)
 if (entries.length !== allowed.length || entries.some(key => !allowed.includes(key))) {
   throw Error('Expected only the small Pages build. Run npm run build in frontend first.')

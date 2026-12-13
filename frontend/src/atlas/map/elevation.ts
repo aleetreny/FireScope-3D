@@ -1,6 +1,7 @@
 // DEM transport only. RGB represents packed Terrarium elevations. Interpolating
 // colour channels on a parent tile would mix the high byte of unrelated heights.
 import { addProtocol, type RasterDEMSourceSpecification } from 'maplibre-gl'
+import { terrainWindow } from './terrarium'
 import { archived } from './reliefArchive'
 import index from './dem-index.json'
 
@@ -71,30 +72,13 @@ async function readDEM(x: number, y: number, z: number, signal: AbortSignal) {
           throw Error('Unexpected elevation dimensions')
         }
         if (w === 512) return bitmap
-        const canvas = document.createElement('canvas')
-        canvas.width = canvas.height = 512
-        const context = canvas.getContext('2d')!
-        context.imageSmoothingEnabled = false
-        context.drawImage(bitmap, (x % scale) * w, (y % scale) * w, w, w, 0, 0, 512, 512)
-        bitmap.close()
-        if (source === backup) {
-          // Missing PNG pixels would otherwise turn into -32,768 m pits.
-          const pixels = context.getImageData(0, 0, 512, 512).data
-          let valid = true
-          for (let i = 3; i < pixels.length; i += 4) {
-            if (pixels[i] !== 255) {
-              valid = false
-              break
-            }
-          }
-          if (!valid) {
-            recent.delete(url)
-            if (absent.size >= 384) absent.clear()
-            absent.add(url)
-            continue
-          }
-        }
-        return await createImageBitmap(canvas, { colorSpaceConversion: 'none' })
+        try {
+          const result = await terrainWindow(bitmap, scale, x, y)
+          if (result) return result
+          recent.delete(url)
+          if (absent.size >= 384) absent.clear()
+          absent.add(url)
+        } finally { bitmap.close() }
       } catch {
         signal.throwIfAborted()
         if (!absent.has(url)) break

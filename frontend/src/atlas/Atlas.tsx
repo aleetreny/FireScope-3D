@@ -2,11 +2,13 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExtern
 import { Icon, Logo } from '../components/Icon'
 import { useLayout } from '../lib/layout'
 import { useDismiss } from '../lib/ui'
-import { corpus, type ListRow } from './corpus'
+import { corpus, type LayerId, type ListRow } from './corpus'
 import { country, haShort, range, type Box, type Entry } from './data'
 import { Engine, orthoStore, type Status } from './map/engine'
 import { ATTRIBUTION, PNOA_CREDIT, PNOA_LINK, type Base } from './map/style'
-import World, { type Pick } from './World'
+import { evidenceMask } from './evidence'
+import { translate } from '../i18n/field'
+import World, { parseLayers, type Pick } from './World'
 import './atlas.css'
 
 const WithoutLocation = lazy(() => import('../modules/dossier').then(m=>({default:m.WithoutLocation})))
@@ -82,7 +84,7 @@ export default function Atlas() {
       for (const key of ['aoi','axis','cutoff']) next.delete(key)
     }
     if ('case' in changes && changes.case !== next.get('case')) {
-      for (const key of ['time','t','step','tool','tab','fx','render','clock','against','aoi','cutoff','axis']) next.delete(key)
+      for (const key of ['time','t','step','tool','tab','fx','render','clock','against','reference','contrast','aoi','cutoff','axis']) next.delete(key)
     }
     for (const [key, value] of Object.entries(changes)) {
       if (value == null || value === '') next.delete(key)
@@ -260,7 +262,9 @@ export default function Atlas() {
             </div>
           </>
         ) : (
-          ready && <Search go={go} open={open} phone={phone} />
+          ready && <Search go={go} open={open} phone={phone} lang={q.get('lang')}
+            key={evidenceMask(q) ? ['evidence','layers','sources','year','gy','country','min'].map(k=>q.get(k)).join('|') : ''}
+            scope={evidenceMask(q) ? parseLayers(q, phone).join(',') : undefined} />
         )}
         <div className="tb-right">
           {entry && !phone && !unlocated && !separateClock && (
@@ -427,7 +431,16 @@ export function Credits({ phone, extra }: { phone: boolean; extra?: string[] }) 
 }
 
 const TRY = ['Larouco', 'Pinhão', 'Monchique', 'EMSR656']
-function Search({ go, open, phone }: { go: Go; open: (p: Pick) => void; phone: boolean }) {
+function Search({ go, open, phone, scope, lang }: { go: Go; open: (p: Pick) => void; phone: boolean; scope?: string; lang: string | null }) {
+  const scoped = scope !== undefined
+  const t = translate(lang === 'pt' || lang === 'es' ? lang : 'en')
+  const hint = t('Búsqueda limitada a las capas y filtros activos.', 'Searching active layers and filters.', 'Pesquisa nas camadas e filtros ativos.')
+  const [revision, refresh] = useState(0)
+  useEffect(() => {
+    if (!scoped) return
+    return corpus.on(p => { if (p.state === 'ready') refresh(n => n + 1) })
+  }, [scoped])
+  const query = useCallback((q: string) => corpus.search(q, scope === undefined ? undefined : scope.split(',').filter(Boolean) as LayerId[]), [scope])
   const [text, setText] = useState(() => new URLSearchParams(location.search).get('q') ?? '')
   const [hits, setHits] = useState<ListRow[]>([])
   // the query the shown hits answer: Enter on newer text searches it first instead of taking a stale hit
@@ -445,7 +458,7 @@ function Search({ go, open, phone }: { go: Go; open: (p: Pick) => void; phone: b
         setHitsFor(text.trim())
         return
       }
-      corpus.search(text).then((r) => {
+      query(text).then((r) => {
         if (!live) return
         setHits(r)
         setHitsFor(text.trim())
@@ -456,7 +469,7 @@ function Search({ go, open, phone }: { go: Go; open: (p: Pick) => void; phone: b
       live = false
       clearTimeout(t)
     }
-  }, [text])
+  }, [text, query, revision])
   const choose = (r: ListRow) => {
     show(false)
     go({ q: undefined }, true)
@@ -494,7 +507,7 @@ function Search({ go, open, phone }: { go: Go; open: (p: Pick) => void; phone: b
             if (hitsFor === q) {
               if (hits[active]) choose(hits[active])
             } else if (q.length >= 2)
-              corpus.search(q).then((r) => {
+              query(q).then((r) => {
                 if (r[0] && ref.current?.querySelector('input')?.value.trim() === q) choose(r[0])
               })
           }
@@ -506,9 +519,9 @@ function Search({ go, open, phone }: { go: Go; open: (p: Pick) => void; phone: b
       />
       {shown && !text.trim() && (
         <div className="fa-hints">
-          <p>Names, places, provinces and official IDs: EFFIS, GlobFire, ICNF, MTBS, NFDB, CEMS…</p>
+          <p>{scoped ? hint : 'Names, places, provinces and official IDs: EFFIS, GlobFire, ICNF, MTBS, NFDB, CEMS…'}</p>
           <div>
-            {TRY.map((t) => (
+            {!scoped && TRY.map((t) => (
               <button key={t} type="button" onClick={() => setText(t)}>
                 {t}
               </button>
@@ -518,7 +531,8 @@ function Search({ go, open, phone }: { go: Go; open: (p: Pick) => void; phone: b
       )}
       {shown && text.trim().length >= 2 && (
         <div className="fa-hits" role="listbox" aria-label="Search results">
-          {!hits.length && <p>No match in the loaded registers yet.</p>}
+          {scoped && <p>{hint}</p>}
+          {!hits.length && <p>{scoped ? t('Sin resultados con estos filtros.', 'No match with these filters.', 'Sem resultados com estes filtros.') : 'No match in the loaded registers yet.'}</p>}
           {hits.map((r, i) => (
             <button key={r.layer + ':' + r.id} role="option" aria-selected={i === active} className={'fa-hit ' + r.layer} onMouseEnter={() => setActive(i)} onClick={() => choose(r)}>
               <i className="fa-dot" />

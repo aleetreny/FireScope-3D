@@ -47,7 +47,7 @@ self.addEventListener('fetch', (e) => {
   const url = new URL(req.url);
   if (TILE_HOSTS.includes(url.hostname)) { e.respondWith(cacheFirst(req, TILES)); return; }
   if (!isAppResource(url)) return;
-  if (url.pathname.includes('/models/') || url.pathname.endsWith('.wasm')) return;
+  if (url.pathname.includes('/models/') || /\.wasm(?:-[\w-]+\.bin)?$/.test(url.pathname)) return;
   if (url.pathname.includes('/assets/')) { e.respondWith(cacheFirst(req, APP)); return; }
   e.respondWith(networkFirst(req, APP));
 });
@@ -58,7 +58,7 @@ self.addEventListener('message', (e) => {
   e.waitUntil(Promise.all((e.data.urls || []).map(async (u) => {
     try {
       const url = new URL(u);
-      if (/\.(mp4|wasm|onnx)($|\?)/.test(url.pathname) || url.pathname.includes('/models/')) return;
+      if (/\.(mp4|wasm(?:-[\w-]+\.bin)?|onnx)($|\?)/.test(url.pathname) || url.pathname.includes('/models/')) return;
       const tile = TILE_HOSTS.includes(url.hostname);
       if (!tile && !isAppResource(url)) return;
       const cache = await caches.open(tile || url.pathname.includes('/assets/') ? (tile ? TILES : APP) : APP);

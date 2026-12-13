@@ -53,6 +53,8 @@ export interface Entry {
   knownPct?: number
   reportedHa?: number
   effisId?: number
+  /** Profiles exist even when the source geometry is degenerate. */
+  effisBatch?: number
   sequence?: string
   profile?: { png: string; trend: Point[] }
   features?: Extras
@@ -654,6 +656,7 @@ export function effisEntry(
   return {
     id: 'effis-' + id,
     effisId: Number(id),
+    effisBatch: batch,
     name: town !== 'N.A.' ? town : province !== 'N.A.' ? province + ' · ' + id : 'EFFIS ' + id,
     country: cc,
     start,
@@ -716,7 +719,7 @@ export const EFFIS_COVER = [
 const profileBatches = new Map<string, Promise<Record<string, EffisProfile>>>()
 /** The profile of an EFFIS record, from the batch named like its outline file (effis/{n}.json). */
 export async function effisProfile(e: Entry, signal?: AbortSignal): Promise<EffisProfile | undefined> {
-  const n = /effis\/(\d+)\.json$/.exec(e.file)?.[1]
+  const n = e.effisBatch?.toString() ?? /effis\/(\d+)\.json$/.exec(e.file)?.[1]
   if (e.collection !== 'effis' || !n) return undefined
   signal?.throwIfAborted()
   let batch = profileBatches.get(n)

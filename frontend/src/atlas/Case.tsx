@@ -62,6 +62,8 @@ import { SceneFinder } from './SceneFinder'
 import { translate } from '../i18n/field'
 import { crop, fetchPhoto, type Photo, type Side } from './sceneLayer'
 import { twilight } from './map/lighting'
+import { EvidenceComparison, EvidenceSummary, ReferenceOverlay } from './EvidenceComparison'
+import { regionalSource } from './evidence'
 import { GroundStrip } from './GroundStrip'
 
 const Flight = lazy(() => import('../modules/flight'))
@@ -138,6 +140,7 @@ interface State {
   photoTint?: number
   photoIssue?: 'absent' | 'failed'
   fxPreference?: boolean
+  finalSurface?: boolean
   hover: CaseHover | null
   images: Partial<Record<ImageId, string>>
   peaks: Summit[]
@@ -189,6 +192,7 @@ const fresh = (): State => ({
 })
 const useCase = create<State>(() => fresh())
 const set = (p: Partial<State>) => useCase.setState(p)
+const onSurface = (active: boolean) => set({finalSurface:active})
 const H = 3600000
 
 /** Index of the last map at or before `t`, or -1 before the first one. */
@@ -329,7 +333,7 @@ interface Props {
 }
 export default function CaseView(p: Props) {
   if (p.slot === 'controller') return <Controller {...p} />
-  if (p.slot === 'stage') return <Stage engine={p.engine} locale={localeFrom(p.q)} />
+  if (p.slot === 'stage') return <Stage engine={p.engine} locale={localeFrom(p.q)} reference={p.q?.get('reference')} contrast={p.q?.get('contrast')} />
   if (p.slot === 'bottom') return <Bottom engine={p.engine} locale={localeFrom(p.q)} />
   return <Panel engine={p.engine} q={p.q} />
 }
@@ -851,7 +855,7 @@ function PhotoButtons({ data, locale }: {data: Data; locale: Locale}) {
   </div>
 }
 
-function Stage({ engine, locale }: { engine: Engine; locale: Locale }) {
+function Stage({ engine, locale, reference, contrast }: { engine: Engine; locale: Locale; reference?: string | null; contrast?: string | null }) {
   const t = translate(locale)
   const flight = useCase(s => s.flight)
   const clock = useCase(s => s.clock)
@@ -1033,6 +1037,20 @@ function Stage({ engine, locale }: { engine: Engine; locale: Locale }) {
             </span>
           ) : (
             <span className="pill">{data.steps.length ? t('Perímetro único', 'One mapped perimeter', 'Perímetro único') + ' · ' + range(data.entry) : t('Solo ubicación, sin perímetro','Location only · no outline published','Só localização, sem perímetro')}</span>
+          )}
+          {reference && data.entry.collection === 'world' && !compare && (
+            <ReferenceOverlay key={data.entry.year + '/' + data.entry.id + '/' + reference}
+              entry={data.entry} reference={reference}
+              clock={clock} atEnd={clock===data.end} playing={playing} blocked={!!flight || !!photo}
+              illustrated={fxOn} view={contrast} onSurface={onSurface}
+              restore={(time,fx) => {
+                seek(time)
+                if (fx) setLayer('fx', {on:true})
+              }} showFinal={() => {
+                seek(data.end)
+                setLayer('fx', { on:false })
+              }}
+              days={data.unit === 'day' ? data.steps.length : 0} engine={engine} locale={locale} go={go} />
           )}
           {photo ? <button className="pill fa-scene-date" onClick={() => choosePhoto()}>{photo.scene.platform} · {photo.scene.time.slice(0,10)} ×</button> : sceneShown ? (
             <span className="pill fa-scene-date" title={visibleScene?.products?.join(', ')}>
@@ -1260,7 +1278,7 @@ function CaseControls({ engine, phone, locale }: { engine: Engine; phone: boolea
       engine.map.off('pitch', f)
     }
   }, [engine])
-  const frame = () => data && engine.flyToBox(data.frame, { focus: true, pitch: Math.max(45, pitch), bearing: engine.map.getBearing(), maxZoom: 16, duration: 1400, extra: 36 })
+  const frame = () => engine.comparisonFrame ? engine.comparisonFrame() : data && engine.flyToBox(data.frame, { focus: true, pitch: Math.max(45, pitch), bearing: engine.map.getBearing(), maxZoom: 16, duration: 1400, extra: 36 })
   const full = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch?.(() => {})
   const exs = [1, 1.6, 2.5, 3.5]
   return (
@@ -1833,7 +1851,7 @@ function Single({ data, phone, engine, locale }: { data: Data; phone: boolean; e
           {prof?.firms?.length ? t('Los puntos son detecciones dentro de la huella final. Su relación con el incendio es incierta.', 'Points show detections within the final outline. Their link to this fire is uncertain.', 'Os pontos são deteções dentro do perímetro final. A ligação ao incêndio é incerta.') :
             prof?.first ? t('La fecha de EFFIS indica cartografía, no ignición.', 'EFFIS dates refer to mapping, not ignition.', 'A data EFFIS indica cartografia, não ignição.') : null}
           {data.scene && t(' Imágenes Sentinel-2 en Capas.', ' Sentinel-2 pair in Layers.', ' Imagens Sentinel-2 em Camadas.')}
-          {e.notes && (!prof?.cover || (prof.naturaPct != null && (prof.naturaPct > 100 || prof.naturaPct < 0))) && <span className="fa-single-src"> {e.notes}</span>}
+          {e.notes && (!last || !prof?.cover || (prof.naturaPct != null && (prof.naturaPct > 100 || prof.naturaPct < 0))) && <span className="fa-single-src"> {e.notes}</span>}
         </p>
         <div className="btnrow">
           {e.sequence && (
@@ -1992,7 +2010,9 @@ const FX_NOTE = (d: Data) =>
 
 function LayerRow({ id, label, swatch, available = true, slider = true, note }: { id: LayerKey; label: ReactNode; swatch: string; available?: boolean; slider?: boolean; note?: string }) {
   const layer = useCase(s => s.layers[id])
+  const finalSurface = useCase(s => s.finalSurface)
   const tint = useCase(s => s.photo ? (s.photoTint ?? 0.05) : null)
+  if (finalSurface && (id==='scar' || id==='front' || id==='undated')) return null
   const l = tint != null && id === 'scar' ? { ...layer, opacity:tint } : layer
   const on = l.on && available && !(tint != null && id === 'fx')
   return (
@@ -2013,6 +2033,8 @@ function LayerRow({ id, label, swatch, available = true, slider = true, note }: 
 }
 
 function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
+  const finalSurface = useCase(s => s.finalSurface)
+  const go = useCase(s => s.go)
   const images = useCase((s) => s.images)
   const base = useCase((s) => s.base)
   const setBase = useCase((s) => s.setBase)
@@ -2025,6 +2047,9 @@ function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
   const spanish = data.entry.country === 'ES' || inSpain(data.entry.lon, data.entry.lat)
   return (
     <>
+      <EvidenceSummary entry={data.entry} steps={data.steps.length} unit={data.unit} delivered={!!data.delivered}
+        firms={data.profile?.firms} paired={!!(images.surface && images.after)} locale={locale} />
+      {regionalSource(data.entry.id) && <EvidenceComparison key={data.entry.id} entry={data.entry} locale={locale} go={go} />}
       <Section title="Layers" act={
         <span className="seg fa-base" role="group" aria-label="Basemap">
           <button className={base === 'satellite' ? 'on' : ''} onClick={() => setBase?.('satellite')}>Satellite</button>
@@ -2067,6 +2092,7 @@ function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
             available={!!images.after}
           />
         )}
+        {finalSurface && <p className="fa-foot">{translate(locale)('Huellas finales activas. Mueve el reloj para recuperar las capas diarias.', 'Final comparison active. Move the timeline to restore daily layers.', 'Comparação final ativa. Mova o relógio para voltar às camadas diárias.')}</p>}
         {data.steps.length > 0 && <LayerRow id="scar" label={data.unit === 'day' ? 'Burned cells by day' : data.dated ? 'Burned area' : 'Mapped perimeter'} swatch={data.dated ? rampCss : 'linear-gradient(125deg,#453332,#a68968)'} />}
         {data.dated && <LayerRow id="front" label={data.unit === 'hour' ? 'Edge at this hour' : data.unit === 'day' ? 'Edge on this day' : 'Newest map outline'} swatch="linear-gradient(90deg,#ff6a1a,#ffe7b5,#ff6a1a)" slider={false} />}
         {data.dated && data.unit === 'map' && <LayerRow id="iso" label="Earlier map outlines" swatch="repeating-linear-gradient(0deg,#3b2a20 0 5px,#ffd9a0 5px 6px)" slider={false} />}
@@ -2218,7 +2244,7 @@ function EffisCard({ data }: { data: Data }) {
   if (!p)
     return (
       <Section title="EFFIS profile" badge="SOURCE">
-        <p className="fa-muted">No profile is published for this record in this release.</p>
+        <p className="fa-muted">EFFIS profile unavailable in this view.</p>
       </Section>
     )
   const firstDay = p.first?.slice(0, 10) ?? ''
@@ -2275,7 +2301,7 @@ function EffisCard({ data }: { data: Data }) {
       </dl>
       <p className="fa-foot">
         Mapping and update times are published without a time zone. They say when the scar was mapped from satellite imagery, not when the fire started or was put out. Only the
-        published outline is shown; nothing is interpolated.
+        published outlines are shown. No spread is interpolated.
       </p>
       <h4 className="fa-h4">Land cover inside the perimeter</h4>
       {p.cover ? (

@@ -1,4 +1,5 @@
 // A contiguous byte range from the pinned relief edition, only after both live DEMs fail.
+import { terrainWindow } from './terrarium'
 import { assetUrl } from '../../lib/edition'
 
 type Directory = {tiles:Record<string,[number,number,string]>}
@@ -43,13 +44,8 @@ export async function archived(x:number,y:number,z:number,signal:AbortSignal) {
     const bitmap=await createImageBitmap(blob,{colorSpaceConversion:'none',premultiplyAlpha:'none'})
     try {
       if(bitmap.width!==256||bitmap.height!==256) throw Error('Invalid relief encoding')
-      const canvas=document.createElement('canvas')
-      canvas.width=canvas.height=512
-      const ctx=canvas.getContext('2d')!
-      ctx.imageSmoothingEnabled=false
-      const w=256/scale
-      ctx.drawImage(bitmap,(x%scale)*w,(y%scale)*w,w,w,0,0,512,512)
-      return await createImageBitmap(canvas,{colorSpaceConversion:'none'})
+      const result = await terrainWindow(bitmap,scale,x,y)
+      if (result) return result
     } finally { bitmap.close() }
   }
   throw Error('No archived elevation for this location at this scale')

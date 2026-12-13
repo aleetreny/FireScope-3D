@@ -7,6 +7,8 @@ export type LayerId = 'replay' | 'scar' | 'event' | 'expanded'
 export interface CorpusFilter {
   year: number | null
   minHa: number
+  evidence?: number
+  evidenceYear?: number
   country: string
   /** Optional subset of expanded sub-sources (empty/omitted = all 9 sources). */
   expandedSources?: string[]
@@ -60,7 +62,7 @@ export type Request =
   | { type: 'view'; id: number; bbox: [number, number, number, number]; zoom: number; layers: LayerId[]; limit: number }
   | { type: 'expand'; id: number; layer: LayerId; cluster: number }
   | { type: 'leaves'; id: number; layer: LayerId; cluster: number }
-  | { type: 'search'; id: number; q: string }
+  | { type: 'search'; id: number; q: string; layers?: LayerId[] }
   | { type: 'entry'; id: number; ref: number }
   | { type: 'record'; id: number; key: string; year?: number }
   | { type: 'related'; id: number }
@@ -153,18 +155,26 @@ function record(key: string, year?: number) {
   return job
 }
 
+let applyingFilter: Promise<unknown> | undefined
 export const corpus = {
   init,
   load: (name: 'effis' | 'spain' | 'world' | 'expanded', year?: number, sources?: string[]) => {
     if (name === 'world') selectYear(year)
     return ask<Totals>({ type: 'load', name, year, sources })
   },
-  filter: (filter: CorpusFilter) => ask<{ hist: Hist; totals: Totals }>({ type: 'filter', filter }),
+  filter: (filter: CorpusFilter) => {
+    const job = ask<{ hist: Hist; totals: Totals }>({ type: 'filter', filter })
+    applyingFilter = job.catch(() => undefined)
+    return job
+  },
   view: (bbox: [number, number, number, number], zoom: number, layers: LayerId[], limit = 60) =>
     ask<ViewResult>({ type: 'view', bbox, zoom, layers, limit }),
   expand: (layer: LayerId, cluster: number) => ask<number | null>({ type: 'expand', layer, cluster }),
   leaves: (layer: LayerId, cluster: number) => ask<[number, number, number, number] | null>({ type: 'leaves', layer, cluster }),
-  search: (q: string) => ask<ListRow[]>({ type: 'search', q }),
+  search: async (q: string, layers?: LayerId[]) => {
+    if (layers) await applyingFilter
+    return ask<ListRow[]>({ type: 'search', q, layers })
+  },
   entry: (ref: number) => ask<Entry | null>({ type: 'entry', ref }),
   record,
   cell: (year: number, cell: number) => {

@@ -386,7 +386,7 @@ export class ExpandedStore {
   }
 
   /** On-demand name, place, alias, and ID search across all 9 expanded registers (works even if layer OFF). */
-  async search(q: string, limit = 20): Promise<ExpandedSearchHit[]> {
+  async search(q: string, limit = 20, allowed?: ReadonlySet<string>): Promise<ExpandedSearchHit[]> {
     const trimmed = q.trim()
     const rawWords = plain(trimmed).split(/\s+/).filter((w) => w.length >= 2)
     if (!rawWords.length) return []
@@ -520,7 +520,7 @@ export class ExpandedStore {
       }
 
       hits.sort((a, b) => b.score - a.score || b.ha - a.ha || a.id.localeCompare(b.id))
-      return hits.slice(0, limit)
+      return (allowed ? hits.filter(hit => allowed.has(hit.id)) : hits).slice(0, limit)
     }
 
     try {

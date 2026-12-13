@@ -1,4 +1,5 @@
 /// <reference lib="webworker" />
+import { annualCount, DATED, HEAT, prepareEvidence, studyFlags } from './evidence'
 // The combined corpus off the main thread: loads each register once, clusters what the map shows
 // and answers list, search and record queries. Every answer refers to records by a numeric ref.
 import Supercluster from 'supercluster'
@@ -218,9 +219,35 @@ function rebuildExpandedTable() {
   tables.expanded = ex
 }
 
-// GlobFire holds one year at a time: the year filter picks which file is loaded, not which rows stay.
-const keep = (id: LayerId, t: Table, k: number) =>
-  t.ha[k] >= filter.minHa && (!filter.country || t.cc[k] === filter.country) && (id === 'event' || filter.year == null || t.year[k] === filter.year)
+let siteRoot = ''
+let evidence: Awaited<ReturnType<typeof prepareEvidence>> | undefined
+function matchesEvidence(r: number) {
+  const required = filter.evidence
+  if (!required) return true
+  if (!evidence) return false
+  const [src, i] = unref(r)
+  let flags = 0
+  if (src === SRC.world) {
+    if (world?.year !== evidence.year) return false
+    flags = evidence.world?.[i] ?? 0
+  } else if (src === SRC.effis) flags = evidence.slices.get('effis')?.[i] ?? 0
+  else if (src === SRC.expanded) {
+    for (const slot of expandedSlots) {
+      if (i < slot.offset || i >= slot.offset + slot.count) continue
+      flags = evidence.slices.get(slot.sourceId)?.[i - slot.offset] ?? 0
+      break
+    }
+  } else if (src === SRC.research) {
+    const row = researchRows[i]
+    flags = studyFlags(row.id) | (row.steps > 1 ? DATED : 0)
+  } else if (src === SRC.gofer) flags = studyFlags(goferRows[i].id)
+  else if (src === SRC.incident) flags = DATED | (incidentRows[i].source.includes('FIRMS') ? HEAT : 0)
+  return (flags & required) === required
+}
+
+const keep = (t: Table, k: number) =>
+  t.ha[k] >= filter.minHa && (!filter.country || t.cc[k] === filter.country) &&
+  (filter.year == null || t.year[k] === filter.year) && matchesEvidence(t.refs[k])
 
 function ensureIndexes(layers: LayerId[]) {
   for (const id of layers) {
@@ -231,7 +258,7 @@ function ensureIndexes(layers: LayerId[]) {
       // Zero-GC typed-array spatial grid for 684k+ regional archive points (~2.7 MB RAM vs >300 MB for GeoJSON Supercluster).
       const ids: number[] = []
       for (let k = 0; k < t.n; k++) {
-        if (!keep(id, t, k) || !Number.isFinite(t.lon[k]) || !Number.isFinite(t.lat[k])) continue
+        if (!keep(t, k) || !Number.isFinite(t.lon[k]) || !Number.isFinite(t.lat[k])) continue
         ids.push(k)
       }
       const keptArr = Uint32Array.from(ids)
@@ -242,7 +269,7 @@ function ensureIndexes(layers: LayerId[]) {
     const ids: number[] = []
     const pts: GeoJSON.Feature<GeoJSON.Point, { k: number; ha: number }>[] = []
     for (let k = 0; k < t.n; k++) {
-      if (!keep(id, t, k) || !Number.isFinite(t.lon[k]) || !Number.isFinite(t.lat[k])) continue
+      if (!keep(t, k) || !Number.isFinite(t.lon[k]) || !Number.isFinite(t.lat[k])) continue
       ids.push(k)
       pts.push({ type: 'Feature', properties: { k, ha: t.ha[k] }, geometry: { type: 'Point', coordinates: [t.lon[k], t.lat[k]] } })
     }
@@ -268,12 +295,12 @@ function histogram(): Hist {
     if (!t) continue
     const h: Record<number, number> = {}
     for (let k = 0; k < t.n; k++) {
-      if (t.ha[k] < filter.minHa || (filter.country && t.cc[k] !== filter.country) || !t.year[k]) continue
+      if (t.ha[k] < filter.minHa || (filter.country && t.cc[k] !== filter.country) || !t.year[k] || !matchesEvidence(t.refs[k])) continue
       h[t.year[k]] = (h[t.year[k]] ?? 0) + 1
     }
     out[id] = h
   }
-  if (worldIndex) out.event = Object.fromEntries(worldIndex.years.map((y) => [y.year, y.count]))
+  if (worldIndex) out.event = Object.fromEntries(worldIndex.years.map((y) => [y.year, filter.evidence ? annualCount(y.year, filter.evidence) : y.count]))
   return out
 }
 
@@ -333,7 +360,32 @@ function listRow(r: number, layer: LayerId): ListRow | undefined {
 }
 
 // ---- search: names, places, tags, aliases and IDs across loaded registers + on-demand expanded index ----
-async function search(q: string, limit = 28): Promise<ListRow[]> {
+// Filter inside each register before ranking. The expanded lookup uses canonical IDs,
+// never the search shard's row number. A new kept array invalidates this cache.
+const eligibleIds = new WeakMap<Uint32Array, Set<string>>()
+function filteredArchives() {
+  ensureIndexes(['expanded'])
+  const ids = kept.expanded
+  if (!ids) return new Set<string>()
+  const cached = eligibleIds.get(ids)
+  if (cached) return cached
+  const allowed = new Set<string>()
+  for (const k of ids) {
+    const row = expandedEntryAt(k)
+    if (row) allowed.add(row.id)
+  }
+  eligibleIds.set(ids, allowed)
+  return allowed
+}
+
+async function search(q: string, layers?: LayerId[], limit = 28): Promise<ListRow[]> {
+  const allowed = (r: number, layer: LayerId) => {
+    if (!layers) return true
+    if (!filter.evidence || !layers.includes(layer) || !matchesEvidence(r)) return false
+    const row = entry(r)
+    return !!row && row.ha >= filter.minHa && (!filter.country || row.country === filter.country)
+      && (!filter.year || +row.start.slice(0, 4) === filter.year)
+  }
   const fullPlain = plain(q).trim()
   const keys = fullPlain.split(/\s+/).filter(Boolean)
   if (!keys.length) return []
@@ -342,7 +394,7 @@ async function search(q: string, limit = 28): Promise<ListRow[]> {
   const rawHits: { r: number; layer: LayerId; score: number }[] = []
   const add = (r: number, layer: LayerId, id: string, text: string, weight: number) => {
     const t = plain(text)
-    if (!keys.every((k) => t.includes(k))) return
+    if (!keys.every((k) => t.includes(k)) || !allowed(r, layer)) return
     const exactId = plain(id) === fullPlain ? 35 : 0
     const starts = t.startsWith(keys[0]) ? 2 : 0
     rawHits.push({ r, layer, score: weight + starts + exactId })
@@ -353,11 +405,12 @@ async function search(q: string, limit = 28): Promise<ListRow[]> {
   spainRows.forEach((e, i) => add(ref(SRC.spain, i), 'scar', e.id, [e.name, e.id, e.source, e.tags?.join(' '), e.start.slice(0, 4)].join(' '), 4 + (e.report ? 2 : 0)))
   for (let i = 0; i < effisRows.length && rawHits.length < 4000; i++) {
     const r = effisRows[i]
-    add(ref(SRC.effis, i), 'scar', 'effis-' + r[0], r[2] + ' ' + r[3] + ' ' + r[0] + ' ' + r[4].slice(0, 4), 3 + Math.min(2, Math.log10(1 + r[6]) / 2))
+    add(ref(SRC.effis, i), 'scar', 'effis-' + r[0], r[2] + ' ' + r[3] + ' effis-' + r[0] + ' ' + r[4].slice(0, 4), 3 + Math.min(2, Math.log10(1 + r[6]) / 2))
   }
   if (world && /^#?\d{3,}$/.test(q.trim())) {
     const id = q.trim().replace('#', '')
     for (let i = 0; i < world.ids.length; i++) if (String(world.ids[i]).startsWith(id)) {
+      if (!allowed(ref(SRC.world, i), 'event')) continue
       rawHits.push({ r: ref(SRC.world, i), layer: 'event', score: String(world.ids[i]) === id ? 30 : 1 })
       if (rawHits.length > 4000) break
     }
@@ -371,7 +424,8 @@ async function search(q: string, limit = 28): Promise<ListRow[]> {
   }
 
   // On-demand search over the 9 expanded archives (isolated so failures never affect existing hits)
-  const expHits = await expandedStore.search(q, limit).catch(() => [])
+  const eligible = layers && layers.includes('expanded') && filter.evidence ? filteredArchives() : undefined
+  const expHits = layers && !eligible?.size ? [] : await expandedStore.search(q, limit, eligible).catch(() => [])
   for (const eh of expHits) {
     if (seenIds.has(eh.id)) continue
     seenIds.add(eh.id)
@@ -889,6 +943,7 @@ self.onmessage = async (ev: MessageEvent<Request & { base?: string }>) => {
       // Production workers live in assets/, one level below the site root.
       // The geometry supplement ships with the app even with a remote atlas.
       const site = import.meta.env.BASE_URL === './' ? '../' : import.meta.env.BASE_URL
+      siteRoot = new URL(site, self.location.href).href
       expandedStore.setBase(m.base, new URL(site + 'corrections/', self.location.href).href)
     }
     if (m.type === 'init') {
@@ -900,14 +955,28 @@ self.onmessage = async (ev: MessageEvent<Request & { base?: string }>) => {
     } else if (m.type === 'filter') {
       const prev = filter
       filter = m.filter
-      const changed = prev.country !== filter.country || prev.minHa !== filter.minHa
+      const changedEvidence = prev.evidence !== filter.evidence || prev.evidenceYear !== filter.evidenceYear
+      if (changedEvidence) evidence = undefined
+      const changed = changedEvidence || prev.year !== filter.year || prev.country !== filter.country || prev.minHa !== filter.minHa
       if (changed) invalidate('event')
-      if (changed || prev.year !== filter.year) {
+      if (changed) {
         invalidate('replay')
         invalidate('scar')
         invalidate('expanded')
       }
       if (prev.expandedSources?.join() !== filter.expandedSources?.join()) rebuildExpandedTable()
+      if (filter.evidence && !evidence) {
+        // A late mask must never replace a newer filter or an annual register.
+        const requested = filter
+        const loaded = await prepareEvidence(siteRoot, filter.evidence, filter.evidenceYear)
+        if (requested === filter) {
+          if (loaded.world && world && world.year === loaded.year && loaded.world.length !== world.ids.length)
+            throw Error('Wrong register size for evidence')
+          evidence = loaded
+          // A pan or late source load may have built an empty index during the fetch.
+          for (const layer of Object.keys(tables) as LayerId[]) invalidate(layer)
+        }
+      }
       post({ type: 'reply', id: m.id, value: { hist: histogram(), totals: totals() } })
     } else if (m.type === 'view') {
       post({ type: 'reply', id: m.id, value: view(m.bbox, m.zoom, m.layers, m.limit) })
@@ -927,7 +996,7 @@ self.onmessage = async (ev: MessageEvent<Request & { base?: string }>) => {
       }
       post({ type: 'reply', id: m.id, value: leaves.length ? [w, s, e, n] : null })
     } else if (m.type === 'search') {
-      post({ type: 'reply', id: m.id, value: await search(m.q) })
+      post({ type: 'reply', id: m.id, value: await search(m.q, m.layers) })
     } else if (m.type === 'entry') {
       post({ type: 'reply', id: m.id, value: entry(m.ref) ?? null })
     } else if (m.type === 'record') {

@@ -1,11 +1,34 @@
 // The standard build is the Pages client. Data are pinned independently and fetched on demand.
 import { build } from 'vite'
+import { createHash } from 'node:crypto'
+import { gunzipSync } from 'node:zlib'
 import { copyFileSync, cpSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const pin = JSON.parse(readFileSync(join(root, '../infra/data-base.json'), 'utf8'))
+const evidence = JSON.parse(readFileSync(join(root, 'src/atlas/evidence-index.json'), 'utf8'))
+if (pin.manifestSha256 !== evidence.pin) throw Error('Regenerate evidence masks for the pinned atlas')
+const indexes = join(root, 'public/evidence')
+for (const name of ['revisit.csv','timing.csv','composite.csv','acquisitions.csv','dates.csv','masks.csv']) {
+  if (createHash('sha256').update(readFileSync(join(indexes,name))).digest('hex') !== evidence.reviewFiles[name])
+    throw Error('Wrong review data for this edition: '+name)
+}
+if (createHash('sha256').update(readFileSync(join(indexes, 'landsat.csv'))).digest('hex') !== evidence.auditSha256) {
+  throw Error('Wrong Landsat sample for this edition')
+}
+if (createHash('sha256').update(readFileSync(join(indexes, 'strict.csv'))).digest('hex') !== evidence.strictSha256) {
+  throw Error('Wrong strict crosswalk for this edition')
+}
+const tiles = JSON.parse(readFileSync(join(root,'scripts/evidence-tiles.json'),'utf8'))
+const manifest = {...evidence.files,...tiles}
+for (const [key, hash] of Object.entries(manifest)) {
+  const bytes = readFileSync(join(indexes, key + '-' + hash.slice(0,16) + '.bin'))
+  if (createHash('sha256').update(gunzipSync(bytes)).digest('hex') !== hash) throw Error('Invalid evidence file ' + key)
+}
+if (readdirSync(indexes).filter(k => k.endsWith('.bin')).length !== Object.keys(manifest).length)
+  throw Error('Remove obsolete evidence files before packaging')
 const digest = /^[0-9a-f]{64}$/
 const url = new URL(pin.base)
 if (url.protocol !== 'https:' || url.href !== pin.base || url.username || url.password ||
@@ -18,10 +41,13 @@ const out = join(root, 'dist')
 copyFileSync(join(root, 'public/sw.js'), join(out, 'sw.js'))
 // These content-addressed fixes travel with the client, independently of the immutable atlas.
 cpSync(join(root, 'public/corrections'), join(out, 'corrections'), { recursive: true })
+cpSync(join(root, 'public/evidence'), join(out, 'evidence'), { recursive: true })
 writeFileSync(join(out, 'data-base.json'), JSON.stringify(pin))
 const files = readdirSync(out, { recursive: true, withFileTypes: true })
   .filter(entry => entry.isFile()).map(entry => join(entry.parentPath, entry.name))
 const bytes = files.reduce((n, file) => n + statSync(file).size, 0)
+const runtime = files.filter(file => /runtime\.wasm-[\w-]+\.bin$/.test(file))
+if (runtime.length !== 1 || files.some(file => statSync(file).size > 25 * 1024 ** 2)) throw Error('Expected one packed runtime and no oversized assets')
 if (bytes >= 50_000_000 || !files.some(file => file.endsWith('.js') && readFileSync(file).includes(pin.base))) {
   throw Error('Unpinned or oversized Pages client')
 }
