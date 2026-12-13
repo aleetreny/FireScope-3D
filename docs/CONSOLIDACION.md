@@ -8,8 +8,8 @@ Registro de ejecución local, iniciado el 13 de diciembre de 2026. Ampliación d
 | 2. Pérdidas silenciosas | Fallos repetidos antes, recuperados después, sin recargar ni contaminar otra ficha | Verificada en candidato intermedio |
 | 3. Decisiones | Paridad Python y cliente, cuatro modos, ocho estados, procedencia y cobertura de consumidores | Paridad verificada, prueba transversal final pendiente |
 | 4. Renderizado | Cámara y capas proyectadas, cobertura, desconexiones, recuperación y limpieza en el mismo lienzo | Regresiones verificadas, muestra final pendiente |
-| 5. Sistema visual | Guía aprobada aplicada, catálogo, idiomas, teclado, táctil, contraste y cinco anchos | En curso |
-| 6. Verificación | Comprobación rápida y completa, edición íntegra, Chrome con 1.000 IDs o más y segunda semilla, comparación y proveedores | Pendiente |
+| 5. Sistema visual | Guía aprobada aplicada, catálogo, idiomas, teclado, táctil, contraste y cinco anchos | Comprobado, repetición final pendiente |
+| 6. Verificación | Comprobación rápida y completa, edición íntegra, Chrome con 1.000 IDs o más y segunda semilla, comparación y proveedores | Validadores integrales superados, navegador en curso |
 | 7. Entrega | Sin incidencias pendientes, presupuestos, reversión, candidato comprobado, promoción y prueba pública | Pendiente |
 
 ## Referencia congelada
@@ -74,4 +74,9 @@ La primera medición omitía el archivo separado de posiciones de FIRMS. Tras in
 - R10. Un índice GOFER interrumpido reducía las secuencias del globo de 269 a 241 sin aviso. Separada la recuperación de California de las demás reconstrucciones. 404, 429 y truncamiento se recuperan en el mismo mapa, incluido Antelope. Antes y después en plate0 y full/missing-index.json.
 - R11. Dos revisiones de MedEU (12321 y 51464) reducían el área grabada en 14,53 y 49,74 ha. La gráfica las recortaba a cero. El cálculo firmado en caseFormat alimenta ahora tabla, gráfica y descarga según el reloj activo. Las tasas diarias llevan su propia unidad. El test signed-change compara mapas originales, ejes de Chrome y CSV.
 - R12. Resueltos solapes de años, leyenda y créditos, reloj sobre la columna de eventos, pérdida de la tercera gráfica en tableta, títulos truncados, foco y contraste. Las cuatro etiquetas de mapas futuros visibles al abrir pt-081 en el paso 3 se han ocultado en el terreno. El listado permite navegar por todos los pasos. QA por teclado y toque a 320, 390, 768 y 1440 px. Se comprobó la propagación y reversión del color en 17 vistas. Cero infracciones automáticas en esas vistas tras la corrección. La [guía y catálogo](SISTEMA_VISUAL.md) identifica las reglas comunes. El ensayo de Atlas terminó en 61,9 s.
-- R13. Durante la revisión visual, al cortar todos los proveedores, el relieve de reserva aparecía cargado pero en Losse dejaba 2.139/5.184 muestras de fondo vacío. En La Carolina, 4.991/5.184. La revisión de la cobertura a alto zoom queda abierta.
+- R13. Durante la revisión visual, al cortar todos los proveedores, el relieve de reserva aparecía cargado pero en Losse dejaba 2.139/5.184 muestras de fondo vacío. En La Carolina, 4.991/5.184. Resuelto al teselar localmente la reserva, que antes era una imagen mundial recortada por la cámara. Sin huecos en 12 encuadres hasta zoom 19,5, con 5.184 muestras por vista. Se probaron fallo de lectura y reintento. Evidencia en logs/cover0 y logs/cover2.
+
+### Integridad de la edición y transporte
+
+- R14. El servicio de caché intentaba guardar enteros los binarios de relieve y expedientes tras leer un intervalo. El ensayo de precarga reproducía seis solicitudes de recursos pesados y una repetida. Ahora guarda solo intervalos completos coincidentes, aislados por edición y origen. El cliente sigue validando su contenido. La prueba con el trabajador empaquetado cubre cuota agotada, desconexión, cambios de versión y repetición. Evidencia en logs/cache0 y logs/cache-current.
+- Se ejecutaron los seis controles de edición con el espejo completo. Se conciliaron los 12.567.011 eventos mundiales, las 684.865 filas regionales y las 111.363 restantes con el almacén de expedientes. Los 9.557 alias se contabilizan por separado. No se interpreta una asociación entre fuentes como otro incendio. Resultados en verify/edition-checks.json y verify/checks.

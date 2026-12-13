@@ -1,6 +1,7 @@
 // The single MapLibre map behind the whole atlas: the globe of records and, on the same canvas,
 // the 3D terrain of an opened case. Nothing is rebuilt between them; the camera flies.
 import { Map as MLMap, Marker, addProtocol, setWorkerUrl, type GeoJSONSource, type LngLatLike, type MapMouseEvent, type MapGeoJSONFeature, type ImageSource, type CanvasSource, type FilterSpecification, type ExpressionSpecification } from 'maplibre-gl'
+import { relief } from './relief'
 import { mosaicRequest, readMosaic } from './mosaic'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
@@ -61,8 +62,8 @@ const IMAGE_ORDER: ImageId[] = ['surface', 'after', 'land', 'dnbr']
 /** scientific layers that the illustrated fire draws in its own way while it is on */
 const FX_REPLACES = new Set(['case-scar', 'case-mask', 'case-front', 'case-front-glow'])
 export interface Status {
-  imagery: 'loading' | 'ok' | 'fallback'
-  vector: 'loading' | 'ok' | 'fallback'
+  imagery: 'loading' | 'ok' | 'fallback' | 'failed'
+  vector: 'loading' | 'ok' | 'fallback' | 'failed'
   terrain: 'loading' | 'ok' | 'off'
   terrainDetail?: 'partial' | 'coarse'
 }
@@ -162,6 +163,7 @@ export class Engine {
     const map = this.map
     this.fx = new FireFx(map)
     window.addEventListener('online', this.retryTerrain)
+    window.addEventListener('online',this.retryArchive)
     map.on('idle', this.checkTerrain)
     map.on('moveend', this.queueTerrainCheck)
     map.keyboard.enable()
@@ -399,41 +401,35 @@ export class Engine {
   }
 
   // ---------- offline basemap: Natural Earth relief and borders shipped with the atlas ----------
+  private readonly lifetime = new AbortController()
+  private reliefPending = false
   private async fallbackImagery() {
-    if (this.status.imagery === 'fallback') return
-    this.setStatus({ imagery: 'fallback' })
-    await this.ready
-    if (this.map.getSource('relief')) return
-    const img = new Image()
-    img.crossOrigin = 'anonymous'
-    img.src = assets + 'geography/relief.jpg'
-    try {
-      await img.decode()
-    } catch {
-      return
-    }
-    // Equirectangular → Web Mercator, one row at a time.
-    const size = 2048,
-      c = document.createElement('canvas')
-    c.width = c.height = size
-    const g = c.getContext('2d')!
-    const H = img.naturalHeight,
-      W = img.naturalWidth
-    for (let y = 0; y < size; y++) {
-      const m = Math.PI * (1 - (2 * (y + 0.5)) / size)
-      const lat = (Math.atan(Math.sinh(m)) * 180) / Math.PI
-      g.drawImage(img, 0, ((90 - lat) / 180) * H, W, 1, 0, y, size, 1)
-    }
-    const url = c.toDataURL('image/jpeg', 0.86)
+    if (this.reliefPending || this.retiring) return
+    this.reliefPending = true
     const map = this.map
-    if (!map.getSource('relief')) {
-      map.addSource('relief', { type: 'image', url, coordinates: [[-180, 85.0511], [180, 85.0511], [180, -85.0511], [-180, -85.0511]] })
-      map.addLayer({ id: 'relief', type: 'raster', source: 'relief', paint: { 'raster-saturation': -0.15, 'raster-brightness-max': 0.92 } }, 'sat-overview')
+    try {
+      await this.ready
+      if (this.retiring) return
+      if (!map.getSource('relief')) {
+        const source = await relief(assets + 'geography/relief.jpg', this.lifetime.signal)
+        if (this.retiring) return
+        map.addSource('relief', source)
+        map.addLayer({ id: 'relief', type: 'raster', source: 'relief', paint: { 'raster-saturation': -0.15, 'raster-brightness-max': 0.92, 'raster-fade-duration':0 } }, 'sat-overview')
+      }
+      map.setLayoutProperty('relief','visibility',this.base==='satellite'?'visible':'none')
+      if (!visiblePhoto(this.photoStates.sat)) this.setStatus({ imagery:'fallback' })
+    } catch {
+      if (!this.retiring && !visiblePhoto(this.photoStates.sat)) this.setStatus({imagery:'failed'})
+    } finally {
+      this.reliefPending=false
     }
-    map.setLayoutProperty('relief', 'visibility', this.base === 'satellite' ? 'visible' : 'none')
+  }
+  retryArchive=()=>{
+    if(this.status.imagery==='failed') this.fallbackImagery()
+    if(this.status.vector==='failed') this.fallbackVector()
   }
   private async fallbackVector() {
-    if (this.status.vector === 'fallback') return
+    if (this.retiring || this.status.vector === 'fallback') return
     this.setStatus({ vector: 'fallback' })
     await this.ready
     try {
@@ -442,7 +438,7 @@ export class Engine {
       ;(this.map.getSource('ne') as GeoJSONSource).setData({ type: 'FeatureCollection', features })
       this.map.setLayoutProperty('ne-countries', 'visibility', 'visible')
     } catch {
-      /* no borders either */
+      if (!this.retiring && this.status.vector!=='ok') this.setStatus({vector:'failed'})
     }
   }
   private terrainOff() {
@@ -1206,9 +1202,11 @@ export class Engine {
   }
   destroy() {
     this.retiring = true
+    this.lifetime.abort()
     this.stopFit?.()
     this.stopWatching?.()
     window.removeEventListener('online', this.retryTerrain)
+    window.removeEventListener('online',this.retryArchive)
     this.map.off('idle', this.checkTerrain)
     this.map.off('moveend', this.queueTerrainCheck)
     clearTimeout(this.terrainCheck)

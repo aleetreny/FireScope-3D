@@ -342,9 +342,12 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
                 {bootFailed ? <>{t('Datos no disponibles.','Atlas data unavailable.','Dados indisponíveis.')} <button className="btn-ghost" onClick={() => location.reload()}>{t('Reintentar','Retry','Tentar novamente')}</button></> : <><span className="fa-spin" /> {t('Cargando el atlas…','Loading the atlas…','A carregar o atlas…')}</>}
               </div>
             )}
-            {status && (status.imagery === 'fallback' || status.vector === 'fallback' || status.terrain === 'off' || status.terrainDetail) && (
+            {status && (status.imagery === 'failed' || status.vector === 'failed' || status.imagery === 'fallback' || status.vector === 'fallback' || status.terrain === 'off' || status.terrainDetail) && (
               <div className="fa-offline" role="status" title={t('Un servicio cartográfico no responde. Se usan los datos archivados disponibles.','A live basemap service did not answer. Archived terrain and imagery are used where available.','Um serviço cartográfico não responde. São usados os dados arquivados disponíveis.')}>
-                {status.terrain === 'off' || status.terrainDetail ? <>
+                {status.imagery==='failed'||status.vector==='failed'?<>
+                  {status.imagery==='failed'?t('Mapa de reserva no disponible','Offline basemap unavailable','Mapa de reserva indisponível'):t('Faltan límites de países','Country borders unavailable','Limites dos países indisponíveis')}
+                  <button type="button" onClick={engine?.retryArchive}>{t('Reintentar','Retry','Tentar novamente')}</button>
+                </>:status.terrain === 'off' || status.terrainDetail ? <>
                   {status.terrain === 'off' ? t('Sin relieve','Terrain unavailable','Sem relevo') : status.terrainDetail === 'coarse' ? t('Relieve de menor detalle','Coarser terrain','Relevo menos detalhado') : t('Relieve parcial','Partial terrain','Relevo parcial')}
                   <button type="button" onClick={engine?.retryTerrain}>{t('Reintentar','Retry','Tentar novamente')}</button>
                 </> : <>{t('Mapa de reserva','Offline basemap','Mapa de reserva')}{!phone && ' · Natural Earth'}</>}

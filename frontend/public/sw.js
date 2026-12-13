@@ -1,8 +1,9 @@
-// Fireline Atlas service worker: after one visit the demo opens without a connection (handy for presenting).
+// Fireline Atlas service worker: reuse the resources visited in this edition when the network fails.
 //  · hashed build assets (assets/*)         cache first (their names change when they change)
 //  · terrain + imagery tiles                cache first, kept across versions
 //  · page and incident data                 network first, cache as fallback
-//  · video (range requests)                 always network — never cached
+//  · dossier + relief                     exact requested ranges only, network first
+//  · video and open GIS files             streamed by the page, never preloaded here
 //  · in-browser models and WebAssembly      left to the page (transformers.js keeps its own cache: no second copy)
 const VERSION = new URL(self.location.href).searchParams.get('v') || 'dev';
 const APP = `fireline-atlas-app-${VERSION}`, TILES = 'fireline-atlas-tiles-v1';
@@ -24,51 +25,79 @@ self.addEventListener('activate', (e) => {
   })());
 });
 
-async function cacheFirst(req, name) {
-  const cache = await caches.open(name);
-  const hit = await cache.match(req);
-  if (hit) return hit;
-  const res = await fetch(req);
-  if (res.ok || res.type === 'opaque') cache.put(req, res.clone());
-  return res;
+// Resource Timing keeps URLs but loses request headers. Replaying a Range
+// as a plain GET downloads an entire multi-record container.
+const blocks = /\/atlas\/v2\/(?:relief\/tiles|dossier\/(?:records|\d{4}))\.bin$/;
+function streamed(url) {
+  return blocks.test(url.pathname) || url.pathname.includes('/models/') ||
+    /\.(?:mp4|wasm(?:-[\w-]+\.bin)?|onnx|pmtiles|parquet|tiff?)$/i.test(url.pathname);
 }
-async function networkFirst(req, name) {
-  const cache = await caches.open(name);
+
+async function store(cache, key, response) {
+  if (!cache || response.status !== 200) return;
+  try { await cache.put(key, response); } catch { /* quota and private mode */ }
+}
+
+async function serve(event, req, name, first, range) {
+  const cache = await caches.open(name).catch(() => null);
+  const lookup = range ? new URL(req.url) : null;
+  if (lookup) lookup.searchParams.set('__fireline_range', range);
+  const address = lookup ? lookup.href : req;
+  const hit = async () => {
+    const saved = await cache?.match(address, { ignoreSearch: req.mode === 'navigate' }).catch(() => null);
+    return saved && range ? new Response(saved.body, {status:206, headers:saved.headers}) : saved;
+  };
+  if (first) {
+    const saved = await hit();
+    if (saved) return saved;
+  }
   try {
     const res = await fetch(req);
-    if (res.ok) cache.put(req, res.clone());
+    // Clients still check response length, digest and content. A 206 cannot
+    // be put in CacheStorage directly. Never associate it with the whole URL.
+    if (range && res.status === 206 && res.headers.get('content-range')?.startsWith(range.replace('=', ' ') + '/')) {
+      const part = new Response(res.clone().body, {headers:res.headers});
+      event.waitUntil(store(cache, address, part));
+    } else if (!range && res.status === 200) {
+      event.waitUntil(store(cache, address, res.clone()));
+    }
     return res;
   } catch (err) {
-    const hit = await cache.match(req, { ignoreSearch: req.mode === 'navigate' });
-    if (hit) return hit;
+    if (!req.signal.aborted && !first) {
+      const saved = await hit();
+      if (saved) return saved;
+    }
     throw err;
   }
 }
 
-self.addEventListener('fetch', (e) => {
+self.addEventListener('fetch', e => {
   const req = e.request;
-  if (req.method !== 'GET' || req.headers.has('range') || /\.mp4($|\?)/.test(req.url)) return;
+  if (req.method !== 'GET') return;
   const url = new URL(req.url);
-  if (TILE_HOSTS.includes(url.hostname)) { e.respondWith(cacheFirst(req, TILES)); return; }
-  if (!isAppResource(url)) return;
-  if (url.pathname.includes('/models/') || /\.wasm(?:-[\w-]+\.bin)?$/.test(url.pathname)) return;
-  if (url.pathname.includes('/assets/')) { e.respondWith(cacheFirst(req, APP)); return; }
-  e.respondWith(networkFirst(req, APP));
+  const tile = TILE_HOSTS.includes(url.hostname);
+  if ((!tile && !isAppResource(url)) || url.searchParams.has('__fireline_range')) return;
+  const range = req.headers.get('range');
+  if (range || streamed(url)) {
+    if (blocks.test(url.pathname) && /^bytes=\d+-\d+$/.test(range || '')) e.respondWith(serve(e, req, APP, false, range));
+    return;
+  }
+  e.respondWith(serve(e, req, tile ? TILES : APP, tile || url.pathname.includes('/assets/')));
 });
 
 // The first visit is not controlled yet: the page sends what it already loaded so it is cached too.
 self.addEventListener('message', (e) => {
   if (e.data?.type !== 'warm') return;
-  e.waitUntil(Promise.all((e.data.urls || []).map(async (u) => {
+  e.waitUntil(Promise.all([...new Set(e.data.urls || [])].map(async (u) => {
     try {
       const url = new URL(u);
-      if (/\.(mp4|wasm(?:-[\w-]+\.bin)?|onnx)($|\?)/.test(url.pathname) || url.pathname.includes('/models/')) return;
+      if (streamed(url) || url.searchParams.has('__fireline_range')) return;
       const tile = TILE_HOSTS.includes(url.hostname);
       if (!tile && !isAppResource(url)) return;
-      const cache = await caches.open(tile || url.pathname.includes('/assets/') ? (tile ? TILES : APP) : APP);
+      const cache = await caches.open(tile ? TILES : APP);
       if (await cache.match(u)) return;
       const res = await fetch(u, { mode: 'cors', credentials: 'omit' });
-      if (res.ok) await cache.put(u, res);
+      await store(cache, u, res);
     } catch { /* best effort */ }
   })));
 });
