@@ -52,6 +52,60 @@ La prueba con proveedores reales es una operación distinta. Ejecutarla con mode
 QA_OUT="$salida/live" "$python_atlas" -m pipeline.validation live
 ```
 
+## Preparar una entrega sin sustituir otra compilación
+
+En el entorno de la edición se puede ejecutar la misma batería en una carpeta nueva de `data/cache`. Al activar `QA_ISOLATED=1`, el empaquetador exige que la carpeta de resultados esté dentro de la caché local y crea un subdirectorio `client` nuevo. Si ya existe, interrumpe la compilación. Es una protección contra la mezcla de dos candidatos. Un perfil que solo lee el cliente puede volver a usar esa misma ruta. Ejecutar los pasos de una entrega con el mismo código y sin editarlo entre pruebas.
+
+```sh
+set -eu
+export PYTHONPATH="$PWD/data/cache/consolidacion/vendor${PYTHONPATH:+:$PYTHONPATH}"
+python_atlas="$PWD/data/cache/context/env/bin/python"
+export QA_ISOLATED=1
+export QA_OUT="$PWD/data/cache/verificacion/$(git rev-parse HEAD)-$(date -u +%Y%m%dT%H%M%SZ)"
+"$python_atlas" -m pipeline.validation full
+"$python_atlas" -m pipeline.validation.confirm
+"$python_atlas" -m pipeline.validation live
+paquete="$QA_OUT/client"
+(
+  cd frontend
+  PHONE=1 REGION=US MODE=handover ORTHO_DIST="$paquete" \
+    ATLAS_DATA="${ATLAS_DATA:-$PWD/../data/cache/staged}" \
+    ORTHO_OUT="$QA_OUT/handover" node scripts/qa/chrome-run.mjs scripts/ortho-loading.mjs
+)
+```
+
+Para repetir únicamente los recorridos de comprensión sobre un cliente ya empaquetado, indicar su ruta absoluta y guardar los resultados en una carpeta distinta. Estas comprobaciones también están dentro de `full`.
+
+```sh
+export ATLAS_DIST="$paquete"
+export QA_OUT="$PWD/data/cache/verificacion/recorridos-$(date -u +%Y%m%dT%H%M%SZ)"
+mkdir -p "$QA_OUT"
+for caso in navigation clarity tool-language replay-language; do
+  node frontend/scripts/qa/chrome-run.mjs "frontend/scripts/qa/$caso.mjs"
+done
+```
+
+| Recorrido | Qué invalida la entrega |
+| --- | --- |
+| `navigation` | Cámara del incendio al regresar al mundo, filtros o idioma perdidos, búsqueda sin foco, etiquetas fuera de la cartografía, solapamiento al cambiar de tamaño. |
+| `clarity` | Ficha sin contexto antes de las herramientas, idioma incorrecto, avisos de catálogo mal interpretados o pérdida del incendio o del instante al visitar Métodos. |
+| `tool-language` | Cambio de incendio al traducir, retorno sin foco, contenido recortado, confusión entre un mapa asociado y zonas próximas del catálogo. |
+| `replay-language` | Enlace que pierde el idioma, simulación sin aviso, controles cortados, créditos inaccesibles o ausencia de salida ante un fallo de carga. |
+
+En fichas puntuales, la prueba WebGL lee el símbolo, su proyección y el color de sus píxeles en el mismo fotograma. Espera dos coincidencias consecutivas con un máximo de dos segundos. En un perímetro que declara un localizador por escala se comprueba además el polígono de origen y su tamaño proyectado. Para repetir las dos muestras en el mismo paquete, conservar `survey.json` y `reserved.json` en la carpeta original de la entrega, asignar `QA_OUT` a esa carpeta y ejecutar desde la raíz.
+
+```sh
+for muestra in survey reserved; do
+  QA_SET="$muestra" QA_TAG="$muestra-verified" QA_JOBS=3 ATLAS_DIST="$QA_OUT/client" \
+    ATLAS_OFFLINE=1 ATLAS_REDUCED_MOTION=1 node frontend/scripts/qa/chrome-run.mjs frontend/scripts/qa/survey.mjs
+done
+"$python_atlas" -m pipeline.validation journeys
+```
+
+La etiqueta distinta evita sustituir los resultados de la primera ejecución. Usar el perfil de recorridos si la batería se interrumpió antes de llegar a ese paso. Si cambia un archivo del cliente, volver a empezar la verificación completa con otra carpeta.
+
+Para comprobar la entrega, conservar el cliente ya probado, publicar primero en un entorno de prueba y verificar esa URL. Después de promover la misma carpeta, repetir las lecturas contra la URL inmutable y la pública. Guardar los resultados sin datos de sesión. Para revertir, usar la entrega anterior verificada, con su propia referencia a los datos.
+
 ## Cómo interpretar los resultados
 
 - Revisar el código de salida y `<perfil>-checks.json`. Exigir `complete=true`, la revisión prevista, la edición correcta y cero en todos los estados. En checks se guarda la salida por control. Existen perfiles parciales edition, units, browser y journeys para localizar fallos. Los que no compilan requieren un cliente y los artefactos previos correspondientes. No son un certificado de entrega.

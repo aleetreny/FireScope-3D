@@ -1,0 +1,534 @@
+{
+  "dateUTC": "2026-12-13",
+  "clientRevision": "bd036e63a90bc53be81bd56fd09f9d57171f4628",
+  "predecessor": "b65856edb1994bb63614750a7206468be6b4cc63",
+  "restore": "https://69cabfc7.fireline-atlas.pages.dev",
+  "package": {
+    "files": 3211,
+    "bytes": 49991288,
+    "largest": 6596786,
+    "identicalProtectedFiles": 3126,
+    "indexHtmlSha256": "0d9ef25f542e1c40eab7f18e0494cfbf15a90952499ffce583fe2d2bf0f7d795",
+    "contentListSha256": "8324ccadb51cc46bc5bc33d02b77d6c61a622be9b3837a7e4b01c34876814759"
+  },
+  "candidate": "https://4def4423.fireline-atlas.pages.dev",
+  "immutable": "https://0c3ec41f.fireline-atlas.pages.dev",
+  "production": "https://fireline-atlas.pages.dev",
+  "edition": {
+    "base": "https://fireline-atlas-data.alejandrotreny100.workers.dev/07a2e0b36f24a956b6e58a72eef3287294033d565e9c47dcc66d268a8caade37/",
+    "manifestSha256": "aff568257dcc98566749a6697aa24d80c1c4ceffe800cd427681ec6ab816b8ac"
+  },
+  "verification": {
+    "method": "full stopped at survey. Retested both samples with explicit subpixel locator checks and ran journeys on the same package.",
+    "passedBeforeSurvey": [
+      "ruff",
+      "lint",
+      "compile",
+      "mirror",
+      "cache",
+      "anchors",
+      "parity",
+      "terrain-transport-test",
+      "recovery",
+      "sample",
+      "layout",
+      "interaction",
+      "global-edition",
+      "world",
+      "regional",
+      "navigation",
+      "clarity",
+      "catalogue",
+      "tool-language",
+      "access",
+      "context",
+      "dossiers",
+      "offline-cover",
+      "dossier",
+      "pipeline",
+      "modules",
+      "expanded-worker-test",
+      "expanded-test",
+      "evidence-test",
+      "scene-search-test",
+      "interrupt",
+      "effis-lookup-test",
+      "catalogue-failures",
+      "signed-change",
+      "calendar",
+      "thermal",
+      "globfire-lookup-test"
+    ],
+    "retested": [
+      "survey",
+      "reserved"
+    ],
+    "journeys": [
+      "specialist",
+      "replay-language",
+      "service-worker",
+      "atlas-test",
+      "archive-flows-test",
+      "replays",
+      "field",
+      "exports",
+      "seasonal-test",
+      "evidence-browser-test",
+      "transport0",
+      "transport1",
+      "benchmark"
+    ],
+    "coveredChecks": 52,
+    "locatorCases": [
+      "ca-NFDB_poly_1972to2020_20250630-41036",
+      "ca-NFDB_poly_2021to2024_20250630-5571",
+      "pt-icnf-ardida_2014-65202",
+      "pt-icnf-ardida_2009-35308",
+      "nifc-a45beadf-49e0-4e06-b2ed-9aed5505dce6",
+      "nifc-f2d7d549-e762-44bf-983f-8d6752866242",
+      "nifc-c1d54df2-51a0-4ad8-8770-e6c3d066fbf5"
+    ],
+    "initialLocatorFailures": [
+      "ca-NFDB_poly_1972to2020_20250630-41036",
+      "nifc-a45beadf-49e0-4e06-b2ed-9aed5505dce6",
+      "nifc-f2d7d549-e762-44bf-983f-8d6752866242"
+    ],
+    "surveyVerifierSha256": "b828b4f551a3de5707390418827fe830574f3eac628af263b859748695bcc909",
+    "live": [
+      "provider0",
+      "provider1",
+      "specialist-live"
+    ],
+    "partialResponsesPerUrl": 8
+  },
+  "onDisk": {
+    "canonicalRecords": 13363239,
+    "additionalAliases": 9557,
+    "eventsAndCells": {
+      "events": 12567011,
+      "cells": 424565217,
+      "sequences": 10607050,
+      "detections": 143384347
+    },
+    "regional": {
+      "total": 684865,
+      "polygons": 647742,
+      "corrected": 46242,
+      "restored": 811,
+      "point_outside": 744,
+      "no_position": 3366,
+      "beyond_1km_proxy": 105,
+      "point_only": 33757
+    }
+  },
+  "render": {
+    "survey": {
+      "n": 1237,
+      "listSha256": "a2541fd9429f4e8884f5a113c07df772f7cfaef4138d4a9a67485209398d1015"
+    },
+    "reserved": {
+      "n": 253,
+      "listSha256": "1b2606be2e2efd10e440fa58c8c006052d90a1c61ce17dc13963a59c2d5916bc"
+    },
+    "distinct": 1490,
+    "modes": {
+      "perimeter": 972,
+      "point": 124,
+      "sequence": 375,
+      "unlocated": 19
+    },
+    "widths": {
+      "320": 337,
+      "390": 300,
+      "768": 300,
+      "1024": 283,
+      "1440": 270
+    },
+    "sources": {
+      "au": 70,
+      "bombers": 62,
+      "ca": 68,
+      "cems": 60,
+      "effis": 197,
+      "egif": 62,
+      "emsr837": 1,
+      "feds": 71,
+      "gofer": 28,
+      "icnf": 62,
+      "ics209": 67,
+      "medeu": 56,
+      "mtbs": 62,
+      "nbac": 62,
+      "nifc": 68,
+      "pt": 58,
+      "world": 436
+    },
+    "failures": 0,
+    "directVsAnnual": 436,
+    "pairedBlocks": 425
+  },
+  "pointTransitions": {
+    "visits": 150,
+    "modes": {
+      "point": 120,
+      "unlocated": 30
+    },
+    "negativeControl": "missing map layer",
+    "missingPolygonsDetected": 3
+  },
+  "language": {
+    "recordJourneys": 8,
+    "tools": {
+      "analyst": 12,
+      "compare": 12,
+      "dossier": 12,
+      "lab": 12,
+      "proTools": 12,
+      "twin3d": 12,
+      "twoClocks": 12,
+      "vision": 12
+    },
+    "languages": {
+      "en": 32,
+      "es": 32,
+      "pt": 32
+    },
+    "widths": {
+      "320": 24,
+      "390": 24,
+      "768": 24,
+      "1440": 24
+    },
+    "comparePanel": [
+      "desktop",
+      "mobile"
+    ]
+  },
+  "accessibility": {
+    "views": 18,
+    "automaticViolations": 0,
+    "manualReviewByView": {
+      "world": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "pick": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "effis": [
+        "color-contrast",
+        "label-content-name-mismatch",
+        "link-in-text-block"
+      ],
+      "worldday": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "maps": [
+        "color-contrast",
+        "label-content-name-mismatch",
+        "link-in-text-block"
+      ],
+      "hourly": [
+        "color-contrast",
+        "label-content-name-mismatch",
+        "link-in-text-block"
+      ],
+      "dossier": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "analyst": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "vision": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "proTools": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "lab": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "twin3d": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "compare": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "twoClocks": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "unlocated": [
+        "color-contrast"
+      ],
+      "larouco": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "pinhao": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ]
+    }
+  },
+  "providerObservationsMs": [
+    {
+      "cc": "ES",
+      "mobile": false,
+      "id": "effis-281119",
+      "coherent": 732,
+      "detail": 1998,
+      "partial": 0,
+      "unbacked": 0
+    },
+    {
+      "cc": "FR",
+      "mobile": false,
+      "id": "effis-14935",
+      "coherent": 1303,
+      "detail": 4971,
+      "partial": 0,
+      "unbacked": 0
+    },
+    {
+      "cc": "IT",
+      "mobile": false,
+      "id": "effis-286236",
+      "coherent": 820,
+      "detail": 820,
+      "partial": 0,
+      "unbacked": 0
+    },
+    {
+      "cc": "PT",
+      "mobile": false,
+      "id": "effis-288054",
+      "coherent": 5470,
+      "detail": 11654,
+      "partial": 0,
+      "unbacked": 0
+    },
+    {
+      "cc": "US",
+      "mobile": false,
+      "id": "gofer-2021-antelope",
+      "coherent": 2441,
+      "detail": 2441,
+      "partial": 0,
+      "unbacked": 0
+    },
+    {
+      "cc": "ES",
+      "mobile": true,
+      "id": "effis-281119",
+      "coherent": 757,
+      "detail": 2037,
+      "partial": 0,
+      "unbacked": 0
+    },
+    {
+      "cc": "FR",
+      "mobile": true,
+      "id": "effis-14935",
+      "coherent": 957,
+      "detail": 2175,
+      "partial": 0,
+      "unbacked": 0
+    },
+    {
+      "cc": "IT",
+      "mobile": true,
+      "id": "effis-286236",
+      "coherent": 767,
+      "detail": 767,
+      "partial": 0,
+      "unbacked": 0
+    },
+    {
+      "cc": "PT",
+      "mobile": true,
+      "id": "effis-288054",
+      "coherent": 994,
+      "detail": 7576,
+      "partial": 0,
+      "unbacked": 0
+    },
+    {
+      "cc": "US",
+      "mobile": true,
+      "id": "gofer-2021-antelope",
+      "coherent": 1837,
+      "detail": 2272,
+      "partial": 11,
+      "unbacked": 0
+    }
+  ],
+  "mobileHandover": {
+    "id": "gofer-2021-antelope",
+    "unbacked": 0
+  },
+  "archivedComparisonMs": {
+    "statistic": [
+      "median",
+      "p95"
+    ],
+    "perCondition": 24,
+    "latencyMs": 40,
+    "previous": {
+      "cold": {
+        "useful": [
+          490,
+          616
+        ],
+        "geometry": [
+          544,
+          742
+        ],
+        "detail": [
+          761,
+          972
+        ]
+      },
+      "warm": {
+        "useful": [
+          364,
+          448
+        ],
+        "geometry": [
+          408,
+          556
+        ],
+        "detail": [
+          496,
+          713
+        ]
+      }
+    },
+    "current": {
+      "cold": {
+        "useful": [
+          498,
+          621
+        ],
+        "geometry": [
+          558,
+          742
+        ],
+        "detail": [
+          776,
+          969
+        ]
+      },
+      "warm": {
+        "useful": [
+          376,
+          473
+        ],
+        "geometry": [
+          418,
+          580
+        ],
+        "detail": [
+          502,
+          765
+        ]
+      }
+    }
+  },
+  "liveVisits": [
+    {
+      "name": "Tineo",
+      "query": "?case=es-egif-2015330637&lang=es",
+      "entry": "es-egif-2015330637",
+      "mode": "point"
+    },
+    {
+      "name": "NFDB",
+      "query": "?case=ca-NFDB_poly_1972to2020_20250630-41036&lang=es",
+      "entry": "ca-NFDB_poly_1972to2020_20250630-41036",
+      "mode": "perimeter"
+    },
+    {
+      "name": "Losse",
+      "query": "?case=effis-14935&lang=es",
+      "entry": "effis-14935",
+      "mode": "perimeter"
+    },
+    {
+      "name": "Covilhã",
+      "query": "?case=pt-081&lang=pt&tool=dossier&step=39&fx=1",
+      "entry": "pt-081",
+      "mode": "sequence"
+    },
+    {
+      "name": "GlobFire",
+      "query": "?case=4330507&gy=2006&lang=es&step=2&fx=1",
+      "entry": "4330507",
+      "mode": "sequence"
+    },
+    {
+      "name": "SHIRTTAIL",
+      "query": "?case=1999_AZ-PHD-Y760_SHIRTTAIL&lang=es",
+      "entry": "1999_AZ-PHD-Y760_SHIRTTAIL",
+      "mode": "unlocated"
+    },
+    {
+      "name": "Larouco",
+      "query": "?incident=larouco-2025-08&lang=es&t=280000&nointro",
+      "entry": "larouco-2025-08",
+      "mode": "replay"
+    },
+    {
+      "name": "Pinhão",
+      "query": "?incident=pinhao-2019-03-01&lang=pt&t=240&nointro",
+      "entry": "pinhao-2019-03-01",
+      "mode": "replay"
+    },
+    {
+      "name": "GOFER",
+      "query": "?case=gofer-2020-slater-and-devil&lang=es&step=20&fx=1",
+      "entry": "gofer-2020-slater-and-devil",
+      "mode": "sequence"
+    }
+  ],
+  "liveJourneys": [
+    "Losse to atlas, pitch 0",
+    "Covilhã to methods and back, PT, step 39 and dossier preserved",
+    "GOFER step 20 to 21 and URL",
+    "Pinhão to record in PT",
+    "Larouco to record in ES"
+  ],
+  "transportScenarios": {
+    "desktop": [
+      "adjacent",
+      "both",
+      "dem",
+      "down",
+      "move",
+      "partial",
+      "recover",
+      "slow",
+      "stall"
+    ],
+    "mobile": [
+      "adjacent",
+      "both",
+      "dem",
+      "down",
+      "move",
+      "partial",
+      "recover",
+      "slow",
+      "stall"
+    ]
+  }
+}

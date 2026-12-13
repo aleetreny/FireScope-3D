@@ -1,5 +1,7 @@
 # Consolidación de Fireline Atlas
 
+La [revisión posterior de claridad y navegación](CLARIDAD_Y_NAVEGACION.md) documenta la versión actual del cliente, los controles que se repitieron y los recorridos públicos. La entrega original se conserva como referencia.
+
 Registro de ejecución local, iniciado el 13 de diciembre de 2026. Ampliación de fuentes y funcionalidades congelada. Las evidencias voluminosas se guardan en `data/cache/consolidacion`, fuera de Git. Publicada y comprobada en Cloudflare. Ver [entrega y resultados](ENTREGA_CONSOLIDACION.md).
 
 | Hito | Condición de salida | Estado |
