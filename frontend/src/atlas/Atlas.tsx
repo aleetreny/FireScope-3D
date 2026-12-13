@@ -81,11 +81,12 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
 
   const go: Go = useCallback((changes, replace = false) => {
     const next = new URLSearchParams(location.search)
+    if ('tool' in changes && changes.tool !== 'dossier') next.delete('climate')
     if ('tool' in changes && changes.tool !== 'twoClocks') {
       for (const key of ['aoi','axis','cutoff']) next.delete(key)
     }
     if ('case' in changes && changes.case !== next.get('case')) {
-      for (const key of ['time','t','step','tool','tab','fx','render','clock','against','reference','contrast','aoi','cutoff','axis']) next.delete(key)
+      for (const key of ['time','t','step','tool','tab','fx','render','clock','against','reference','contrast','aoi','cutoff','axis','climate']) next.delete(key)
     }
     for (const [key, value] of Object.entries(changes)) {
       if (value == null || value === '') next.delete(key)

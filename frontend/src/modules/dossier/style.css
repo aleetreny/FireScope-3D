@@ -27,8 +27,8 @@
 .fd { --fd-mineral:#356372; --fd-ember:#a43d1c; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
 .fd-header { padding-bottom:10px; }
 .fd-header strong {display:block; font-size:17px; letter-spacing:-.025em; }
-.fd .fd-skip,.fd .fd-seek,.fd-method { background:none; border:none; line-height:1.4; font-size:11.5px; font-weight:600; padding:4px 0; color:#8b3218; }
-.fd .fd-skip:hover,.fd .fd-seek:hover,.fd-method:hover { text-decoration:underline; }
+.fd .fd-skip,.fd .fd-jump-weather,.fd .fd-seek,.fd-method { background:none; border:none; line-height:1.4; font-size:11.5px; font-weight:600; padding:4px 0; color:#8b3218; }
+.fd .fd-skip:hover,.fd .fd-jump-weather:hover,.fd .fd-seek:hover,.fd-method:hover { text-decoration:underline; }
 .fd-origin {font:500 10.5px/1.4 var(--mono); color:var(--muted); margin:4px 0; }
 .fd-reading {display:block; border-top:1px solid var(--line); padding:12px 0; }
 .fd-reading h3 {font:650 14px/1.25 'Inter Variable',sans-serif; color:var(--ink); margin:0 0 7px; letter-spacing:-.02em; }
@@ -66,7 +66,7 @@
 .fd .fd-grid-note {font-size:11px;}
 .fd .fd-origin+.fd-measure,.fd-reading small+.fd-origin {margin-top:8px;}
 .fd .fd-exports {flex-wrap:wrap}
-.phone .fd .fd-skip,.phone .fd .fd-seek,.phone .fd-cursor button {min-height:35px}
+.phone .fd .fd-skip,.phone .fd .fd-jump-weather,.phone .fd .fd-seek,.phone .fd-cursor button {min-height:35px}
 
 .fd .fd-current {display:block; margin:6px 0; text-align:center; color:var(--fd-mineral); font-size:11.5px; font-weight:600;}
 .fd .fd-dates {white-space:nowrap;}
@@ -85,3 +85,26 @@
 .fd-land td {font:500 11.5px var(--mono);white-space:nowrap;padding-left:5px;}
 .fd-land tbody tr:first-child td {font-weight:700;color:var(--fd-mineral);}
 .fd-land tr:last-child > * {border-bottom:0;}
+
+/* Daily estimates use the same scales, ink and ember as the area ruler. */
+.fd-season .fd-period {display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:4px;margin:8px 0;font-size:11.5px;}
+.fd-season .fd-period:last-child {margin-bottom:0}
+.fd-season .fd-period [role=group] {display:flex}
+.fd-season .fd-period button,.fd-season select {font-size:11.5px;min-height:30px;padding:4px 7px;border:1px solid var(--line);border-radius:0;background:var(--panel);color:var(--ink)}
+.fd-season button+button {margin-left:-1px}
+.fd-season button[aria-pressed=true] {background:var(--ink);border-color:var(--ink);color:var(--panel)}
+.fd-season button:disabled {opacity:.48;cursor:default}
+.fd-distribution {border-bottom:1px solid var(--line-2);padding:7px 0;}
+.fd-distribution svg {display:block;width:100%;margin:1px 0 3px;}
+.fd-distribution strong {color:var(--fd-ember);font:600 11.5px var(--mono)}
+.fd .fd-distribution small {margin:0;}
+.fd-season .fd-origin {margin:7px 0 1px;}
+.fd .fd-years {margin:7px 0 0;padding:0;border-bottom:1px solid var(--line)}
+.fd .fd-years summary {padding:7px 0;font-size:11.5px;color:var(--ink-2)}
+.fd .fd-years tbody th {font:11px var(--mono);white-space:nowrap}
+.fd .fd-years tbody tr:first-child {background:var(--panel)}
+.phone .fd-season .fd-period :is(select,button) {min-height:36px;}
+.fd .fd-jump-weather {margin-right:10px}
+.fd-season-anchor {scroll-margin-top:6px;}
+.fd-season-anchor:focus {outline:none;}
+.fd-season-anchor:focus-visible .fd-season h3 {text-decoration:underline;text-underline-offset:3px}

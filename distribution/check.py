@@ -18,7 +18,7 @@ def verify(data, path, url):
 
     def request(method, status, **headers):
         req = urllib.request.Request(url + path, method=method, headers={
-            "User-Agent": "FirelineAtlasQA/2.0", "Origin": "https://aleetreny.github.io", "Accept-Encoding": "identity", **headers})
+            "User-Agent": "FirelineAtlasQA/2.0", "Origin": "https://fireline-atlas.pages.dev", "Accept-Encoding": "identity", **headers})
         try:
             res = urllib.request.urlopen(req, timeout=60)
         except urllib.error.HTTPError as err:

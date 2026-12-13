@@ -1,14 +1,13 @@
 # Fireline Atlas distribution
 
-The site and the data have separate lifetimes. A Pages build contains its own JS, CSS, fonts, local WASM and HTML, the service worker and a small public release pin. Data trees `atlas/`, `incidents/`, `models/` and optional `media/` keep their original relative paths beneath an immutable HTTPS edition. Local builds still contain everything. No cloud credentials are used by the Pages jobs.
+The site and the data have separate lifetimes. A Pages build contains its own JS, CSS, fonts, local WASM and HTML, the service worker and a small public release pin. Data trees `atlas/`, `incidents/`, `models/` and optional `media/` keep their original relative paths beneath immutable HTTPS editions. Offline builds include the staged trees. Cloud credentials belong only in the publishing environment.
 
-## Secondary Cloudflare Pages deployment
+## Cloudflare Pages deployment
 
-GitHub Pages remains the canonical link. The separate direct upload to
-https://fireline-atlas.pages.dev/ consumes the same Vite output and R2 edition.
+The primary URL is https://fireline-atlas.pages.dev/. The project uses a direct upload from the local checkout. The version is the local Git commit. Publishing does not need a push to GitHub. Keep a copy of the matching source and the data edition pins. Production on Pages is a compiled client and cannot replace source control.
+
 The ONNX runtime exceeds the [single-file limit](https://developers.cloudflare.com/pages/platform/limits/).
-The mirror stages a gzip copy and uses a [single Pages route](https://developers.cloudflare.com/pages/functions/routing/)
-to serve it at the original URL with the WebAssembly MIME type. Other paths are static.
+Vite packs one static gzip file shared across the inference workers. The client verifies the decompressed WebAssembly before using it.
 No model, user video or credential belongs in the staging directory.
 
 From the repository root with a verified checkout, Node and an authenticated Wrangler, use a fresh output directory per release.
@@ -23,8 +22,9 @@ wrangler pages deploy "$out" --project-name fireline-atlas --branch main --commi
 node infra/check-mirror.mjs "$out" https://fireline-atlas.pages.dev/
 ```
 
-The last check compares the SHA-256 of the HTTP-decoded runtime with the GitHub Pages build.
-The two deployments have independent histories. When rolling back, select the matching build on each host.
+The last check compares the public runtime with the local build and checks its decompressed SHA-256 against the installed ONNX module. Verify the deployment-specific URL and the primary domain before announcing a release. Rollback uses the previous Cloudflare deployment and its matching R2 versions. Keep older versions on the Worker allowlist.
+
+The separate GitHub Pages workflow still runs when changes are pushed to main. GitHub Releases holds downloads and build inputs. GitHub Actions runs tests and a daily observation capture. Retiring any of those services requires an explicit migration of its consumers.
 
 ## Build and reproduce
 

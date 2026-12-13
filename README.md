@@ -2,46 +2,46 @@
 
 **How did a fire grow, what did each sensor see and when did that information become available?**
 
-[Open the atlas](https://aleetreny.github.io/fireline-atlas/) · [Larouco 3D](https://aleetreny.github.io/fireline-atlas/?incident=larouco-2025-08) · [Pinhão UAV](https://aleetreny.github.io/fireline-atlas/?incident=pinhao-2019-03-01) · [Download for QGIS](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-lab-v2.1)
+[Open the atlas](https://fireline-atlas.pages.dev/) · [Larouco 3D](https://fireline-atlas.pages.dev/?incident=larouco-2025-08) · [Pinhão UAV](https://fireline-atlas.pages.dev/?incident=pinhao-2019-03-01) · [Download for QGIS](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-lab-v2.1)
 
-Fireline Atlas helps wildfire analysts, researchers and instructors study historical incidents. Start with [Covilhã](https://aleetreny.github.io/fireline-atlas/?atlas=europe&case=pt-081), follow the dated perimeters and compare them with terrain, satellite imagery and hourly weather. The two detailed incident dashboards below add a satellite reconstruction and a drone computer vision study.
+Fireline Atlas helps wildfire analysts, researchers and instructors study historical incidents. Start with [Covilhã](https://fireline-atlas.pages.dev/?atlas=europe&case=pt-081), follow the dated perimeters and compare them with terrain, satellite imagery and hourly weather. The two detailed incident dashboards below add a satellite reconstruction and a drone computer vision study.
 
-[Inspect La Carolina in 3D](https://aleetreny.github.io/fireline-atlas/?layers=replay,scar,event&at=-3.6207,38.2780,13.32&case=effis-281119). Switch between the reference aerial photograph and the 6 and 14 September Sentinel-2 images. Use the [terrain guide](docs/TERRAIN.md) to interpret the relief and [scene search](docs/SCENE_SEARCH.md) to find other dates. This record has a single mapped outline.
+[Inspect La Carolina in 3D](https://fireline-atlas.pages.dev/?layers=replay,scar,event&at=-3.6207,38.2780,13.32&case=effis-281119). Switch between the reference aerial photograph and the 6 and 14 September Sentinel-2 images. Use the [terrain guide](docs/TERRAIN.md) to interpret the relief and [scene search](docs/SCENE_SEARCH.md) to find other dates. This record has a single mapped outline.
 
 [Download the georeferenced case](https://github.com/aleetreny/fireline-atlas/releases/download/atlas-effis-export-v1/effis-281119.zip) · [All EFFIS records for GIS](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-effis-export-v1) · [Extract a case by ID](docs/EFFIS_EXPORT.md)
 
 ### Reconstruct, check and compare
 
-[Read the scientific record for Covilhã](https://fireline-atlas.pages.dev/?case=pt-081&tool=dossier) to inspect each capture, compare the footprint with a local land-cover sample and check which monthly VIIRS burn dates fall outside the record. [Laza](https://fireline-atlas.pages.dev/?case=effis-209585&tool=dossier) illustrates the week before the first EFFIS map. [Methods](https://fireline-atlas.pages.dev/methods.html#observation-calendar) · [Product priorities and acceptance criteria in Spanish](docs/PRODUCTO.md)
+[Compare temperature and precipitation before Covilhã](https://fireline-atlas.pages.dev/?case=pt-081&tool=dossier&climate=before-30-1991) with the same dates in other years, then switch to the 90 days after the record ends. [Read the scientific record for Covilhã](https://fireline-atlas.pages.dev/?case=pt-081&tool=dossier) to inspect each capture, compare the footprint with a local land-cover sample and check which monthly VIIRS burn dates fall outside the record. [Laza](https://fireline-atlas.pages.dev/?case=effis-209585&tool=dossier) illustrates the week before the first EFFIS map. [Methods](https://fireline-atlas.pages.dev/methods.html#observation-calendar) · [Product priorities and acceptance criteria in Spanish](docs/PRODUCTO.md)
 
 Open a record and select one of the eight research tools. The map stays on the same terrain while the evidence changes. The globe also links directly to the Larouco case for exploring Copernicus maps, comparing fires and testing models.
 
-For an example of why publication order matters, open [Ourense at 22:30 UTC on 26 August](https://aleetreny.github.io/fireline-atlas/?case=ourense&clock=delivery&time=2025-08-26T22%3A30%3A00Z). The fourth available map was number eight by capture order. Switch clocks to see how later deliveries fill the gaps.
+For an example of why publication order matters, open [Ourense at 22:30 UTC on 26 August](https://fireline-atlas.pages.dev/?case=ourense&clock=delivery&time=2025-08-26T22%3A30%3A00Z). The fourth available map was number eight by capture order. Switch clocks to see how later deliveries fill the gaps.
 
-* **[Case file](https://aleetreny.github.io/fireline-atlas/?case=effis-281119&tool=dossier&lang=es)** shows the available evidence in 14 sections. The edition indexes 13,363,239 source records with another 9,557 aliases. A single event can have several records. Related records retain their identifiers, source dates and disagreements.
-* **[Copernicus timeline](https://aleetreny.github.io/fireline-atlas/?case=ourense&tool=twoClocks)** separates observation and publication for 480 maps of 152 areas. Compare changes over the common footprint in 328 consecutive pairs, then examine newly visible ground.
-* **[Compare](https://aleetreny.github.io/fireline-atlas/?case=pt-081&tool=compare)** ranks similar cases and shows how much each measurement contributes. The quick world sample contains 49,102 records. The opt-in search streams all 24 years, with fewer comparable variables. **[Ask the analyst](https://aleetreny.github.io/fireline-atlas/?case=pt-081&tool=analyst&lang=es)** calculates supported quantities in the browser and links to their map steps.
-* **[Prediction laboratory](https://aleetreny.github.io/fireline-atlas/?case=ourense&tool=lab)** compares seven historical baselines and models. On 820,182 held-out MODIS windows, 80.72% overall coverage fell to 57.08% when restricted to windows that added cells. The [protocol](pipeline/prediction_lab/README.md) reports transfer, timing, thresholds and an exploratory wider envelope. No live forecast is provided.
-* **[Terrain profile](https://aleetreny.github.io/fireline-atlas/?case=pt-081&tool=twin3d&lang=es)** samples a transect, with slope, height and the interval between mapped observations. **[Field tools](https://aleetreny.github.io/fireline-atlas/?case=pt-081&tool=proTools&lang=es)** keeps notes and imports local to the browser. [Export details and limits](frontend/src/modules/proTools/README.md) cover PDF, CSV, video, GeoJSON, GeoPackage, GeoTIFF and GeoParquet.
-* **[Vision](https://aleetreny.github.io/fireline-atlas/?case=pt-081&tool=vision)** processes a local video in your browser. Burned-area evaluation covers one flight. Smoke evaluation holds out four sites. The exported smoke model marked more than 1% of pixels in 59 of 89 negative controls. [Model cards and reproduction](pipeline/vision_v2/README.md) explain why this remains experimental.
+* **[Case file](https://fireline-atlas.pages.dev/?case=effis-281119&tool=dossier&lang=es)** shows the available evidence in 14 sections. The edition indexes 13,363,239 source records with another 9,557 aliases. A single event can have several records. Related records retain their identifiers, source dates and disagreements.
+* **[Copernicus timeline](https://fireline-atlas.pages.dev/?case=ourense&tool=twoClocks)** separates observation and publication for 480 maps of 152 areas. Compare changes over the common footprint in 328 consecutive pairs, then examine newly visible ground.
+* **[Compare](https://fireline-atlas.pages.dev/?case=pt-081&tool=compare)** ranks similar cases and shows how much each measurement contributes. The quick world sample contains 49,102 records. The opt-in search streams all 24 years, with fewer comparable variables. **[Ask the analyst](https://fireline-atlas.pages.dev/?case=pt-081&tool=analyst&lang=es)** calculates supported quantities in the browser and links to their map steps.
+* **[Prediction laboratory](https://fireline-atlas.pages.dev/?case=ourense&tool=lab)** compares seven historical baselines and models. On 820,182 held-out MODIS windows, 80.72% overall coverage fell to 57.08% when restricted to windows that added cells. The [protocol](pipeline/prediction_lab/README.md) reports transfer, timing, thresholds and an exploratory wider envelope. No live forecast is provided.
+* **[Terrain profile](https://fireline-atlas.pages.dev/?case=pt-081&tool=twin3d&lang=es)** samples a transect, with slope, height and the interval between mapped observations. **[Field tools](https://fireline-atlas.pages.dev/?case=pt-081&tool=proTools&lang=es)** keeps notes and imports local to the browser. [Export details and limits](frontend/src/modules/proTools/README.md) cover PDF, CSV, video, GeoJSON, GeoPackage, GeoTIFF and GeoParquet.
+* **[Vision](https://fireline-atlas.pages.dev/?case=pt-081&tool=vision)** processes a local video in your browser. Burned-area evaluation covers one flight. Smoke evaluation holds out four sites. The exported smoke model marked more than 1% of pixels in 59 of 89 negative controls. [Model cards and reproduction](pipeline/vision_v2/README.md) explain why this remains experimental.
 
 [Distribution and coverage](infra/README.md) · [GeoParquet and analytical tables](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-science-v2) · [Python reader](sdk/README.md) · [Research files](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-research-v2) · [Daily NOAA-20 archive](https://github.com/aleetreny/fireline-atlas/releases/tag/observations-2026)
 
 ### Watch a mapped change on the terrain
 
-[Covilhã, map 34 of 40](https://aleetreny.github.io/fireline-atlas/?case=pt-081&step=34&fx=1) shows the largest jump in mapped area in that series. Step back once and compare the outlines. [Ourense, fifth mapped burn day](https://aleetreny.github.io/fireline-atlas/?case=21391187&gy=2025&step=5&fx=1) shows a daily MODIS estimate. The two clocks have different resolutions. In both views the flame button switches between the mapped evidence and an illustration anchored to it. Flame height, light and movement are artistic choices. A single outline such as La Carolina has no timed spread replay.
+[Covilhã, map 34 of 40](https://fireline-atlas.pages.dev/?case=pt-081&step=34&fx=1) shows the largest jump in mapped area in that series. Step back once and compare the outlines. [Ourense, fifth mapped burn day](https://fireline-atlas.pages.dev/?case=21391187&gy=2025&step=5&fx=1) shows a daily MODIS estimate. The two clocks have different resolutions. In both views the flame button switches between the mapped evidence and an illustration anchored to it. Flame height, light and movement are artistic choices. A single outline such as La Carolina has no timed spread replay.
 
 ## Evidence available for analysis
 
 | Source | Coverage in the releases | What it can establish |
 |---|---|---|
 | [GlobFire](docs/GLOBAL_GEOMETRY.md) | 12,567,011 event records with final perimeters, 2002–2025 | Final mapped extent at roughly 463 m resolution. There are no intermediate maps in this source. |
-| [Daily estimates and thermal evidence](docs/CHRONICLE.md) | 10,607,050 multi-date GlobFire records, 143,384,347 FIRMS links | Retrospective MODIS burned cells, coverage gaps, thermal acquisition times and confidence. [Open an example in Ourense](https://aleetreny.github.io/fireline-atlas/?case=21391187&gy=2025) or [inspect its GIS files](https://github.com/aleetreny/fireline-atlas/releases/download/atlas-chronicle-v2/event-2025-21391187.zip). |
+| [Daily estimates and thermal evidence](docs/CHRONICLE.md) | 10,607,050 multi-date GlobFire records, 143,384,347 FIRMS links | Retrospective MODIS burned cells, coverage gaps, thermal acquisition times and confidence. [Open an example in Ourense](https://fireline-atlas.pages.dev/?case=21391187&gy=2025) or [inspect its GIS files](https://github.com/aleetreny/fireline-atlas/releases/download/atlas-chronicle-v2/event-2025-21391187.zip). |
 | [Date uncertainty](docs/EVENT_QUALITY.md) | 12,567,007 summaries and four records with no unambiguous date | Compare median, 95th percentile and maximum uncertainty across dated cells. |
 | [Global MODIS audit](docs/NATIVE_MODIS_STUDY.md) | 77,184 granules and 21,332,437 positive location-days outside the event crosswalk | Inspect original QA, granule hashes and observations retained separately. |
 | [EFFIS](docs/EFFIS_PROFILES.md) | 109,675 records, February 2016 to 11 December 2026 | Dated satellite products, cover classes and source identifiers. Two degenerate records have locations only. |
 | [EFFIS and thermal detections](docs/EFFIS_PROFILES.md) | 89,485 searchable windows through 2025 | Separate 631,365 matches on mapping dates from 25,448 during the preceding week. |
-| [La Carolina](https://aleetreny.github.io/fireline-atlas/?case=effis-281119) | 9 municipal records with 18 dated Sentinel-2 scenes | Check each footprint and 24 hours of ERA5 weather against a detailed orthophoto. |
+| [La Carolina](https://fireline-atlas.pages.dev/?case=effis-281119) | 9 municipal records with 18 dated Sentinel-2 scenes | Check each footprint and 24 hours of ERA5 weather against a detailed orthophoto. |
 | [Mainland Portugal](docs/PORTUGAL_OFFICIAL.md) | 68,435 ICNF perimeters, 1975–2025 | Annual mapping and, where linked from 2014, official incident codes, reports of cause and timings. [Download the GIS archive](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-portugal-v1). |
 | [Portugal, map by map](docs/PORTUGAL_LINKS.md) | [1,028 dated steps](data/processed/portugal-evidence/steps.csv) across 155 studies | Contrast mapped area, ERA5, nearby thermal detections and independent ICNF chronology. |
 | [Spain](docs/SPAIN_ATLAS.md) | 10,654 perimeters, 302 approximate historical points and 151 links to 148 reports | Bombers, MITECO / EGIF and Spanish EFFIS evidence. The 9,557 Spanish EFFIS records also appear in EFFIS. |
@@ -93,7 +93,7 @@ Switch with the incident menu or `?incident=pinhao-2019-03-01`. The **Tour** but
 ## How it works
 
 ```
- OFFLINE, once per incident (Python)                         STATIC SITE (GitHub Pages)
+ OFFLINE, once per incident (Python)                         STATIC SITE (Cloudflare Pages)
  pipeline/larouco/   FIRMS · EMS · Meteosat · Sentinel-2 ·   incidents/<id>/  incident · timeline · events ·
                      ERA5 · MDT25/PNOA → arrival-time field   ───────────────▶  observations · weather · eval ·
                      severity · scenario · basemap · passes   export-static     manifest (methods) · basemap ·
@@ -104,7 +104,7 @@ Switch with the incident menu or `?incident=pinhao-2019-03-01`. The **Tour** but
             analyst + search (src/agent) · in-browser models (src/ai, ONNX Runtime Web) · simulated ops (src/sim)
 ```
 
-The full method, the validation tables and every source with its licence are on the [methods page](https://aleetreny.github.io/fireline-atlas/methods.html) (source: [`frontend/methods.html`](frontend/methods.html)). The pipelines are documented in [`pipeline/larouco/README.md`](pipeline/larouco/README.md) and [`pipeline/pinhao/README.md`](pipeline/pinhao/README.md).
+The full method, the validation tables and every source with its licence are on the [methods page](https://fireline-atlas.pages.dev/methods.html) (source: [`frontend/methods.html`](frontend/methods.html)). The pipelines are documented in [`pipeline/larouco/README.md`](pipeline/larouco/README.md) and [`pipeline/pinhao/README.md`](pipeline/pinhao/README.md).
 
 ## Run it
 
@@ -112,10 +112,10 @@ The full method, the validation tables and every source with its licence are on 
 cd frontend
 npm ci
 npm run dev      # http://localhost:5173, atlas and replays
-npm run build    # → dist/, what GitHub Pages serves (relative paths, works under any sub-path)
+npm run build    # → dist/, static client (relative paths, works under any sub-path)
 ```
 
-`npm run build` creates a client under 50 MB. It reads data on demand from the version pinned in `infra/data-base.json`. GitHub Pages uses relative paths so the client can run under a subdirectory. The [Cloudflare Pages mirror](https://fireline-atlas.pages.dev/) uses the same release pin and a [separate packaging step](infra/README.md#secondary-cloudflare-pages-deployment) for the large WebAssembly runtime.
+`npm run build` creates a client under 50 MB. It reads data on demand from the version pinned in `infra/data-base.json`. The [live atlas](https://fireline-atlas.pages.dev/) uses a [direct Cloudflare upload](infra/README.md#cloudflare-pages-deployment) with a separate packaging step for the WebAssembly runtime. A Worker serves versioned data from R2. GitHub Releases still hosts scientific downloads and the original offline input archives. The GitHub Pages copy has an independent release history.
 
 `npm run dev` and `npm run build:offline` prepare the local data trees, including the incident packages, model weights and hash-verified release archives. Use Node 22, curl and unzip. Allow disk space for the download cache, public tree, offline build and any independent staging copies. The offline build contains about 3.4 GB of data. Regional imagery and live scene catalogues require a network connection. Browsing the published edition requires no API keys.
 
@@ -172,7 +172,7 @@ The audit scripts are described in [`frontend/scripts/audit/README.md`](frontend
   - The segmenter was trained on this one flight.
 - **Both:** the fleet, the extra drones and the Pinhão large-fire scenario are simulated.
 
-The [methods page](https://aleetreny.github.io/fireline-atlas/methods.html#larouco) lists the limits in full.
+The [methods page](https://fireline-atlas.pages.dev/methods.html#larouco) lists the limits in full.
 
 ## History
 

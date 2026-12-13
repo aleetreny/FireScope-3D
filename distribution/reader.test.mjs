@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import reader, { byteRange } from './reader.mjs'
 
-test('The public reader accepts the atlas, thermal observations and direct record lookups', () => {
+test('The public reader accepts the atlas, thermal observations, direct lookups and climate series', () => {
   const source = path => readFileSync(new URL(path, import.meta.url), 'utf8')
   const editions = JSON.parse(source('./wrangler.jsonc')).vars.EDITIONS.split(',')
   const atlas = new URL(JSON.parse(source('../infra/data-base.json')).base).pathname.split('/').filter(Boolean).at(-1)
@@ -17,7 +17,10 @@ test('The public reader accepts the atlas, thermal observations and direct recor
   assert.equal(globfire.groups, 512)
   assert.deepEqual(Object.keys(globfire.roots).map(Number), Array.from({length:24}, (_, i) => i + 2002))
   for (const hash of Object.values(globfire.roots)) assert.match(hash, /^[a-f0-9]{64}$/)
-  for (const version of [atlas, passes, lookup.edition, globfire.edition]) {
+  const seasonal = JSON.parse(source('../frontend/src/modules/dossier/seasonal.json'))
+  assert.equal(seasonal.parent, atlas)
+  assert.match(seasonal.root, /^[a-f0-9]{64}$/)
+  for (const version of [atlas, passes, lookup.edition, globfire.edition, seasonal.edition]) {
     assert.match(version, /^[a-f0-9]{64}$/u)
     assert.ok(editions.includes(version), `Missing public data edition ${version} in wrangler.jsonc`)
   }

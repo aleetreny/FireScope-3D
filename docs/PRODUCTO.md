@@ -14,6 +14,7 @@ La primera lectura se hace sobre el terreno. La siguiente compara observaciones 
 | ¿Cuántas fechas de quema pertenecen al intervalo? | [Villanueva de Viver](https://fireline-atlas.pages.dev/?case=EMSR656_AOI01_DEL_MONIT02_v1&lang=es&tool=dossier) | De las 198 celdas con fecha de quema en marzo, 193 son anteriores, tres coinciden con el día de la ficha y dos son posteriores. La coincidencia de fecha no establece identidad. |
 | ¿Qué ocurre si hay fechas incompatibles? | [Pinhel](https://fireline-atlas.pages.dev/?case=pt-127&lang=es&tool=dossier) | Los mapas sitúan la observación el 8 de junio de 2024 y el catálogo el 6 de agosto. Se conserva el desacuerdo y se explicita qué intervalo se usa. |
 | ¿Qué significa un cero? | [La Carolina](https://fireline-atlas.pages.dev/?case=effis-281119&lang=es&tool=dossier) | FIRMS tiene cero detecciones en la ventana. La muestra local de VIIRS carece de centros de celda terrestres válidos. El CSV conserva la diferencia. |
+| ¿Era un mes especialmente cálido y seco? | [Covilhã, 30 días previos](https://fireline-atlas.pages.dev/?case=pt-081&lang=es&tool=dossier&climate=before-30-1991) | La celda de NOAA CPC entre el 7 de julio y el 5 de agosto de 2022 registró 34 °C de media de máximas y 0 mm de precipitación. Las medianas de los 29 años completos de referencia son 29,2 °C y 5,5 mm. Cambiar a 90 días, comprobar el detalle anual y descargar la serie diaria. |
 | ¿Qué se puede mostrar con pocos datos? | [Losse](https://fireline-atlas.pages.dev/?case=effis-14935&lang=es&tool=dossier) | La referencia EFFIS de Francia en 2018 tiene 23 registros con superficie positiva. La ficha muestra ese tamaño de muestra y omite los cuartiles. |
 
 ## Prioridades de producto
@@ -47,7 +48,7 @@ Las seis líneas conservan las 18 áreas de evaluación. El orden indica por dó
 
 | Área | Ya disponible | Trabajo pendiente y criterio de aceptación |
 |---|---|---|
-| Tiempo, vegetación y suelo | FWI, extremos del reanálisis, SMAP, dos escalas de WorldCover y muestras GEDI según cobertura. | Comparar cada variable con la misma estación del año y ubicación. Publicar periodo de referencia, resolución, años válidos, horas ausentes y sensibilidad al periodo elegido. |
+| Tiempo, vegetación y suelo | Máximas y precipitación en la misma estación y celda, con dos referencias, años válidos y CSV diario. También hay FWI, reanálisis, SMAP, WorldCover y GEDI según cobertura. | Extender la referencia local a viento, humedad del suelo y FWI. Publicar horas ausentes y sensibilidad a la resolución y a la fecha de anclaje. |
 | Impacto, respuesta y recuperación | Exposición potencial, informes de intervención y lecturas ópticas o radar para algunos casos. | Construir series a 30, 180 y 365 días, empezando por los casos con más evidencia. Exigir fechas reales, control estacional externo y máscara común. Separar población de referencia, daños confirmados e incertidumbre. Mantener los huecos visibles. |
 
 ### 5 · Comparación y validación científica
@@ -88,3 +89,27 @@ npm run build
 ```
 
 El empaquetado verifica las dos sumas SHA-256 y la edición de datos. Si cambia el archivo de origen, hay que recalcular las tablas, revisar el cambio de cobertura y actualizar las huellas de verificación en `frontend/scripts/build-pages.mjs`. El [método de lectura del calendario y de las áreas](https://fireline-atlas.pages.dev/methods.html#observation-calendar) detalla los límites científicos.
+
+
+### Comparación meteorológica por fecha y lugar
+
+Los [archivos y huellas de la edición meteorológica](https://fireline-atlas-data.alejandrotreny100.workers.dev/556c5a538c12588720f3ba91529a0d424dff66eb3bee3ae18bb166ef4f6552db/atlas/seasonal/sources.json) identifican 74 ficheros anuales de [temperatura](https://psl.noaa.gov/data/gridded/data.cpc.globaltemp.html) y [precipitación](https://psl.noaa.gov/data/gridded/data.cpc.globalprecip.html) de NOAA CPC, distribuidos por NOAA PSL en Boulder, Colorado. El corte abarca 13.483 días desde el 1 de enero de 1990 hasta el 30 de noviembre de 2026. Los ficheros del proveedor pueden revisarse. Para reproducir la edición exacta se deben cotejar sus sumas SHA-256.
+
+La auditoría recorre los 13.363.239 registros GIS. Hay 13.359.873 con posición en 44.123 celdas de 0,5°. Con ventanas de 30 días y referencia 1991–2020 se pueden comparar ambas variables antes del inicio en 13.029.415 registros, tras la última fecha en 12.721.793 y en ambos periodos en 12.616.850. Son recuentos por registro de fuente, con posibles coincidencias entre catálogos. Cambiar los plazos o la referencia cambia la cobertura. El cálculo exige todos los días de cada variable y al menos el 80 % de los años posibles tras excluir el año de la fecha base. Una mediana puede faltar incluso si la observación está completa.
+
+El [método](https://fireline-atlas.pages.dev/methods.html#seasonal-weather) explica las fechas de los catálogos, la hora de observación y la resolución. La celda del punto de referencia da contexto regional. Las diferencias con la mediana por sí solas no demuestran la causa ni la intensidad del incendio.
+
+Para regenerar desde la raíz se necesitan los índices GIS de la edición, Python 3.12, NumPy, PyArrow, DuckDB, netCDF4 y curl. El paso de descarga admite reanudación por archivo. Si ya se conservan los originales en `data/cache/clima-ficha/noaa` se puede empezar por `build`.
+
+```sh
+python -m pipeline.sources_v2.seasonal fetch
+python -m pipeline.sources_v2.seasonal build
+python -m pipeline.sources_v2.seasonal_coverage
+python -m pytest -q pipeline/tests/test_seasonal.py
+node --experimental-strip-types --test frontend/src/modules/dossier/seasonal.test.mjs
+node --test distribution/reader.test.mjs
+```
+
+El generador crea una edición independiente en `data/cache/clima-ficha`. El fichero `coverage.json` contiene el desglose por fuente. Antes de publicar hay que verificar el identificador de la edición base, la raíz de autenticación de los bloques y las fechas de `seasonal.json`. El código de cliente en `frontend/src/modules/dossier` acepta únicamente bloques que coincidan con la celda solicitada y con la raíz configurada. La distribución por R2 se comprueba con `distribution/check.py`.
+
+Tras compilar el cliente, `node frontend/scripts/seasonal-test.mjs` comprueba en Chrome las descargas, los cambios de intervalo y referencia, los enlaces, las ausencias de fecha o ubicación y el reintento ante una caída del servicio. La prueba local requiere el archivo en `data/cache/staged` y los bloques meteorológicos recién generados. Con `SEASONAL_LIVE=1` usa la versión pública sin simular la caída.

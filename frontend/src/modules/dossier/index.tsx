@@ -6,6 +6,7 @@ import { downloadCsv } from '../../lib/ui'
 import { Chronology, Monthly, DateNotice } from './Chronology'
 import { AreaReference, Landscape, FollowUp, LandCover, coverName } from './Context'
 import { areaGroup, burnWindows, seriesFor, withArea, withReading, vegetationKeys } from './reading'
+import { SeasonalPanel, climateCaption, useClimate } from './SeasonalPanel'
 import reference from './area-reference.json'
 import burnRegistry from './burn-window.json'
 import './style.css'
@@ -149,18 +150,27 @@ export default function File({dossier:raw,entry,locale,go,steps,seek,step,profil
   const series=useMemo(()=>seriesFor(entry,steps,profile),[entry,steps,profile])
   const group=useMemo(()=>raw && areaGroup(raw,reference),[raw])
   const windows=useMemo(()=>raw ? burnWindows(raw,burnRegistry) : [],[raw])
-  const d=useMemo(()=>raw && withArea(withReading(raw,series,windows),group),[raw,series,windows,group])
+  const reading=useMemo(()=>raw && withArea(withReading(raw,series,windows),group),[raw,series,windows,group])
+  const climate=useClimate(reading,go)
+  const seasonal=useRef<HTMLDivElement>(null)
+  const canFocus=climate.linked && !climate.loading && !!reading
+  useLayoutEffect(()=>{
+    if(canFocus)seasonal.current?.scrollIntoView({block:'start'})
+  },[canFocus,entry.id])
+  const d=climate.record
   useLayoutEffect(()=>{
     if(document.activeElement===search.current) search.current?.scrollIntoView({block:'nearest'})
   },[filter])
   if(!d) return null
   const count=SECTIONS.filter(id=>d.sections[id].facts.length).length
-  const hasReading=!!(series || group || windows.length || d.sections.recovery.facts.length || d.sections.weather.facts.length)
+  const hasReading=!!(climate.comparison || series || group || windows.length || d.sections.recovery.facts.length || d.sections.weather.facts.length)
   const source=(id:string)=>d.sources.find(x=>x.id===id)
   const additional=!['Full case file unavailable. Reopen to retry.','Loading additional sources…'].includes(d.sections.quality.reason ?? '')
   const anyLink=d.links.length>0
   const describe=(k:string)=>{
     if(captions[k])return t(...captions[k])
+    const weather=climateCaption(k,locale)
+    if(weather)return weather
     const wc=k.match(/^(wcWindow|worldcover)_(\d+)$/)
     if(wc && vegetationKeys[+wc[2]]) {
       const view=wc[1]==='wcWindow'?t('Window','Ventana','Janela'):t('Display grid','Rejilla visual','Grelha visual')
@@ -177,6 +187,11 @@ export default function File({dossier:raw,entry,locale,go,steps,seek,step,profil
       <strong>{entry.name}</strong>
       <div className="fd-origin">{entry.year ? entry.year+' / ' : ''}{entry.id}</div>
       <p>{t('Includes later observations.','Incluye observaciones posteriores.','Inclui observações posteriores.')}</p>
+      {additional && !find && !climate.reason && <button className="fd-jump-weather" onClick={()=>{
+        climate.focus()
+        seasonal.current?.focus({preventScroll:true})
+        seasonal.current?.scrollIntoView({block:'start'})
+      }}>{t('Weather before and after','Tiempo antes y después','Tempo antes e depois')} ↓</button>}
       {hasReading && !find && <button className="fd-skip" onClick={()=>{search.current?.focus({preventScroll:true});search.current?.scrollIntoView({block:'center'})}}>
         {t('Measurements and sources','Medidas y fuentes','Medições e fontes')} ↓
       </button>}
@@ -192,6 +207,7 @@ export default function File({dossier:raw,entry,locale,go,steps,seek,step,profil
       </p>}
       {group && <AreaReference g={group} locale={locale}/>}
       {windows.length>0 && <Monthly windows={windows} d={d} locale={locale}/>}
+      {additional && <div ref={seasonal} tabIndex={-1} className="fd-season-anchor"><SeasonalPanel state={climate} locale={locale} id={d.id}/></div>}
       <Landscape d={d} locale={locale}/>
       <LandCover d={d} locale={locale}/>
       <FollowUp d={d} locale={locale}/>

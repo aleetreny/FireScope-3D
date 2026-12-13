@@ -1,5 +1,4 @@
-// Stage the same Pages client for the secondary host. Keep the original
-// GitHub Pages files untouched, including the WASM URL embedded by Vite.
+// Stage a direct upload while preserving the build and the WASM URL embedded by Vite.
 import { cpSync, mkdirSync, readdirSync, readFileSync, statSync, unlinkSync, writeFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { gzipSync } from 'node:zlib'

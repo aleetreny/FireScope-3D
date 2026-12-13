@@ -41,6 +41,11 @@ if (readdirSync(indexes).filter(k => k.endsWith('.bin')).length !== Object.keys(
   throw Error('Remove obsolete evidence files before packaging')
 const digest = /^[0-9a-f]{64}$/
 const url = new URL(pin.base)
+const climate = JSON.parse(readFileSync(join(root, 'src/modules/dossier/seasonal.json'), 'utf8'))
+if (climate.parent !== url.pathname.split('/').at(-2) || !digest.test(climate.edition) ||
+    !digest.test(climate.root) || climate.cells !== 44123 ||
+    climate.first !== '1990-01-01' || climate.last !== '2026-11-30')
+  throw Error('Verify CPC dates, cellular coverage and edition against the current atlas')
 if (url.protocol !== 'https:' || url.href !== pin.base || url.username || url.password ||
     url.search || url.hash || !url.pathname.endsWith('/') || !digest.test(url.pathname.split('/').at(-2)) ||
     !digest.test(pin.manifestSha256)) throw Error('Invalid data release pin')
