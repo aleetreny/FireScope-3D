@@ -83,13 +83,15 @@ mkdir -p "$QA_OUT"
 for caso in navigation clarity tool-language replay-language; do
   node frontend/scripts/qa/chrome-run.mjs "frontend/scripts/qa/$caso.mjs"
 done
+node frontend/scripts/qa/chrome-run.mjs frontend/src/modules/vision/verify-ui.mjs
 ```
 
 | Recorrido | Qué invalida la entrega |
 | --- | --- |
 | `navigation` | Cámara del incendio al regresar al mundo, filtros o idioma perdidos, búsqueda sin foco, etiquetas fuera de la cartografía, solapamiento al cambiar de tamaño. |
 | `clarity` | Ficha sin contexto antes de las herramientas, idioma incorrecto, avisos de catálogo mal interpretados o pérdida del incendio o del instante al visitar Métodos. |
-| `tool-language` | Cambio de incendio al traducir, retorno sin foco, contenido recortado, confusión entre un mapa asociado y zonas próximas del catálogo. |
+| `tool-language` | Cambio de incendio al traducir, respuestas fuera de pantalla, confusión entre herramientas de la ficha y del atlas, portada sin mapa, pérdida de foco al elegir una zona lejana en la lista o reproducción de un ejemplo sin haberlo pedido. |
+| `vision-ui` | Reproducción, 15 comparaciones de máscaras de humo, archivo local sin envío, cambio de modelo, vista en directo y salto de pregunta a mapa. |
 | `replay-language` | Enlace que pierde el idioma, simulación sin aviso, controles cortados, créditos inaccesibles o ausencia de salida ante un fallo de carga. |
 
 En fichas puntuales, la prueba WebGL lee el símbolo, su proyección y el color de sus píxeles en el mismo fotograma. Espera dos coincidencias consecutivas con un máximo de dos segundos. En un perímetro que declara un localizador por escala se comprueba además el polígono de origen y su tamaño proyectado. Para repetir las dos muestras en el mismo paquete, conservar `survey.json` y `reserved.json` en la carpeta original de la entrega, asignar `QA_OUT` a esa carpeta y ejecutar desde la raíz.

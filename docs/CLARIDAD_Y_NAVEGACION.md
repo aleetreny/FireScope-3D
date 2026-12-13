@@ -1,5 +1,7 @@
 # Leer un incendio y volver al mismo punto
 
+> Este documento registra una versión anterior. Para distinguir la ficha de incendio de las herramientas generales, sigue la [guía actual de lectura](LEER_UN_INCENDIO.md).
+
 Entrega comprobada el 13 de diciembre de 2026 en [Fireline Atlas](https://fireline-atlas.pages.dev/?lang=es). [Dirección fija de esta entrega](https://0c3ec41f.fireline-atlas.pages.dev) y [versión anterior para reversión](https://69cabfc7.fireline-atlas.pages.dev).
 
 Al abrir un incendio se presenta primero qué se ha observado y qué significa la fecha. El acceso a las ocho herramientas viene después. Los enlaces conservan el idioma y el punto de lectura. No se cambió la edición científica.
