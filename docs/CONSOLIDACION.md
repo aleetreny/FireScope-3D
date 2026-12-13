@@ -1,16 +1,16 @@
 # Consolidación de Fireline Atlas
 
-Registro de ejecución local, iniciado el 13 de diciembre de 2026. Ampliación de fuentes y funcionalidades congelada. Las evidencias voluminosas se guardan en `data/cache/consolidacion`, fuera de Git. No hay promoción a producción hasta completar las comprobaciones del candidato.
+Registro de ejecución local, iniciado el 13 de diciembre de 2026. Ampliación de fuentes y funcionalidades congelada. Las evidencias voluminosas se guardan en `data/cache/consolidacion`, fuera de Git. Publicada y comprobada en Cloudflare. Ver [entrega y resultados](ENTREGA_CONSOLIDACION.md).
 
 | Hito | Condición de salida | Estado |
 |---|---|---|
 | 1. Referencia | Inventario, versión y edición contrastadas, censo, capturas y mediciones reproducibles | Comprobada |
-| 2. Pérdidas silenciosas | Fallos repetidos antes, recuperados después, sin recargar ni contaminar otra ficha | Verificada en candidato intermedio |
-| 3. Decisiones | Paridad Python y cliente, cuatro modos, ocho estados, procedencia y cobertura de consumidores | Paridad verificada, prueba transversal final pendiente |
-| 4. Renderizado | Cámara y capas proyectadas, cobertura, desconexiones, recuperación y limpieza en el mismo lienzo | Regresiones verificadas, muestra final pendiente |
-| 5. Sistema visual | Guía aprobada aplicada, catálogo, idiomas, teclado, táctil, contraste y cinco anchos | Comprobado, repetición final pendiente |
-| 6. Verificación | Comprobación rápida y completa, edición íntegra, Chrome con 1.000 IDs o más y segunda semilla, comparación y proveedores | Validadores integrales superados, navegador en curso |
-| 7. Entrega | Sin incidencias pendientes, presupuestos, reversión, candidato comprobado, promoción y prueba pública | Pendiente |
+| 2. Pérdidas silenciosas | Fallos repetidos antes, recuperados después, sin recargar ni contaminar otra ficha | 14 regresiones y 14 interrupciones verificadas |
+| 3. Decisiones | Paridad Python y cliente, cuatro modos, ocho estados, procedencia y cobertura de consumidores | Paridad, visor y exportaciones verificados |
+| 4. Renderizado | Cámara y capas proyectadas, cobertura, desconexiones, recuperación y limpieza en el mismo lienzo | 1.490 fichas y dos rutas de GlobFire verificadas |
+| 5. Sistema visual | Guía aprobada aplicada, catálogo, idiomas, teclado, táctil, contraste y cinco anchos | 25 disposiciones y 18 vistas comprobadas |
+| 6. Verificación | Comprobación rápida y completa, edición íntegra, Chrome con 1.000 IDs o más y segunda semilla, comparación y proveedores | Edición, navegador y proveedores comprobados |
+| 7. Entrega | Sin incidencias pendientes, presupuestos, reversión, candidato comprobado, promoción y prueba pública | Publicada y comprobada |
 
 ## Referencia congelada
 
@@ -19,7 +19,7 @@ Registro de ejecución local, iniciado el 13 de diciembre de 2026. Ampliación d
 - El SHA-256 del manifiesto local de datos es `aff568257dcc98566749a6697aa24d80c1c4ceffe800cd427681ec6ab816b8ac`, igual al pin de producción. Referencias en `reference/{revision,design.sha256,censo.csv,reproduce.json}`. El censo recalculado coincide byte por byte con el de diagnóstico.
 - 13.363.239 registros canónicos, 9.557 alias excluidos. Una relación entre registros no demuestra identidad física. 3.366 sin ubicación, 34.061 puntos, 2.718.493 perímetros, 10.607.319 secuencias (10.607.050 diarias, 28 horarias y 241 de mapas o anotaciones). 46.242 correcciones regionales, 811 recuperan contornos sin representación previa. Este recuento no valida cada píxel.
 
-## Incidencias y verificación pendiente
+## Incidencias iniciales y resultado
 
 | Clave | Síntoma y ejemplo | Causa y alcance a comprobar | Corrección y prueba |
 |---|---|---|---|
@@ -52,13 +52,13 @@ La primera medición omitía el archivo separado de posiciones de FIRMS. Tras in
 - R2. El trabajador consulta por separado malla, fechas, observaciones e incertidumbre. La selección, la búsqueda por identificador y la ficha distinguen días únicos de geometrías. Un contorno generalizado conserva contexto al fallar la malla sin intentar emparejar celdas con él.
 - R3. Un perfil incompleto por red es recuperable. La prueba exige las cuatro detecciones, las tres dudosas, cobertura ausente y cero observado en casos independientes.
 - Chrome local en la compilación intermedia. Pasan 14/14 en qa/recovery.mjs y 14/14 en qa/interrupt.mjs con peticiones en vuelo, errores y respuestas tardías. Los segundos cubren también imágenes de La Carolina, análisis portugués y observaciones GOFER. Resultados locales en r2 y logs/race3.
-- Verificación de datos independiente del navegador en curso. qa/global-edition.mjs y pipeline.validation.world contrastaron los 12.567.011 registros, sus 424.565.217 celdas y totales de 143.384.347 detecciones. pipeline.validation.dossiers leyó los 90.027 grupos completos, 805.785 claves locales contando alias y 88.506 vínculos. Se mantuvieron las 86.126 relaciones candidatas como tales. Los validadores no escriben en la edición.
+- Verificación de datos independiente del navegador. qa/global-edition.mjs y pipeline.validation.world contrastaron los 12.567.011 registros, sus 424.565.217 celdas y totales de 143.384.347 detecciones. pipeline.validation.dossiers leyó los 90.027 grupos completos, 805.785 claves locales contando alias y 88.506 vínculos. Se mantuvieron las 86.126 relaciones candidatas como tales. Los validadores no escriben en la edición.
 
 ### Vecinos y ubicación cartográfica
 
 - R4. En escritorio y móvil se pasó desde Losse a effis-288821 sin las dos fuentes de elevación y después a effis-19922 con la red restaurada. Se conservó el mapa y todas las teselas visibles de relieve volvieron a tener datos. Pasaron 18 ejecuciones de ortho-loading, nueve por dispositivo, con movimiento y reintentos. Evidencias en logs/r4-0 y logs/r4-1.
 - R5. El centro de una envolvente podía caer en un hueco o entre islas. La primera prueba en qa/anchors.mjs falla en el centro de un hueco. En 744 de 647.742 geometrías regionales, la coordenada de catálogo tampoco está en la geometría representada. El punto de selección y las etiquetas usan ahora el tramo interior de una recta que corta la pieza mayor cuando el punto original resulta inadecuado. No se altera la coordenada publicada. pipeline.validation.regional compara contra GIS y comprueba con GEOS el punto de dibujo y cada polígono. Pasan las 684.865 filas, 46.242 correcciones, 811 contornos recuperados sobre el índice original. Una primera implementación falló en la diagonal de au-v4-20287 por precisión decimal. Se exige margen alrededor del punto.
-- R6. En la muestra inicial aparece una clase nueva de mapas vacíos con geometría cargada. El polígono de ca-NFDB_poly_1972to2020_20250630-41036 proyecta menos de un píxel. Corrección de escala pendiente en fase 4. La fase 5 debe resolver también la colisión del aviso y la leyenda a 768 px en 21426396.
+- R6. En la muestra inicial aparece una clase nueva de mapas vacíos con geometría cargada. El polígono de ca-NFDB_poly_1972to2020_20250630-41036 proyecta menos de un píxel. La fase 4 corrigió la escala. La fase 5 resolvió también la colisión del aviso y la leyenda a 768 px en 21426396.
 
 ### Decisiones y recuperación del mapa
 
@@ -96,3 +96,10 @@ La primera medición omitía el archivo separado de posiciones de FIRMS. Tras in
 - R19. En macOS, los procesos auxiliares de Chrome podían retener la salida tras cerrar el navegador. El verificador espera el módulo completo y sus aserciones, vacía ambas salidas y respeta los códigos de error. Se probaron una excepción y una salida 3. Se conserva el historial de las ejecuciones interrumpidas en gate y candidate. La ejecución para publicación se guarda aparte.
 - R20. En la revisión pública del candidato, el reloj portugués de GlobFire 2025/21391187 resumía la diferencia entre fechas en inglés (13 días transcurridos). La cobertura se cuenta sobre los días de calendario incluidos y la ventana del 13 al 26 de agosto tiene 12 días con cartografía de 14 posibles. El formato compartido distingue cobertura y duración, mantiene los años en intervalos que cruzan diciembre y usa el idioma elegido para las cifras de superficie y potencia. Prueba calendar en tres idiomas con GlobFire y La Carolina. Evidencias logs/calendar0 y logs/calendar-2.
 - R21. Al inyectar una detección sin potencia en pt-081, el gráfico y su CSV introducían un cero. La adaptación térmica conserva el nulo, omite su contribución al máximo y deja un hueco en la curva y la celda. Un cero observado permanece visible y se descarga como cero. La misma interrupción visual se aplica a huecos de meteorología. Prueba thermal con ambos valores, logs/thermal0 y logs/thermal-2. La revisión de las series archivadas de los estudios (80.304 detecciones), GOFER (854.441) y Larouco (1.914 de satélite) no encontró esa carencia. Las 1.370 anotaciones de llama RGB de Pinhão carecen de esa medida por definición.
+
+
+### Entrega
+
+- R22. Al cruzar el nivel de ortofoto durante el zoom en Antelope, el contador de solicitudes de menor resolución confundía hijos pendientes con huecos. La prueba de transición conservó el contador original y comprobó en tres repeticiones la cobertura efectiva de cada tesela pendiente en el conjunto dibujado. Se confirmaron las mismas relaciones en otra prueba con USGS. Evidencia en inspect/advanced1, advanced2, advanced3 y us-live.
+- El espejo reducido omitía 419 particiones solicitadas durante el primer recorrido. Se repitieron las dos semillas tras reconstruir las necesarias y se verificaron sin fallos de recursos. La prueba confirm compara de forma explícita los 436 pares de apertura con y sin acceso rápido. Ninguna prueba de recuperación se ha eliminado.
+- Las compilaciones intermedias permanecen separadas. El directorio final contiene full-checks.json, los resultados, capturas, mediciones y registros del cliente publicado. final-live conserva los resultados de los servicios externos. Los detalles de aplicación, edición y límites están en la entrega. Ningún defecto reproducido en estos ensayos queda abierto.

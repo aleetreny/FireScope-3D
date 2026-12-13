@@ -141,6 +141,9 @@ cd frontend && node scripts/ai/embed.mjs       # image vectors for visual search
 
 ## Tests
 
+For the consolidated client, start with the [local validation commands](docs/VALIDACION_ATLAS.md),
+[release evidence](docs/ENTREGA_CONSOLIDACION.md), and [architecture and ownership map](docs/ARQUITECTURA_ATLAS.md).
+
 ```bash
 python -m pytest pipeline/tests -q                                         # pipelines and packages
 cd frontend

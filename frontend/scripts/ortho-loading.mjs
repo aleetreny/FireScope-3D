@@ -92,6 +92,19 @@ function observe({ id, pixels }) {
       }
       return base > 3 && photo > 3
     }
+    // During a zoom, an old tile can still cover each of the four children
+    // being fetched. Check the actual render list, not the source's disk cache.
+    const unbacked = () => {
+      const manager = m.style.tileManagers[id + '-overview']
+      const drawn = new Set(manager.getRenderableIds())
+      return manager.getIds().filter(k => {
+        if (drawn.has(k)) return false
+        const tile = manager.getTileByID(k).tileID
+        for (let z = tile.overscaledZ - 1; z >= 0; z--)
+          if (drawn.has(tile.scaledTo(z).key)) return false
+        return true
+      }).length
+    }
     const sample = (key) => {
       const l = m.style.getLayer(key)
       if (!l) return [0, 0, 0, false]
@@ -106,6 +119,7 @@ function observe({ id, pixels }) {
         t: Math.round(performance.now()), z: +m.getZoom().toFixed(2), moving: m.isMoving(),
         total, loaded, opacity, complete, overview, ready, alpha,
         status: document.querySelector('.fa-rortho-status')?.dataset.status,
+        unbacked: alpha && ready < overview ? unbacked() : 0,
         mixed: pixels && mixed(),
       }
       const prev = window.framesSeen.at(-1)
@@ -157,6 +171,12 @@ async function run(browser, cc, mode) {
     }
     if (mode === 'dem' && hostname === 's3.amazonaws.com') return reply(4)
     if (hostname === 'tiles.maps.eox.at') return reply(0)
+    if (hostname === host && cc === 'US' && mode === 'handover') {
+      // Hold the next parent and the detail while zooming past the USGS threshold.
+      const zoom = Number(new URL(u).pathname.split('/').at(-3))
+      await delay(zoom >= 10 ? 510 : 60)
+      return reply(1)
+    }
     if (hostname !== host || cc !== 'FR') return route.abort()
     const z = +p.get('TILEMATRIX'), x = +p.get('TILECOL'), y = +p.get('TILEROW')
     // Target the same ground point even when the pitched, high-DPI camera
@@ -194,6 +214,10 @@ async function run(browser, cc, mode) {
         if (await page.evaluate(() => window.__atlas.map.getZoom() > 11.5)) break
         await page.evaluate(() => { window.__atlas.zoomBy(1) })
         await page.waitForTimeout(380)
+        if (mode === 'handover' && await page.evaluate(() => {
+          const z = window.__atlas.map.getZoom()
+          return z > 10.5 && z < 11.5
+        })) await page.waitForFunction(() => window.framesSeen.at(-1)?.alpha > 0)
       }
     }
     if (mode === 'recover' || mode === 'adjacent') {
@@ -279,6 +303,7 @@ async function run(browser, cc, mode) {
     const partial = seen.filter(f => (f.alpha > 0 && f.ready < f.overview) || (f.opacity > 0 && f.loaded < f.total && !f.alpha))
     const counts = Object.fromEntries([...hosts].map(h => [h, requests.filter(r => new URL(r.url).hostname === h).length]))
     Object.assign(report, {
+      unbacked: partial.filter(f => f.unbacked > 0 && !f.opacity).length,
       counts, result, partial: partial.length, mixed: seen.filter(f => f.mixed).length,
       coherent: seen.find(f => (f.alpha && f.ready === f.overview) || (f.opacity && f.loaded === f.total && f.total))?.t,
       detail: seen.find(f => f.opacity && f.complete && f.loaded === f.total && f.total)?.t,
@@ -287,6 +312,7 @@ async function run(browser, cc, mode) {
     console.log(JSON.stringify(report))
     assert.deepEqual(issues, [])
     assert.ok(result.terrain > 0, 'No DEM')
+    if (live && !before) assert.equal(report.unbacked, 0, 'A visible overview tile has no coverage')
     if (before) return
     const heights = requests.filter(r => new URL(r.url).hostname === 'tiles.mapterhorn.com')
     assert.ok(heights.length && heights.every(r => Number(new URL(r.url).pathname.split('/')[1]) > 2), 'Unexpected globe DEM')
@@ -298,7 +324,14 @@ async function run(browser, cc, mode) {
         assert.ok(lag >= 1500 && lag < 4000, 'Slow DEM backup launched after ' + lag + ' ms')
         assert.ok(Math.abs(result.terrain - 320) < 0.01, 'Expected 200 m with 1.6× exaggeration')
       } else assert.equal(counts['s3.amazonaws.com'], 0)
-      if (mode !== 'both') assert.equal(partial.length, 0, 'An incomplete frame was exposed')
+      if (mode === 'handover') {
+        assert.ok(partial.length > 0, 'No parent to child transition exercised')
+        for (const f of partial) {
+          assert.ok(f.alpha > 0 && f.overview > f.ready, 'Expected a retained parent')
+          assert.equal(f.unbacked, 0, 'A visible child lacks its parent tile')
+        }
+        assert.equal(report.last.loaded, report.last.total)
+      } else if (mode !== 'both') assert.equal(partial.length, 0, 'An incomplete frame was exposed')
       assert.equal(report.mixed, 0, 'A checkerboard was visible in WebGL pixels')
     }
     if (mode === 'down') {

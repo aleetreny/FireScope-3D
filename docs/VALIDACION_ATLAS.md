@@ -1,0 +1,78 @@
+# Cómo comprobar Fireline Atlas
+
+La prueba se ejecuta desde la raíz física del proyecto. No requiere GitHub. La compilación lleva la revisión Git y el hash de la edición. No ejecutar dos compilaciones al mismo tiempo. Para conservación, utilizar una salida diferente por revisión y evitar reutilizar la de la referencia.
+
+## Entorno de la entrega
+
+Se emplearon Node 26.13.1, Python 3.12.14, DuckDB 2.0.1, Playwright 1.49.1, Chrome instalado con WebGL y Metal, axe-core 4.14.1 y pdftotext. Las dependencias del cliente están fijadas en frontend/package-lock.json. En un checkout nuevo se instalan con `npm --prefix frontend ci`. La muestra ordena mediante el hash de DuckDB. Si se cambia su versión hay que conservar las listas de identificadores del ensayo original para repetir exactamente el muestreo.
+
+El entorno científico del proyecto incluye NumPy, DuckDB, PyArrow, pyogrio, Shapely, GeoPandas, PyProj, SciPy, rasterio, Pillow, OpenCV, pytest y Ruff. Para la lectura rápida se usó orjson 3.13.0 instalado en la carpeta vendor de la caché. Si falta, se puede preparar sin modificar el entorno compartido con `uv pip install --python data/cache/context/env/bin/python --target data/cache/consolidacion/vendor orjson==3.13.0`.
+
+Se requieren archivos de la misma edición. No se incluyen en el repositorio los datos pesados.
+
+- Conservar los originales de data/raw, los estudios de data/processed y los recursos generados de frontend/public. Los árboles atlas, incidents y models del espejo están en data/cache/staged. La ruta se puede sustituir con ATLAS_DATA.
+- Los GeoParquet de comparación y los expedientes antes de empaquetar están en data/cache/v2/gis y data/cache/v2/web. ATLAS_GIS permite elegir el directorio GIS. Se usa además data/cache/chronicle/grid y data/cache/effis-profiles/profiles.jsonl.
+- El espejo de los servicios de consulta se resuelve en frontend/scripts/qa/mirror.mjs. Las rutas habituales bajo data/cache son effis-lookup seguido del identificador de edición padre, globfire-fast/test y losse/passes. Se pueden indicar EFFIS_MIRROR, GLOBFIRE_MIRROR y PASS_MIRROR. El prefijo de datos de producción se comprueba contra infra/data-base.json. Los índices rápidos se vinculan al mismo padre.
+- Conservar los activos de los ensayos de cada familia. Un entorno sin los archivos no reproduce la edición completa. Un fallo de preparación debe corregirse antes de interpretar las cifras.
+
+## Ejecución
+
+Una vez en la raíz, preparar la sesión de terminal.
+
+```sh
+export PYTHONPATH="$PWD/data/cache/consolidacion/vendor${PYTHONPATH:+:$PYTHONPATH}"
+python_atlas="$PWD/data/cache/context/env/bin/python"
+salida="$PWD/data/cache/consolidacion/$(git rev-parse --short HEAD)"
+```
+
+Para trabajar durante el desarrollo, la verificación rápida compila el cliente, comprueba estilo, tipos, runtime de inferencia, caché, paridad, posición, transporte de terreno y recuperación.
+
+```sh
+QA_OUT="$salida/quick" "$python_atlas" -m pipeline.validation quick
+```
+
+Para validar una edición, ejecutar el conjunto completo, la comprobación independiente de ambas rutas de GlobFire y la prueba de transición al aumentar la escala. Las tres operaciones se realizan localmente. La validación completa incluye la rápida. El segundo comando necesita las dos selecciones de la primera ejecución.
+
+```sh
+set -e
+export QA_OUT="$salida/full"
+"$python_atlas" -m pipeline.validation full
+"$python_atlas" -m pipeline.validation.confirm
+(
+  cd frontend
+  PHONE=1 REGION=US MODE=handover ORTHO_DIST="$PWD/dist" \
+    ATLAS_DATA="${ATLAS_DATA:-$PWD/../data/cache/staged}" \
+    ORTHO_OUT="$QA_OUT/handover" node scripts/qa/chrome-run.mjs scripts/ortho-loading.mjs
+)
+```
+
+La prueba con proveedores reales es una operación distinta. Ejecutarla con moderación y guardar el resultado aunque un servicio no responda.
+
+```sh
+QA_OUT="$salida/live" "$python_atlas" -m pipeline.validation live
+```
+
+## Cómo interpretar los resultados
+
+- Revisar el código de salida y `<perfil>-checks.json`. Exigir `complete=true`, la revisión prevista, la edición correcta y cero en todos los estados. En checks se guarda la salida por control. Existen perfiles parciales edition, units, browser y journeys para localizar fallos. Los que no compilan requieren un cliente y los artefactos previos correspondientes. No son un certificado de entrega.
+- La verificación de edición incluye integridad de los recursos locales a partir del manifiesto, registro a registro, geometría y métricas frente a los archivos científicos. global.json, regional-final.json y catalogue.json contienen los denominadores. Las relaciones candidatas no son incendios únicos adicionales. No sustituye una revisión independiente de la metodología de cada agencia.
+- Las selecciones survey y reserved usan semillas 3857461 y 7324673. La segunda excluye los identificadores de la primera. Los listados JSON y result.jsonl permiten revisar la ficha, el dispositivo, el modo, los límites proyectados, los píxeles, el terreno y cualquier carga auxiliar fallida. En el espejo reducido puede faltar una partición rápida y funcionar la ruta anual. El control confirm regenera los grupos necesarios, comprueba las raíces publicadas y repite los mismos casos mundiales con y sin el acceso rápido. Se conserva el almacén original.
+- La relación entre teselas solicitadas y dibujadas no basta para decidir si hay un hueco. El ensayo handover bloquea temporalmente el detalle y exige que toda hija pendiente tenga una tesela antecesora en el conjunto renderizado. El muestreo de colores distingue el fondo de la ortofoto. Las transiciones del proveedor real se examinan con el inventario de teselas y capturas. Los colores sintéticos no se emplean para clasificar fotos reales.
+- El control de accesibilidad combina axe-core y capturas con teclado y tacto. Sus comprobaciones inconclusas requieren inspección. El control de exportación emplea lectores independientes para PDF, CSV, GeoJSON, GeoPackage, GeoParquet, GeoTIFF y vídeo. En el catálogo de componentes de SISTEMA_VISUAL.md se indica qué recorrido reúne cada grupo de controles.
+- Los perfiles de rendimiento se encuentran en perf.json y percentiles.json. El banco usa transporte simulado, cinco repeticiones por ficha y cuatro fichas. No extrapolar sus milisegundos al tiempo de un proveedor. La prueba del trabajador de caché con interrupción de red se realiza por separado.
+
+## Comprobación de una entrega directa
+
+A partir del dist ya validado, usar `node infra/cloudflare-pages.mjs "$paquete"` con un directorio nuevo de la caché. Registrar la revisión exacta del cliente. Verificar el directorio local con `node infra/check-mirror.mjs "$paquete"` y comprobar su correspondencia con dist. Una revisión posterior exclusivamente de documentación no debe cambiar la revisión del paquete.
+
+Publicar primero en una rama de previsualización de Pages. Para la URL de prueba y después para la URL de producción, ejecutar las mismas órdenes y verificar la navegación real.
+
+```sh
+node infra/check-mirror.mjs "$paquete" "$sitio"
+node infra/verify-pages.mjs "$paquete" "$sitio"
+```
+
+Esta prueba registra el tamaño del paquete local y la huella de la página de entrada. También contrasta una selección de recursos descargados, las reglas de caché, el manifiesto y lecturas parciales con los bytes archivados. No descarga todos los objetos del almacén remoto. Abrir además el globo, una secuencia diaria, un caso corregido, Losse, una ficha sin ubicación y los dos reproductores. Verificar recarga, URL, paneles y vuelta. Ante una regresión grave, restaurar la publicación anterior desde Cloudflare Pages, con su propio pin de datos, y repetir las comprobaciones contra el paquete anterior antes de reabrir la promoción.
+
+
+En VERIFICACION_ATLAS.json, contentListSha256 es el SHA-256 de la lista de archivos ordenada por ruta relativa, con una línea UTF-8 por archivo. La línea contiene la ruta, el tamaño decimal y el SHA-256 hexadecimal del archivo separados por tabuladores y termina en LF. El digest de cada selección usa los identificadores únicos ordenados como texto, uno por línea terminada en LF.

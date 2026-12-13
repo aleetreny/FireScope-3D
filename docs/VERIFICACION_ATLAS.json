@@ -1,0 +1,721 @@
+{
+  "dateUTC": "2026-12-13",
+  "clientRevision": "b65856edb1994bb63614750a7206468be6b4cc63",
+  "baselineRevision": "76bd3ad59c8f55de0d4cccd434bf1fc2dea1015d",
+  "publication": {
+    "preview": "https://0bea9bbb.fireline-atlas.pages.dev",
+    "immutable": "https://69cabfc7.fireline-atlas.pages.dev",
+    "live": "https://fireline-atlas.pages.dev"
+  },
+  "package": {
+    "files": 3209,
+    "size": 49973684,
+    "largest": 6676271,
+    "edition": "https://fireline-atlas-data.alejandrotreny100.workers.dev/07a2e0b36f24a956b6e58a72eef3287294033d565e9c47dcc66d268a8caade37/",
+    "indexHtmlSha256": "ff3d9145e003c307ff22ba939cdaffe13efbf20ade4edda928ddd8986ef3dbe1",
+    "contentListSha256": "af4761c4eb3faed85a904dbcb518f35081498a783b547dc688933376297e33e1"
+  },
+  "manifestSha256": "aff568257dcc98566749a6697aa24d80c1c4ceffe800cd427681ec6ab816b8ac",
+  "archives": {
+    "canonical": 13363239,
+    "world": {
+      "events": 12567011,
+      "cells": 424565217,
+      "sequences": 10607050,
+      "detections": 143384347
+    },
+    "regional": {
+      "total": 684865,
+      "polygons": 647742,
+      "corrected": 46242,
+      "restored": 811,
+      "point_outside": 744,
+      "no_position": 3366,
+      "beyond_1km_proxy": 105,
+      "point_only": 33757
+    },
+    "local": {
+      "verified assets": 17205,
+      "vector maps": 12002,
+      "map": 240,
+      "perimeter": 110790,
+      "point": 304,
+      "video": 1,
+      "hourly changes": 1376132,
+      "hourly steps": 20302,
+      "hour": 28,
+      "FIRMS incomplete": 20190,
+      "distinct representative anchors": 109523,
+      "FIRMS zero": 40171,
+      "FIRMS observations": 656813,
+      "aliases": 9557,
+      "canonical local": 796228,
+      "local outside regional": 111363,
+      "regional": 684865
+    },
+    "shards": 90027,
+    "links": {
+      "candidate": 86126,
+      "same_id": 2360,
+      "part": 20
+    }
+  },
+  "surveys": {
+    "survey": {
+      "records": 1237,
+      "sortedIdSha256": "e810cc75d69b8e0ccab2a56eb03dc14cb6c1db38e4497d28e1d00faf35feeccb"
+    },
+    "reserved": {
+      "records": 253,
+      "sortedIdSha256": "cb63732eb142e8164a3dff973f8cd022ecfc3b36d89c6a302643a8d352ef157b"
+    },
+    "total": 1490,
+    "cc": 77,
+    "mode": {
+      "perimeter": 972,
+      "point": 124,
+      "sequence": 375,
+      "unlocated": 19
+    },
+    "viewport": {
+      "320": 337,
+      "390": 300,
+      "768": 300,
+      "1024": 283,
+      "1440": 270
+    },
+    "source": {
+      "au": 70,
+      "bombers": 62,
+      "ca": 68,
+      "cems": 60,
+      "effis": 197,
+      "egif": 62,
+      "emsr837": 1,
+      "feds": 71,
+      "gofer": 28,
+      "icnf": 62,
+      "ics209": 67,
+      "medeu": 56,
+      "mtbs": 62,
+      "nbac": 62,
+      "nifc": 68,
+      "pt": 58,
+      "world": 436
+    },
+    "group": {
+      "annual": 432,
+      "extreme": 105,
+      "known": 19,
+      "neighbours": 84,
+      "random": 824,
+      "undated": 12,
+      "unlocated": 14
+    },
+    "annualRecovery": 419,
+    "rendered": 1471
+  },
+  "seeds": [
+    3857461,
+    7324673
+  ],
+  "matchedDirectAndAnnual": 436,
+  "localChecks": {
+    "access": 0,
+    "anchors": 0,
+    "archive-flows-test": 0,
+    "atlas-test": 0,
+    "benchmark": 0,
+    "cache": 0,
+    "calendar": 0,
+    "catalogue": 0,
+    "catalogue-failures": 0,
+    "compile": 0,
+    "context": 0,
+    "dossier": 0,
+    "dossiers": 0,
+    "effis-lookup-test": 0,
+    "evidence-browser-test": 0,
+    "evidence-test": 0,
+    "expanded-test": 0,
+    "expanded-worker-test": 0,
+    "exports": 0,
+    "field": 0,
+    "global-edition": 0,
+    "globfire-lookup-test": 0,
+    "interaction": 0,
+    "interrupt": 0,
+    "layout": 0,
+    "lint": 0,
+    "mirror": 0,
+    "modules": 0,
+    "offline-cover": 0,
+    "parity": 0,
+    "pipeline": 0,
+    "recovery": 0,
+    "regional": 0,
+    "replays": 0,
+    "reserved": 0,
+    "ruff": 0,
+    "sample": 0,
+    "scene-search-test": 0,
+    "seasonal-test": 0,
+    "service-worker": 0,
+    "signed-change": 0,
+    "specialist": 0,
+    "survey": 0,
+    "terrain-transport-test": 0,
+    "thermal": 0,
+    "transport0": 0,
+    "transport1": 0,
+    "world": 0
+  },
+  "externalChecks": {
+    "provider0": 0,
+    "provider1": 0,
+    "specialist-live": 0
+  },
+  "liveTilesMs": [
+    {
+      "cc": "ES",
+      "id": "effis-281119",
+      "mobile": false,
+      "partial": 0,
+      "coherent": 746,
+      "detail": 1713
+    },
+    {
+      "cc": "FR",
+      "id": "effis-14935",
+      "mobile": false,
+      "partial": 0,
+      "coherent": 1221,
+      "detail": 2872
+    },
+    {
+      "cc": "IT",
+      "id": "effis-286236",
+      "mobile": false,
+      "partial": 0,
+      "coherent": 746,
+      "detail": 746
+    },
+    {
+      "cc": "PT",
+      "id": "effis-288054",
+      "mobile": false,
+      "partial": 0,
+      "coherent": 4934,
+      "detail": 9650
+    },
+    {
+      "cc": "US",
+      "id": "gofer-2021-antelope",
+      "mobile": false,
+      "partial": 0,
+      "coherent": 2197,
+      "detail": 2197
+    },
+    {
+      "cc": "ES",
+      "id": "effis-281119",
+      "mobile": true,
+      "partial": 0,
+      "coherent": 660,
+      "detail": 1425
+    },
+    {
+      "cc": "FR",
+      "id": "effis-14935",
+      "mobile": true,
+      "partial": 0,
+      "coherent": 1054,
+      "detail": 2022
+    },
+    {
+      "cc": "IT",
+      "id": "effis-286236",
+      "mobile": true,
+      "partial": 0,
+      "coherent": 698,
+      "detail": 698
+    },
+    {
+      "cc": "PT",
+      "id": "effis-288054",
+      "mobile": true,
+      "partial": 0,
+      "coherent": 915,
+      "detail": 5682
+    },
+    {
+      "cc": "US",
+      "id": "gofer-2021-antelope",
+      "mobile": true,
+      "partial": 18,
+      "coherent": 1738,
+      "detail": 2355
+    }
+  ],
+  "zoomDetailMs": [
+    {
+      "mode": "handover",
+      "mobile": true,
+      "partial": 7,
+      "unbacked": 0,
+      "detail": 3532
+    },
+    {
+      "mode": "handover",
+      "mobile": true,
+      "partial": 10,
+      "unbacked": 0,
+      "detail": 3547
+    },
+    {
+      "mode": "handover",
+      "mobile": true,
+      "partial": 7,
+      "unbacked": 0,
+      "detail": 3483
+    },
+    {
+      "mode": "live",
+      "mobile": false,
+      "partial": 0,
+      "unbacked": 0,
+      "detail": 2567
+    },
+    {
+      "mode": "live",
+      "mobile": true,
+      "partial": 14,
+      "unbacked": 0,
+      "detail": 2426
+    }
+  ],
+  "accessibility": {
+    "views": 18,
+    "automaticViolations": 0,
+    "inconclusiveRules": [
+      "color-contrast",
+      "label-content-name-mismatch",
+      "link-in-text-block"
+    ]
+  },
+  "benchmark": {
+    "order": [
+      "median",
+      "p95"
+    ],
+    "transport": "40 ms per uncached request, real client, fixture tiles",
+    "crossover": {
+      "order": [
+        "A1",
+        "B1",
+        "B2",
+        "A2",
+        "A3",
+        "B3",
+        "B4",
+        "A4",
+        "A5",
+        "B5"
+      ],
+      "cold": {
+        "useful": {
+          "reference": [
+            509,
+            621
+          ],
+          "candidate": [
+            510,
+            631
+          ],
+          "medianDelta": 0.5,
+          "rangeDelta": [
+            -20,
+            16
+          ]
+        },
+        "geometry": {
+          "reference": [
+            566,
+            727
+          ],
+          "candidate": [
+            543,
+            735
+          ],
+          "medianDelta": -8.0,
+          "rangeDelta": [
+            -36,
+            15
+          ]
+        },
+        "detail": {
+          "reference": [
+            779,
+            981
+          ],
+          "candidate": [
+            780,
+            984
+          ],
+          "medianDelta": -8.0,
+          "rangeDelta": [
+            -46,
+            30
+          ]
+        },
+        "frame95": {
+          "reference": [
+            16.8,
+            33.3
+          ],
+          "candidate": [
+            16.8,
+            16.8
+          ],
+          "medianDelta": -0.0,
+          "rangeDelta": [
+            -16.6,
+            0.1
+          ]
+        },
+        "requests": {
+          "reference": [
+            84,
+            113
+          ],
+          "candidate": [
+            88,
+            117
+          ],
+          "medianDelta": 4.0,
+          "rangeDelta": [
+            4,
+            4
+          ]
+        },
+        "bytes": {
+          "reference": [
+            4252466,
+            5521750
+          ],
+          "candidate": [
+            4277480,
+            5546764
+          ],
+          "medianDelta": 25014.0,
+          "rangeDelta": [
+            25014,
+            25014
+          ]
+        },
+        "heap": {
+          "reference": [
+            50106795,
+            85520627
+          ],
+          "candidate": [
+            48075956,
+            101558289
+          ],
+          "medianDelta": 690294.5,
+          "rangeDelta": [
+            -19326145,
+            20624911
+          ]
+        }
+      },
+      "warm": {
+        "useful": {
+          "reference": [
+            390,
+            452
+          ],
+          "candidate": [
+            387,
+            459
+          ],
+          "medianDelta": 1.5,
+          "rangeDelta": [
+            -32,
+            25
+          ]
+        },
+        "geometry": {
+          "reference": [
+            449,
+            536
+          ],
+          "candidate": [
+            430,
+            558
+          ],
+          "medianDelta": 3.0,
+          "rangeDelta": [
+            -72,
+            35
+          ]
+        },
+        "detail": {
+          "reference": [
+            512,
+            715
+          ],
+          "candidate": [
+            501,
+            716
+          ],
+          "medianDelta": -6.0,
+          "rangeDelta": [
+            -29,
+            35
+          ]
+        },
+        "frame95": {
+          "reference": [
+            16.8,
+            16.8
+          ],
+          "candidate": [
+            16.8,
+            16.8
+          ],
+          "medianDelta": 0.0,
+          "rangeDelta": [
+            -0.1,
+            0.1
+          ]
+        },
+        "requests": {
+          "reference": [
+            0,
+            1
+          ],
+          "candidate": [
+            0,
+            0
+          ],
+          "medianDelta": 0.0,
+          "rangeDelta": [
+            -1,
+            0
+          ]
+        },
+        "bytes": {
+          "reference": [
+            0,
+            2375
+          ],
+          "candidate": [
+            0,
+            0
+          ],
+          "medianDelta": 0.0,
+          "rangeDelta": [
+            -2375,
+            0
+          ]
+        },
+        "heap": {
+          "reference": [
+            87145298,
+            139653606
+          ],
+          "candidate": [
+            91875989,
+            150153435
+          ],
+          "medianDelta": 2340222.0,
+          "rangeDelta": [
+            -27527407,
+            101691527
+          ]
+        }
+      }
+    },
+    "reference": {
+      "cold": {
+        "useful": [
+          490,
+          617
+        ],
+        "geometry": [
+          538,
+          721
+        ],
+        "detail": [
+          755,
+          934
+        ],
+        "heap": [
+          50300525,
+          95121961
+        ],
+        "frame95": [
+          17,
+          17
+        ],
+        "requests": [
+          84,
+          113
+        ],
+        "bytes": [
+          4252466,
+          5521750
+        ],
+        "calls": [
+          85,
+          114
+        ]
+      },
+      "warm": {
+        "useful": [
+          368,
+          445
+        ],
+        "geometry": [
+          416,
+          549
+        ],
+        "detail": [
+          497,
+          697
+        ],
+        "heap": [
+          92106562,
+          157462841
+        ],
+        "frame95": [
+          17,
+          17
+        ],
+        "requests": [
+          0,
+          1
+        ],
+        "bytes": [
+          0,
+          2375
+        ],
+        "calls": [
+          86,
+          114
+        ]
+      }
+    },
+    "candidate": {
+      "cold": {
+        "useful": [
+          510,
+          631
+        ],
+        "geometry": [
+          563,
+          731
+        ],
+        "detail": [
+          773,
+          970
+        ],
+        "heap": [
+          49246212,
+          65666471
+        ],
+        "frame95": [
+          17,
+          17
+        ],
+        "requests": [
+          88,
+          117
+        ],
+        "bytes": [
+          4277480,
+          5546764
+        ],
+        "calls": [
+          89,
+          118
+        ]
+      },
+      "warm": {
+        "useful": [
+          413,
+          468
+        ],
+        "geometry": [
+          454,
+          560
+        ],
+        "detail": [
+          525,
+          725
+        ],
+        "heap": [
+          92704571,
+          156690512
+        ],
+        "frame95": [
+          17,
+          17
+        ],
+        "requests": [
+          0,
+          1
+        ],
+        "bytes": [
+          0,
+          2375
+        ],
+        "calls": [
+          90,
+          118
+        ]
+      }
+    },
+    "runs": {
+      "reference": {
+        "chrome": "158.0.8127.108",
+        "visits": 40,
+        "rawSha256": "fc05f69603a335628b8c090b60a20a05b95ab9b98051f55dbd618c594b36a181",
+        "retainedJSBytes": {
+          "cold": 12892952,
+          "warm": 12976008
+        }
+      },
+      "candidate": {
+        "chrome": "158.0.8127.108",
+        "visits": 40,
+        "rawSha256": "fc2cbf57bc09e67119069e3b6d4ba4442e9c86b2f218ea1958bcfb3e5e7aba16",
+        "retainedJSBytes": {
+          "cold": 12951956,
+          "warm": 12972126
+        }
+      }
+    }
+  },
+  "productionDeployment": "69cabfc7-8b2e-403f-b171-41b9dd1f2a36",
+  "publicChecks": {
+    "js": "main-DmUmON23.js",
+    "states": 20,
+    "cases": [
+      "effis-14935",
+      "2025/21391187",
+      "au-v4-20253",
+      "1999_AZ-PHD-Y760_SHIRTTAIL",
+      "pt-081",
+      "larouco-2025-08",
+      "pinhao-2019-03-01"
+    ],
+    "viewports": [
+      "[1402, 877]",
+      "[1440, 900]",
+      "[390, 844]"
+    ],
+    "overflow": 0
+  }
+}
