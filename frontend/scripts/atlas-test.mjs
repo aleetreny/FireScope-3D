@@ -778,7 +778,7 @@ try {
   await page.locator('.fa-psheet .fd[data-rich=true]').waitFor()
   await page.locator('.fa-sheet-text').click()
   await shot(page,'case-file-mobile')
-  await page.getByRole('button',{name:'Close',exact:true}).click()
+  await page.getByRole('button',{name:'Fechar',exact:true}).click()
   assert.equal(await page.locator('.fa-psheet').count(),0)
   await done(page)
 

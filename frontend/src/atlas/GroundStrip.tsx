@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { LngLat } from 'maplibre-gl'
 import type { Locale } from '../contracts/atlasV2'
 import pin from '../../../infra/data-base.json'
@@ -8,9 +8,10 @@ import { distance } from '../modules/twin3d/terrain'
 import { unzip, type Box, type Entry, type EffisProfile, type Point } from './data'
 import type { Engine } from './map/engine'
 import { PASS_EDITION, thermalMinutes, type ThermalMinute } from './passes'
+import { busiestMinute, type PassFocus } from './brief'
 import './ground-strip.css'
 
-type Props = { engine: Engine; entry: Entry; frame: Box; locale: Locale; profile?: EffisProfile; phone: boolean; fireOn: boolean }
+type Props = { onFocus: (focus?:PassFocus) => void; engine: Engine; entry: Entry; frame: Box; locale: Locale; profile?: EffisProfile; phone: boolean; fireOn: boolean }
 
 // West-to-east through the middle of the displayed extent. This is a transect,
 // not a measure of the area inside the perimeter. Ignore missing DEM samples.
@@ -91,9 +92,10 @@ async function readPasses(id: number, profile: EffisProfile, signal: AbortSignal
   return thermalMinutes(raw[String(id)], profile)
 }
 
-function Passes({ engine, profile, id, locale, fireOn }: Pick<Props, 'engine'|'locale'|'fireOn'> & {profile: EffisProfile; id: number}) {
+function Passes({ engine, profile, id, locale, fireOn, onFocus }: Pick<Props, 'engine'|'locale'|'fireOn'|'onFocus'> & {profile: EffisProfile; id: number}) {
   const t = translate(locale)
   const [list, load] = useState<ThermalMinute[]>()
+  const readout = useRef<HTMLElement>(null)
   const [error, fail] = useState(false)
   const [retry, again] = useState(0)
   const [position, move] = useState(0)
@@ -108,6 +110,19 @@ function Passes({ engine, profile, id, locale, fireOn }: Pick<Props, 'engine'|'l
     }).catch(() => { if (!c.signal.aborted) fail(true) })
     return () => c.abort()
   }, [id, profile, retry])
+  useEffect(() => {
+    if (!list) return
+    const focus = busiestMinute(list)
+    if (!focus) return
+    onFocus({ ...focus, inspect: () => {
+      run(false)
+      move(focus.position)
+      // Even if this is the only minute, land on the measurements below the map.
+      readout.current?.focus({preventScroll:true})
+      readout.current?.scrollIntoView({block:'nearest'})
+    } })
+    return () => onFocus()
+  }, [list,onFocus])
   const current = list?.[position]
   useEffect(() => {
     if (!current) return
@@ -128,7 +143,7 @@ function Passes({ engine, profile, id, locale, fireOn }: Pick<Props, 'engine'|'l
   const { pixels, low, shared, prior, utc } = current
   const date = new Date(utc).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
   const label = date + ' · ' + utc.slice(11,16) + ' UTC'
-  return <section className="fg-passes" aria-label={title}>
+  return <section ref={readout} tabIndex={-1} className="fg-passes" aria-label={title}>
     <div className="fg-title"><b>{title} · {pixels.length}</b><span>{label}</span></div>
     {size > 1 && <div className="fg-controls">
       <button type="button" aria-label={playing ? t('Pausar detecciones', 'Pause detections', 'Pausar deteções') : t('Reproducir detecciones', 'Play detections', 'Reproduzir deteções')}
@@ -154,7 +169,7 @@ export function GroundStrip(p: Props) {
   const usable = id != null && profile && !!profile.firms?.length
   return <div className="fg-strip">
     {(!phone || !usable) && <CrossSection {...p} />}
-    {usable && <Passes {...p} id={id} profile={profile} />}
+    {usable && <Passes key={id} {...p} id={id} profile={profile} />}
     {!phone && !!profile?.cover && <div className="fg-composition">
       <div className="fg-title"><b>{t('Cobertura del suelo', 'Land cover', 'Cobertura do solo')}</b><span>EFFIS</span></div>
       <div className="fg-composition-bar">

@@ -62,7 +62,9 @@ import { SceneFinder } from './SceneFinder'
 import { translate } from '../i18n/field'
 import { crop, fetchPhoto, type Photo, type Side } from './sceneLayer'
 import { twilight } from './map/lighting'
-import { EvidenceComparison, EvidenceSummary, ReferenceOverlay } from './EvidenceComparison'
+import { CaseBrief } from './CaseBrief'
+import type { PassFocus } from './brief'
+import { EvidenceComparison, ReferenceOverlay } from './EvidenceComparison'
 import { regionalSource } from './evidence'
 import { GroundStrip } from './GroundStrip'
 
@@ -140,6 +142,7 @@ interface State {
   photoTint?: number
   photoIssue?: 'absent' | 'failed'
   fxPreference?: boolean
+  passFocus?: PassFocus
   finalSurface?: boolean
   hover: CaseHover | null
   images: Partial<Record<ImageId, string>>
@@ -192,6 +195,7 @@ const fresh = (): State => ({
 })
 const useCase = create<State>(() => fresh())
 const set = (p: Partial<State>) => useCase.setState(p)
+const onPassFocus = (passFocus?: PassFocus) => set({passFocus})
 const onSurface = (active: boolean) => set({finalSurface:active})
 const H = 3600000
 
@@ -855,6 +859,23 @@ function PhotoButtons({ data, locale }: {data: Data; locale: Locale}) {
   </div>
 }
 
+function mapCaption(data: Data, k: number, delivery: boolean, locale: Locale) {
+  const t = translate(locale)
+  if (k < 0) return t('Antes del primer mapa','Before the first ' + extentWord(data),'Antes do primeiro mapa')
+  const index = (data.order?.[k] ?? k) + 1
+  const position = index + t(' de ',' of ',' de ') + data.steps.length
+  const ms = activeTimes(data, delivery)[k]
+  const date = new Date(ms)
+  if (data.unit === 'day') {
+    const ymd = locale === 'en' ? when(date.toISOString().slice(0,10)) : date.toLocaleDateString(locale,{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
+    return t('Día ','Burn day ','Dia ') + position + ' · ' + ymd + ' · ' + t('MODIS sin hora','MODIS date, no time of day','MODIS sem hora')
+  }
+  const time = (locale === 'en' ? stamp(ms) : date.toLocaleDateString(locale,{day:'numeric',month:'short',timeZone:'UTC'}) + ' ' + hm(ms)) + ' UTC'
+  if (data.unit === 'hour') return t('Hora ','Hourly extent ','Hora ') + position + ' · ' + time
+  const action = delivery ? t('entrega','delivered','entrega') : t('captura','acquired','captura')
+  return t('Mapa ','Map ','Mapa ') + position + ' · ' + action + ' ' + time
+}
+
 function Stage({ engine, locale, reference, contrast }: { engine: Engine; locale: Locale; reference?: string | null; contrast?: string | null }) {
   const t = translate(locale)
   const flight = useCase(s => s.flight)
@@ -1018,7 +1039,7 @@ function Stage({ engine, locale, reference, contrast }: { engine: Engine; locale
     <>
       {!data && (
         <div className="fa-opening" role="status">
-          <span className="fa-spin" /> Opening the record…
+          <span className="fa-spin" /> {t('Abriendo la ficha…','Opening the record…','A abrir o registo…')}
         </div>
       )}
       <Compass engine={engine} />
@@ -1027,13 +1048,7 @@ function Stage({ engine, locale, reference, contrast }: { engine: Engine; locale
           {data.dated ? (
             <span className="pill">
               <Icon name="calendar" size={12} />
-              {k < 0
-                ? 'Before the first ' + extentWord(data)
-                : data.unit === 'hour'
-                  ? `Hourly extent ${n(k + 1)} of ${n(data.steps.length)} · ${stamp(data.times[k])} UTC`
-                  : data.unit === 'day'
-                  ? `Burn day ${k + 1} of ${data.steps.length} · ${when(new Date(data.times[k]).toISOString().slice(0, 10))} · MODIS date, no time of day`
-                  : `Map ${(data.order?.[k] ?? k) + 1} of ${data.steps.length} · ${delivery ? 'delivered' : 'acquired'} ${stamp(activeTimes(data, delivery)[k])} UTC`}
+              {mapCaption(data,k,delivery,locale)}
             </span>
           ) : (
             <span className="pill">{data.steps.length ? t('Perímetro único', 'One mapped perimeter', 'Perímetro único') + ' · ' + range(data.entry) : t('Solo ubicación, sin perímetro','Location only · no outline published','Só localização, sem perímetro')}</span>
@@ -1115,8 +1130,14 @@ function Compass({ engine }: { engine: Engine }) {
   )
 }
 
+function outlineLabel(data: Data, locale: Locale) {
+  const t = translate(locale)
+  return data.unit === 'hour' ? t('Borde a esta hora','Edge at this hour','Limite nesta hora') : data.unit === 'day' ? t('Borde de este día','Edge on this day','Limite neste dia') : t('Último contorno','Newest map outline','Último contorno')
+}
+
 function Legend({ data, locale }: { data: Data; locale: Locale }) {
   const t = translate(locale)
+  const dateLabel = (ms:number) => locale === 'en' ? day(ms) : new Date(ms).toLocaleDateString(locale,{month:'short',day:'numeric',timeZone:'UTC'})
   const scar = useCase(s => s.layers.scar.on)
   const front = useCase(s => s.layers.front.on)
   const fire = useCase((s) => s.layers.fire.on) && (data.hotspots.length > 0 || !!data.profile?.firms?.length)
@@ -1126,7 +1147,7 @@ function Legend({ data, locale }: { data: Data; locale: Locale }) {
   const fx = useCase(s => s.layers.fx.on && !s.photo)
   if (!data.steps.length) return null
   return (
-    <div className="fa-legend" aria-label="Legend">
+    <div className="fa-legend" aria-label={t('Leyenda','Legend','Legenda')}>
       {fx ? (
         <>
           <div className="fa-fx-note fa-legend-h" role="note" title={FX_NOTE(data)}>
@@ -1146,11 +1167,11 @@ function Legend({ data, locale }: { data: Data; locale: Locale }) {
         </>
       ) : data.dated ? (
         <>
-          <div className="fa-legend-h">{data.unit === 'day' ? 'Burn day' : data.order ? 'First delivered' : 'First mapped'}</div>
+          <div className="fa-legend-h">{data.unit === 'day' ? t('Día de quema','Burn day','Dia de queima') : data.order ? t('Primera entrega','First delivered','Primeira entrega') : t('Primer mapa','First mapped','Primeiro mapa')}</div>
           <div className="fa-ramp" style={{ background: rampCss }} />
           <div className="fa-legend-x">
-            <span>{day(data.times[0])}</span>
-            <span>{day(data.times[data.times.length - 1])}</span>
+            <span>{dateLabel(data.times[0])}</span>
+            <span>{dateLabel(data.times[data.times.length - 1])}</span>
           </div>
         </>
       ) : scar && (
@@ -1160,12 +1181,12 @@ function Legend({ data, locale }: { data: Data; locale: Locale }) {
       )}
       {data.dated && !fx && front && (
         <div className="fa-legend-row">
-          <i className="front" /> {data.unit === 'hour' ? 'Edge at this hour' : data.unit === 'day' ? 'Edge on this day' : 'Newest map'}
+          <i className="front" /> {outlineLabel(data,locale)}
         </div>
       )}
       {undatedOn && data.undatedCells && (
         <div className="fa-legend-row">
-          <i style={{ background: 'rgba(98,204,228,.6)' }} /> No burn date
+          <i style={{ background: 'rgba(98,204,228,.6)' }} /> {t('Sin fecha de quema','No burn date','Sem data de queima')}
         </div>
       )}
       {fire && (
@@ -1175,7 +1196,7 @@ function Legend({ data, locale }: { data: Data; locale: Locale }) {
       )}
       {land && (
         <div className="fa-legend-row">
-          <i style={{ background: 'conic-gradient(#006400 0 30%, #ffbb22 0 55%, #ffff4c 0 75%, #f096ff 0)' }} /> Land cover 2021
+          <i style={{ background: 'conic-gradient(#006400 0 30%, #ffbb22 0 55%, #ffff4c 0 75%, #f096ff 0)' }} /> {t('Cobertura del suelo 2021','Land cover 2021','Ocupação do solo 2021')}
         </div>
       )}
       {dnbr && (
@@ -1360,7 +1381,7 @@ function Bottom({ engine, locale }: { engine: Engine; locale: Locale }) {
       </div>
     )
   if (!data.dated) return <Single key={data.entry.id} engine={engine} locale={locale} data={data} phone={layout === 'phone'} />
-  if (layout === 'phone') return <PhoneBar data={data} />
+  if (layout === 'phone') return <PhoneBar data={data} locale={locale} />
   return (
     <div className="bottom fa-bottom">
       <div className="tl">
@@ -1372,7 +1393,16 @@ function Bottom({ engine, locale }: { engine: Engine; locale: Locale }) {
   )
 }
 
-function PhoneBar({ data }: { data: Data }) {
+function tabLabels(locale: Locale): Record<string,string> {
+  const t = translate(locale)
+  return {
+    charts: t('Gráficos','Charts','Gráficos'), events: t('Hitos','Key events','Eventos'),
+    layers: t('Capas','Layers','Camadas'), analysis: t('Análisis','Analysis','Análise'),
+    evidence: t('Evidencia','Evidence','Evidência'), about: t('Acerca de','About','Sobre'),
+  }
+}
+
+function PhoneBar({ data, locale }: { data: Data; locale: Locale }) {
   const ref = useRef<HTMLDivElement>(null)
   useEffect(() => {
     const el = ref.current!
@@ -1383,26 +1413,27 @@ function PhoneBar({ data }: { data: Data }) {
   return (
     <div className="fa-pbar" ref={ref}>
       <Timeline data={data} compact />
-      <PhoneTabs />
+      <PhoneTabs locale={locale} />
     </div>
   )
 }
-function PhoneTabs() {
+function PhoneTabs({locale}: {locale:Locale}) {
+  const labels = tabLabels(locale)
   const sheet = useCase((s) => s.sheet)
   const go = useCase((s) => s.go)
   const collection = useCase((s) => s.data?.entry.collection)
   const research = collection === 'europe' || collection === 'incident'
   const tabs: [string, string][] = [
-    ['charts', 'Charts'],
-    ['events', 'Key events'],
-    ['layers', 'Layers'],
+    ['charts', labels.charts],
+    ['events', labels.events],
+    ['layers', labels.layers],
     ...(research
       ? ([
-          ['analysis', 'Analysis'],
-          ['evidence', 'Evidence'],
+          ['analysis', labels.analysis],
+          ['evidence', labels.evidence],
         ] as [string, string][])
       : []),
-    ['about', 'About'],
+    ['about', labels.about],
   ]
   return (
     <div className="sheet-tabs fa-ptabs" role="tablist">
@@ -1844,7 +1875,7 @@ function Single({ data, phone, engine, locale }: { data: Data; phone: boolean; e
             </>}
           </div>
         </div>
-        <GroundStrip {...{engine, locale, phone, fireOn}} entry={e} frame={data.frame} profile={prof} />
+        <GroundStrip onFocus={onPassFocus} {...{engine, locale, phone, fireOn}} entry={e} frame={data.frame} profile={prof} />
         <p className="fa-single-note">
           {last ? t('Un perímetro, sin avance fechado. ', 'One outline, no dated spread. ', 'Um perímetro, sem progressão datada. ') :
             t('Solo hay una ubicación. ', 'Only a location is published. ', 'Só existe uma localização. ')}
@@ -1916,6 +1947,8 @@ function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
   const [expanded, expand] = useState(false)
   const tool = toolFrom(q)
   const locale = localeFrom(q)
+  const labels = tabLabels(locale)
+  const t = translate(locale)
   const choose = useCallback((next?:ToolId) => {
     expand(false)
     if (layout === 'phone') set({sheet:next ? null : 'layers'})
@@ -1930,7 +1963,7 @@ function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
   const active = data && go && tool && <ActiveTool {...{data,engine,go,tool,locale,close}} />
   if (layout === 'phone') {
     if ((!sheet && !tool) || !data) return null
-    const heading = {charts:'Charts',events:'Key events',layers:'Layers',analysis:'Analysis',evidence:'Evidence',about:'About'}[sheet ?? '']
+    const heading = labels[sheet ?? '']
     const body =
       sheet === 'charts' ? (
         <div className="sheet-body fa-sheet-charts">
@@ -1942,12 +1975,12 @@ function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
         <TabBody tab={sheet as Tab} data={data} engine={engine} locale={locale} />
       )
     return (
-      <div className={'fa-psheet' + (tool ? ' tool-map' + (expanded?' expanded':'') : '')} role="dialog" aria-label="Details">
+      <div className={'fa-psheet' + (tool ? ' tool-map' + (expanded?' expanded':'') : '')} role="dialog" aria-label={t('Detalles','Details','Detalhes')}>
         <div className="fa-psheet-h">
           <b>{tool ? data.entry.name : heading}</b>
-          {tool ? <button className="fa-sheet-text" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded ? '↙' : '↗'} {expanded?'Map':'Expand'}</button> :
-            !data.dated && <button className="fa-sheet-text" onClick={()=>set({sheet:sheet==='about'?'layers':'about'})}>{sheet==='about'?'Layers':'About'}</button>}
-          <button aria-label="Close" onClick={() => { if (tool) go?.({tool:undefined},true); set({ sheet: null }) }}>
+          {tool ? <button className="fa-sheet-text" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded ? '↙' : '↗'} {expanded?t('Mapa','Map','Mapa'):t('Ampliar','Expand','Expandir')}</button> :
+            !data.dated && <button className="fa-sheet-text" onClick={()=>set({sheet:sheet==='about'?'layers':'about'})}>{sheet==='about'?labels.layers:labels.about}</button>}
+          <button aria-label={t('Cerrar','Close','Fechar')} onClick={() => { if (tool) go?.({tool:undefined},true); set({ sheet: null }) }}>
             <Icon name="x" size={13} />
           </button>
         </div>
@@ -1958,10 +1991,10 @@ function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
   }
   const research = !!data && (data.entry.collection === 'europe' || data.entry.collection === 'incident')
   const tabs: [Tab, string][] = [
-    ['layers', 'Layers'],
-    ['analysis', 'Analysis'],
-    ['evidence', 'Evidence'],
-    ['about', 'About'],
+    ['layers', labels.layers],
+    ['analysis', labels.analysis],
+    ['evidence', labels.evidence],
+    ['about', labels.about],
   ]
   return (
     <aside className="right fa-right" aria-label="Record details">
@@ -2033,6 +2066,9 @@ function LayerRow({ id, label, swatch, available = true, slider = true, note }: 
 }
 
 function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
+  const t = translate(locale)
+  const passes = useCase(s => s.passFocus)
+  const showOnGround = () => set({ sheet:null, flight:false, orbit:false, playing:false })
   const finalSurface = useCase(s => s.finalSurface)
   const go = useCase(s => s.go)
   const images = useCase((s) => s.images)
@@ -2042,32 +2078,55 @@ function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
   const terrainOn = useCase((s) => s.layers.terrain.on)
   const scene = data.analysis?.image
   const after = data.analysis?.after
+  const imageDate = (time?:string, date?:string) => {
+    const iso = time ?? date
+    if (!iso) return locale === 'en' ? ' scene' : ''
+    return ' · ' + (locale === 'en' ? (time ? dmy(iso).slice(0,-5) : dmy(iso)) :
+      new Date(iso).toLocaleDateString(locale,{day:'numeric',month:'short',year:time?undefined:'numeric',timeZone:'UTC'}))
+  }
   const research = data.entry.collection === 'europe' || data.entry.collection === 'incident'
   // the orthophoto covers Spanish ground only (transparent over Portugal and the other neighbours in its rectangle)
   const spanish = data.entry.country === 'ES' || inSpain(data.entry.lon, data.entry.lat)
   return (
     <>
-      <EvidenceSummary entry={data.entry} steps={data.steps.length} unit={data.unit} delivered={!!data.delivered}
-        firms={data.profile?.firms} paired={!!(images.surface && images.after)} locale={locale} />
+      <CaseBrief series={data.captured ?? data} locale={locale} firms={data.profile?.firms} passes={passes}
+        thermal={data.hotspots.length} paired={!!(images.surface && images.after)}
+        onMap={(step,delivery)=>{
+          showOnGround()
+          if (new URLSearchParams(location.search).has('contrast')) go?.({contrast:undefined},true)
+          switchAxis(delivery)
+          seekFromTool(step)
+        }}
+        onMinute={()=>{
+          showOnGround()
+          setLayer('fire',{on:true})
+          passes?.inspect()
+        }}
+        onScene={data.scene?.before && data.scene.after && images.surface && images.after ? side=>{
+          showOnGround()
+          setLayer(side==='surface'?'after':'surface',{on:false})
+          setLayer(side,{on:true,opacity:1})
+        } : undefined}
+        onFile={()=>{ set({sheet:null}); go?.({tool:'dossier'},true) }} />
       {regionalSource(data.entry.id) && <EvidenceComparison key={data.entry.id} entry={data.entry} locale={locale} go={go} />}
-      <Section title="Layers" act={
-        <span className="seg fa-base" role="group" aria-label="Basemap">
-          <button className={base === 'satellite' ? 'on' : ''} onClick={() => setBase?.('satellite')}>Satellite</button>
-          <button className={base === 'map' ? 'on' : ''} onClick={() => setBase?.('map')}>Map</button>
+      <Section title={t('Capas','Layers','Camadas')} act={
+        <span className="seg fa-base" role="group" aria-label={t('Mapa base','Basemap','Mapa base')}>
+          <button className={base === 'satellite' ? 'on' : ''} onClick={() => setBase?.('satellite')}>{t('Satélite','Satellite','Satélite')}</button>
+          <button className={base === 'map' ? 'on' : ''} onClick={() => setBase?.('map')}>{t('Mapa','Map','Mapa')}</button>
         </span>
       }>
         <label className={'layer' + (terrainOn ? '' : ' off')}>
           <input type="checkbox" className="cb" checked={terrainOn} onChange={(e) => setLayer('terrain', { on: e.target.checked })} />
           <span className="sw" style={{ background: 'linear-gradient(135deg,#8a7a62,#d9cdb5 60%,#6d604c)' }} />
-          <span>Terrain relief</span>
+          <span>{t('Relieve','Terrain relief','Relevo')}</span>
           <input type="range" className="rng" min={1} max={3.5} step={0.1} value={ex} disabled={!terrainOn} aria-label="Vertical exaggeration" onChange={(e) => set({ exaggeration: Number(e.target.value) })} />
           <span className="pct">{ex.toFixed(1)}×</span>
         </label>
-        <LayerRow id="sat" label={nearDateLineGap(data.entry.lon, data.entry.lat) ? 'Mosaic · 2016 / 2020' : 'Mosaic · 2016'} swatch="linear-gradient(135deg,#5d6b4a,#a49a78 55%,#3f4a37)" available={base === 'satellite'} note="Sentinel-2 reference imagery from EOX 2016. ESA WorldCover 2020 fills white gaps near the Chukotka date line. Dates are independent of the fire." />
+        <LayerRow id="sat" label={t('Mosaico','Mosaic','Mosaico') + (nearDateLineGap(data.entry.lon, data.entry.lat) ? ' · 2016 / 2020' : ' · 2016')} swatch="linear-gradient(135deg,#5d6b4a,#a49a78 55%,#3f4a37)" available={base === 'satellite'} note="Sentinel-2 reference imagery from EOX 2016. ESA WorldCover 2020 fills white gaps near the Chukotka date line. Dates are independent of the fire." />
         {spanish && (
           <LayerRow
             id="pnoa"
-            label="Orthophoto PNOA"
+            label={t('Ortofoto PNOA','Orthophoto PNOA','Ortofoto PNOA')}
             swatch="linear-gradient(135deg,#7d7a55,#c9bf98 50%,#5b6440)"
             available={base === 'satellite'}
             note="Spanish national orthophoto (IGN, latest coverage, up to 15 cm) from zoom 11. Its date is not the date of the fire. If IGN does not answer, the 2016 mosaic stays."
@@ -2078,7 +2137,7 @@ function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
         {(research || data.unit === 'hour' || !!data.scene?.before) && (
           <LayerRow
             id="surface"
-            label={data.scene?.before ? 'Before · ' + dmy(data.scene.before.time).slice(0, -5) : (scene?.relation === 'reference' ? 'Reference' : 'Before') + (scene?.date ? ' · ' + dmy(scene.date) : ' scene')}
+            label={(scene?.relation === 'reference' && !data.scene?.before ? t('Referencia','Reference','Referência') : t('Antes','Before','Antes')) + imageDate(data.scene?.before?.time,scene?.date)}
             swatch="linear-gradient(135deg,#55613f,#9a906c 60%,#46503a)"
             available={!!images.surface}
             note={images.surface ? 'Real Sentinel-2 scene of this area, draped on the terrain' : 'No dated scene published for this record yet'}
@@ -2087,39 +2146,39 @@ function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
         {(research || !!data.scene?.after) && (
           <LayerRow
             id="after"
-            label={data.scene?.after ? 'After · ' + dmy(data.scene.after.time).slice(0, -5) : 'After' + (after?.date ? ' · ' + dmy(after.date) : ' scene')}
+            label={t('Después','After','Depois') + imageDate(data.scene?.after?.time,after?.date)}
             swatch="linear-gradient(135deg,#3b3029,#7c6a55 60%,#2a231e)"
             available={!!images.after}
           />
         )}
         {finalSurface && <p className="fa-foot">{translate(locale)('Huellas finales activas. Mueve el reloj para recuperar las capas diarias.', 'Final comparison active. Move the timeline to restore daily layers.', 'Comparação final ativa. Mova o relógio para voltar às camadas diárias.')}</p>}
-        {data.steps.length > 0 && <LayerRow id="scar" label={data.unit === 'day' ? 'Burned cells by day' : data.dated ? 'Burned area' : 'Mapped perimeter'} swatch={data.dated ? rampCss : 'linear-gradient(125deg,#453332,#a68968)'} />}
-        {data.dated && <LayerRow id="front" label={data.unit === 'hour' ? 'Edge at this hour' : data.unit === 'day' ? 'Edge on this day' : 'Newest map outline'} swatch="linear-gradient(90deg,#ff6a1a,#ffe7b5,#ff6a1a)" slider={false} />}
-        {data.dated && data.unit === 'map' && <LayerRow id="iso" label="Earlier map outlines" swatch="repeating-linear-gradient(0deg,#3b2a20 0 5px,#ffd9a0 5px 6px)" slider={false} />}
+        {data.steps.length > 0 && <LayerRow id="scar" label={data.unit === 'day' ? t('Celdas por día','Burned cells by day','Células por dia') : data.dated ? t('Área quemada','Burned area','Área ardida') : t('Perímetro cartografiado','Mapped perimeter','Perímetro cartografado')} swatch={data.dated ? rampCss : 'linear-gradient(125deg,#453332,#a68968)'} />}
+        {data.dated && <LayerRow id="front" label={outlineLabel(data,locale)} swatch="linear-gradient(90deg,#ff6a1a,#ffe7b5,#ff6a1a)" slider={false} />}
+        {data.dated && data.unit === 'map' && <LayerRow id="iso" label={t('Contornos anteriores','Earlier map outlines','Contornos anteriores')} swatch="repeating-linear-gradient(0deg,#3b2a20 0 5px,#ffd9a0 5px 6px)" slider={false} />}
         {data.steps.length > 0 && (
           <LayerRow
             id="fx"
-            label="Fire illustration"
+            label={t('Fuego ilustrado','Fire illustration','Fogo ilustrado')}
             swatch="radial-gradient(circle at 50% 70%,#fff1c2 0 12%,#ffab3a 30%,#e2481a 55%,#2a1812 75%)"
             note={FX_NOTE(data)}
           />
         )}
-        {(data.hotspots.length > 0 || data.profile?.firms?.length || research) ? <LayerRow id="fire" label="Satellite detections"  swatch="radial-gradient(circle,#fff3b0 0 20%,#ffb02e 35%,#e0461c 60%,#2a1a12 62%)" slider={false} available={!!(data.hotspots.length || data.profile?.firms?.length)} note={data.dated ? "NASA FIRMS active fire detections, shown only once their acquisition time is reached" : "NASA FIRMS observations inside the final outline. Attribution is uncertain."} /> : null}
-        {research && <LayerRow id="land" label="Land cover 2021"  swatch="conic-gradient(#006400 0 30%,#ffbb22 0 55%,#ffff4c 0 75%,#f096ff 0)" available={!!images.land} />}
-        {research && <LayerRow id="dnbr" label="dNBR change"  swatch={'linear-gradient(90deg,' + DNBR.map((d) => d[1]).join(',') + ')'} available={!!images.dnbr} note="Post-event spectral change between the two Sentinel-2 scenes. Not a burn-severity map." />}
-        {data.undated && <LayerRow id="undated" label={'Unknown timing · ' + haShort(data.undated.ha)} swatch="#62cce4" slider={false} />}
+        {(data.hotspots.length > 0 || data.profile?.firms?.length || research) ? <LayerRow id="fire" label={t('Detecciones satelitales','Satellite detections','Deteções por satélite')}  swatch="radial-gradient(circle,#fff3b0 0 20%,#ffb02e 35%,#e0461c 60%,#2a1a12 62%)" slider={false} available={!!(data.hotspots.length || data.profile?.firms?.length)} note={data.dated ? "NASA FIRMS active fire detections, shown only once their acquisition time is reached" : "NASA FIRMS observations inside the final outline. Attribution is uncertain."} /> : null}
+        {research && <LayerRow id="land" label={t('Cobertura del suelo 2021','Land cover 2021','Ocupação do solo 2021')}  swatch="conic-gradient(#006400 0 30%,#ffbb22 0 55%,#ffff4c 0 75%,#f096ff 0)" available={!!images.land} />}
+        {research && <LayerRow id="dnbr" label={t('Cambio dNBR','dNBR change','Variação dNBR')}  swatch={'linear-gradient(90deg,' + DNBR.map((d) => d[1]).join(',') + ')'} available={!!images.dnbr} note="Post-event spectral change between the two Sentinel-2 scenes. Not a burn-severity map." />}
+        {data.undated && <LayerRow id="undated" label={t('Sin fecha','Unknown timing','Sem data') + ' · ' + haShort(data.undated.ha)} swatch="#62cce4" slider={false} />}
         {data.undatedCells && (
           <LayerRow
             id="undated"
-            label={'No burn date · ≈' + haShort(data.undatedCells.ha)}
+            label={t('Sin fecha de quema','No burn date','Sem data de queima') + ' · ≈' + haShort(data.undatedCells.ha)}
             swatch="#62cce4"
             slider={false}
             note={n(data.undatedCells.unobserved) + ' cells without a compatible MODIS date and ' + n(data.undatedCells.conflicting) + ' with conflicting dates: kept outside the chronology'}
           />
         )}
-        {data.steps.some((s) => s.missing?.length) && <LayerRow id="missing" label="Not seen by the image" swatch="repeating-linear-gradient(45deg,#f2eede 0 2px,transparent 2px 6px),#8b8475" slider={false} />}
-        <LayerRow id="hills" label="Hillshade" swatch="linear-gradient(135deg,#fff,#8d8578)" />
-        <LayerRow id="labels" label="Labels and places" swatch="linear-gradient(#f4efe6,#f4efe6) padding-box,#3d3832" slider={false} />
+        {data.steps.some((s) => s.missing?.length) && <LayerRow id="missing" label={t('Fuera de la imagen','Not seen by the image','Fora da imagem')} swatch="repeating-linear-gradient(45deg,#f2eede 0 2px,transparent 2px 6px),#8b8475" slider={false} />}
+        <LayerRow id="hills" label={t('Sombreado','Hillshade','Sombreado')} swatch="linear-gradient(135deg,#fff,#8d8578)" />
+        <LayerRow id="labels" label={t('Lugares y etiquetas','Labels and places','Lugares e etiquetas')} swatch="linear-gradient(#f4efe6,#f4efe6) padding-box,#3d3832" slider={false} />
       </Section>
       <Overview data={data} />
       {data.entry.collection === 'effis' && <EffisCard data={data} />}

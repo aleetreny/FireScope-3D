@@ -30,6 +30,20 @@ Consultas para probar en la raíz de la aplicación compilada
 | Abrir Laza desde EFFIS | `?lang=es&case=effis-209585` |
 | Recuperar el quinto paso con la referencia regional | `?lang=es&case=18871634&gy=2022&step=5&reference=effis-209585&render=measured` |
 
+## Qué destaca cada ficha
+
+Al abrir **Capas**, el resumen de la ficha selecciona una observación de la serie archivada. Los botones sitúan el mapa en esa observación y en móvil cierran el panel para dejar visible el terreno. El resumen reutiliza los datos de la ficha y queda fuera de la prueba a ciegas de Dos Relojes. Los empates se resuelven eligiendo el primer instante.
+
+| Datos disponibles | Cómo se elige el instante | Límite de interpretación |
+| --- | --- | --- |
+| Fechas MODIS | Día con más celdas con una fecha única. El porcentaje divide esa cuenta por todas las celdas de la huella final, incluidas las que carecen de fecha única. | Se estima el día. La hora y el momento de máxima intensidad se desconocen. |
+| Captura y entrega de Copernicus | Producto con mayor demora entre captura y entrega. Los dos botones abren el mismo producto dentro de cada reloj. | Los productos pueden recibirse en otro orden. |
+| GOFER y mapas fechados | Mayor aumento neto de superficie entre mapas consecutivos con áreas válidas. Para GOFER se exige una hora exacta entre ellos. Los botones muestran ambos extremos. | Los cambios de cobertura y delineación pueden influir en el aumento. Es una diferencia de áreas, no una velocidad. |
+| EFFIS con observaciones FIRMS | Minuto UTC con más detecciones. Se indican las observaciones previas al primer mapa y los recuentos de confianza baja o compartidos del conjunto de la ventana. | Varias detecciones pueden corresponder a una sola pasada. La pertenencia al incendio es incierta. |
+| Solo un perímetro, un punto o un año | Se ofrecen las imágenes preparadas si existen o el acceso al expediente. La ausencia de coordenadas conduce directamente al expediente. | No se deducen etapas intermedias. Un cero observado y una ventana FIRMS incompleta se explican por separado. |
+
+Ejemplo reproducible en `?lang=es&case=21391187&gy=2025&render=measured`. El 17 de agosto reúne 677 de 1.767 celdas (38,3 %). **Ver ese día** abre el quinto paso de los doce días con datos.
+
 ## Interpretación de los filtros
 
 Al activar un filtro, el mapa, la lista y la búsqueda exigen todas las condiciones seleccionadas dentro de las capas activas. La lista sigue la zona visible. La búsqueda de texto también encuentra registros cargados fuera del encuadre. GlobFire carga un año a la vez. Las cifras siguientes corresponden al conjunto de la edición.
@@ -225,7 +239,7 @@ npm run build
 npm run lint
 node scripts/evidence-test.mjs
 node scripts/evidence-browser-test.mjs
-node --experimental-strip-types --test src/atlas/map/terrarium.test.mjs
+node --experimental-strip-types --test src/atlas/map/terrarium.test.mjs src/atlas/brief.test.mjs
 ```
 
 La revisión requiere las tablas FIRMS en `data/cache/chronicle/tables`. Los recortes de imagen, los metadatos SAFE, los resultados por par y los hashes de los insumos térmicos se guardan en `data/cache/evidence-v4/`. Con `--retry` se reintentan las consultas fallidas y con `--offline` se exige reproducir los resultados guardados.
@@ -233,6 +247,8 @@ La revisión requiere las tablas FIRMS en `data/cache/chronicle/tables`. Los rec
 El diseño estricto queda fijado en `data/cache/evidence-v3/strict.json` con SHA-256 `992e4600762b2c4669403c8270b2e49e9a95b56c490a9a0ba3c4e3127c8371ae`. El proceso admite reanudación por registro. Con `--offline`, `strict` comprueba cada nuevo resultado frente a los recortes locales y `report_points` utiliza los dos ZIP originales. Con `--retry`, `strict` reintenta los registros fallidos. El empaquetado vuelve a rasterizar los polígonos y coteja las cuatro zonas de todos los pares medidos. El resumen por año y fuente y las huellas de los cuatro insumos se guardan en `data/cache/evidence-v3/summary.json`.
 
 Las pruebas de navegador requieren Chrome y los datos locales. Comprueban las siete fuentes, los filtros y resultados, la apertura y el retorno, los errores recuperables, las referencias inválidas y la estabilidad del contorno al mover el reloj. Cubren anchos de 1440, 390 y 320 píxeles.
+
+Para repetir solo los saltos de la ficha, ejecuta `ATLAS_BRIEF_ONLY=1 node scripts/evidence-browser-test.mjs` desde `frontend/`. La prueba incluye una reconstrucción portuguesa, Bobcat, Ourense, GlobFire, La Carolina y un parte de ICS-209 sin contorno.
 
 Con `EVIDENCE_LIVE=1 node scripts/evidence-browser-test.mjs` se prueban la composición australiana, Florida en dos años, Ucrania, Losse, Laza y la comparación de Laza con cartografía y relieve públicos. El archivo de incendios se sigue leyendo en local. Las capturas se guardan en `data/cache/evidence-v1`. Estos tiempos no miden la latencia de producción. El remuestreo del relieve interpola alturas al ampliar una tesela de menor resolución y conserva la resolución nativa de la fuente.
 

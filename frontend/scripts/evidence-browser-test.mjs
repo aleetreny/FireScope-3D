@@ -1,5 +1,5 @@
 // Run after npm run build. Chrome reads the pinned archive through local fixtures.
-// EVIDENCE_LIVE=1 additionally checks public imagery and terrain for five cold pages per width.
+// EVIDENCE_LIVE=1 additionally checks public imagery and terrain for six cold pages per width.
 import { chromium } from 'playwright'
 import { mkdirSync, readFileSync, readdirSync, statSync, openSync, readSync, closeSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
@@ -83,7 +83,7 @@ async function test(width, height, lang, example) {
   }
   const checkViewport = async () => {
     assert.equal(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth), false)
-    for (const b of await p.locator('.ev-row, .ev-pair, .ev-reference').all()) {
+    for (const b of await p.locator('.ev-row, .ev-pair, .ev-reference, .ev-summary, .ev-jump button').all()) {
       const rect = await b.boundingBox()
       if (rect) assert.ok(rect.x >= -1 && rect.x+rect.width <= width+1)
     }
@@ -138,7 +138,67 @@ async function test(width, height, lang, example) {
     assert.deepEqual(covered,[])
   }
   const coordinates = () => p.evaluate(async () => (await window.__atlas.map.getSource('case-reference').getData()).features.map(f=>f.geometry.coordinates))
+  const progress = (step, total) => step + (lang === 'en' ? ' of ' : ' de ') + total
+  async function brief(kind, single=false) {
+    if (mobile) {
+      if (single) await p.getByRole('button',{name:/Camadas e detalhes|Layers & details|Capas y detalles/}).click()
+      else await p.locator('.fa-ptabs').getByRole('tab',{name:{pt:'Camadas',es:'Capas',en:'Layers'}[lang],exact:true}).click()
+    }
+    const box=p.locator('.ev-summary[data-focus="'+kind+'"]')
+    await box.waitFor()
+    await p.waitForTimeout(250)
+    await checkViewport()
+    return box
+  }
+  async function checkBriefs() {
+    await open('case=21391187&gy=2025&render=measured')
+    const daily=await brief('day')
+    assert.match(await daily.innerText(),/677/)
+    await shot('brief-modis')
+    await daily.locator('.ev-jump button').click()
+    await p.waitForFunction(()=>new URL(location.href).searchParams.get('step')==='5')
+    await p.locator('.fa-banner').filter({hasText:{es:'Día ',pt:'Dia ',en:'Burn day '}[lang]+progress(5,12)}).waitFor()
+    if (mobile) await p.locator('.fa-psheet').waitFor({state:'hidden'})
+    if (!mobile) {
+      for (const [id,step] of [['pt-081',34],['gofer-2020-bobcat',297]]) {
+        await open('case='+id+'&render=measured')
+        const maps=await brief('change')
+        await shot('brief-'+id)
+        for (const i of [0,1]) {
+          await maps.locator('.ev-jump button').nth(i).click()
+          await p.waitForFunction(x=>Number(new URL(location.href).searchParams.get('step'))===x,step-1+i)
+        }
+      }
+      await open('case=ourense&clock=delivery&render=measured')
+      const products=await brief('delivery')
+      await shot('brief-ourense')
+      await products.locator('.ev-jump button').first().click()
+      await p.waitForFunction(()=>!new URL(location.href).searchParams.has('clock'))
+      const step=new URL(p.url()).searchParams.get('step')
+      await products.locator('.ev-jump button').last().click()
+      await p.waitForFunction(()=>new URL(location.href).searchParams.get('clock')==='delivery')
+      assert.equal(new URL(p.url()).searchParams.get('step'),step)
+      await p.goto(site+'?case=ourense&tool=twoClocks')
+      await p.locator('.fa-tool-body').waitFor()
+      assert.equal(await p.locator('.ev-summary').count(),0)
+    }
+    await open('case=effis-281119')
+    const scenes=await brief('scenes',true)
+    await shot('brief-scenes')
+    await scenes.locator('.ev-jump button').last().click()
+    await p.waitForFunction(()=>window.__atlas.map.getLayer('case-after') && window.__atlas.map.getLayoutProperty('case-after','visibility')==='visible')
+    await brief('scenes',true)
+    await scenes.locator('.ev-jump button').first().click()
+    await p.waitForFunction(()=>window.__atlas.map.getLayoutProperty('case-surface','visibility')==='visible' && window.__atlas.map.getLayoutProperty('case-after','visibility')==='none')
+    await open('case=1999_AK-AIC-B251_MINTO')
+    const point=await brief('point',true)
+    await point.locator('.ev-jump button').click()
+    await p.locator('.fd[data-rich=true]').waitFor()
+    assert.equal(new URL(p.url()).searchParams.get('tool'),'dossier')
+    console.log('Record highlights passed',width,lang)
+  }
   try {
+    if (process.env.ATLAS_BRIEF_ONLY==='1') return await checkBriefs()
     if (example) {
       const [name, params] = example
       await open(params)
@@ -163,6 +223,16 @@ async function test(width, height, lang, example) {
       })
       console.log(JSON.stringify({ name, width, openMs, ...result }))
       await shot('live-'+name)
+      if (name==='losse' || name==='laza') {
+        const box=await brief('passes',true)
+        if (name==='losse') assert.match(await box.innerText(),/3 de confianza baja/)
+        const time=(await box.locator('.ev-finding').innerText()).match(/\d\d:\d\d UTC/)[0]
+        await shot('brief-'+name)
+        await box.locator('.ev-jump button').first().click()
+        await p.locator('.fg-passes .fg-title').filter({hasText:time}).waitFor()
+        assert.ok(await p.locator('.fg-passes').evaluate(element=>document.activeElement===element))
+        if (mobile) await p.locator('.fa-psheet').waitFor({state:'hidden'})
+      }
       if (name === 'timeline') { assert.ok(result.reference > 0); await zones('live') }
       if (name === 'florida') {
         assert.equal(result.status.terrain,'ok')
@@ -234,10 +304,10 @@ async function test(width, height, lang, example) {
     await p.locator('.ev-actions button').click()
     await match('effis-209585')
     assert.equal(new URL(p.url()).searchParams.get('case'),'18871634')
-    assert.match(await p.locator('.fa-banner .pill').first().innerText(), /1 of 7/)
+    assert.match(await p.locator('.fa-banner .pill').first().innerText(), new RegExp(progress(1,7)))
     const before = await coordinates()
     await p.keyboard.press('ArrowRight')
-    await p.waitForFunction(()=>document.querySelector('.fa-banner .pill').textContent.includes('2 of 7'))
+    await p.waitForFunction(label=>document.querySelector('.fa-banner .pill').textContent.includes(label),progress(2,7))
     assert.deepEqual(await coordinates(),before)
     await p.locator('.ev-toggle').click()
     await p.waitForFunction(() => window.__atlas.map.getSource('case-reference').getData().then(d=> !d.features.length))
@@ -249,17 +319,17 @@ async function test(width, height, lang, example) {
     await shot('pair')
     assert.ok(!seen.some(x=>x.includes('evidence/nbr-')))
     await zones('local')
-    assert.match(await p.locator('.fa-banner .pill').first().innerText(), /2 of 7/)
+    assert.match(await p.locator('.fa-banner .pill').first().innerText(), new RegExp(progress(2,7)))
     await p.locator('.ev-map-mode').click()
     await p.locator('.ev-zones .ev-areas').waitFor()
     await p.getByRole('button',{name:'Previous map'}).click()
     await p.waitForFunction(()=>!window.__atlas.map.getLayer('case-zones'))
     await p.locator('[aria-label="Replay time"]').press('Home')
     await p.keyboard.press('ArrowRight')
-    await p.waitForFunction(()=>document.querySelector('.fa-banner .pill').textContent.includes('2 of 7'))
+    await p.waitForFunction(label=>document.querySelector('.fa-banner .pill').textContent.includes(label),progress(2,7))
     await p.reload()
     await match('effis-209585')
-    assert.match(await p.locator('.fa-banner .pill').first().innerText(), /2 of 7/)
+    assert.match(await p.locator('.fa-banner .pill').first().innerText(), new RegExp(progress(2,7)))
     await p.locator('.ev-reference summary').click()
     await p.locator('.ev-reference details .ev-optical').waitFor()
     assert.ok(await p.locator('.ev-reference details > div').evaluate(el =>
@@ -548,6 +618,8 @@ async function test(width, height, lang, example) {
       await p.locator('.ev-summary').waitFor()
       console.log('Delayed DEM recovery and no-DEM fallback passed')
     }
+    denyRelief=false
+    await checkBriefs()
     console.log('Chrome passed',width, lang)
   } catch (err) {
     await shot('failure')

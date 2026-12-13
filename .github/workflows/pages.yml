@@ -72,7 +72,7 @@ jobs:
           EXPANDED_DIR=frontend/dist/atlas/v2/expanded node scripts/expanded-worker-test.mjs
           EVIDENCE_ATLAS="$PWD/dist/atlas" node scripts/evidence-test.mjs
           node --experimental-strip-types scripts/expanded-corrections-test.mjs
-          FIRELINE_DIST="$PWD/dist" node --experimental-strip-types --test src/modules/{analyst/engine,vision/stabilize,twin3d/profile,compare/engine,twoClocks/clock}.test.mjs src/atlas/map/{mosaic,cellRings,terrarium}.test.mjs src/atlas/passes.test.mjs src/atlas/sceneLayer.test.mjs src/modules/flight/route.test.mjs
+          FIRELINE_DIST="$PWD/dist" node --experimental-strip-types --test src/modules/{analyst/engine,vision/stabilize,twin3d/profile,compare/engine,twoClocks/clock}.test.mjs src/atlas/map/{mosaic,cellRings,terrarium}.test.mjs src/atlas/brief.test.mjs src/atlas/passes.test.mjs src/atlas/sceneLayer.test.mjs src/modules/flight/route.test.mjs
       - name: Rebuild open products and test cross-origin range reads
         run: |
           python -m infra.release pack frontend/dist data/cache/staged

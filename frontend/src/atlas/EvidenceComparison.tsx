@@ -267,46 +267,6 @@ export function ReferenceOverlay({ entry, reference, engine, locale, go, days, c
 }
 
 // Only describe evidence available in this record. A crosswalk never changes this summary.
-export function EvidenceSummary({ entry, steps, unit, delivered, firms, paired, locale }: {
-  entry: Entry; steps: number; unit: 'day' | 'hour' | 'map'; delivered: boolean
-  firms?: import('./data').EffisProfile['firms']; paired: boolean; locale: Locale
-}) {
-  const t = translate(locale)
-  const count = steps.toLocaleString(locale)
-  const title = !steps ? t('Solo ubicación','Location only','Apenas localização')
-    : steps === 1 ? t('Un perímetro','One perimeter','Um perímetro')
-    : unit === 'day' ? count + t(' días MODIS',' MODIS burn days',' dias MODIS')
-    : unit === 'hour' ? count + t(' mapas horarios',' hourly maps',' mapas horários')
-    : count + t(' mapas fechados',' dated maps',' mapas datados')
-  const details: string[] = []
-  if (delivered) details.push(t('Compara la hora de captura con la entrega.', 'Compare capture times with delivery times.', 'Compare as horas de captura e entrega.'))
-  else if (unit === 'hour') details.push(t('Reconstrucción horaria de GOFER.', 'Hourly GOFER reconstruction.', 'Reconstrução horária GOFER.'))
-  else if (entry.collection === 'world' && entry.dateQA) {
-    const value = entry.dateQA.median.toLocaleString(locale)
-    details.push(t('Incertidumbre mediana de fecha','Median date uncertainty','Incerteza mediana da data') + ' ±' + value + t(' días.', ' days.', ' dias.'))
-  } else if (steps === 1) {
-    details.push(t('La huella final no indica cómo avanzó el fuego.', 'A final footprint cannot show how the fire spread.', 'O perímetro final não indica como o fogo avançou.'))
-  } else if (!steps) details.push(t('Sin contorno utilizable.', 'No usable outline.', 'Sem perímetro utilizável.'))
-  if (entry.collection === 'effis' && firms !== undefined) {
-    if (firms === null) details.push(t('Sin cobertura FIRMS completa.', 'Incomplete FIRMS coverage.', 'Cobertura FIRMS incompleta.'))
-    else if (!firms.length) details.push(t('FIRMS sin detecciones en la ventana.', 'No FIRMS detections in the window.', 'Sem deteções FIRMS na janela.'))
-    else {
-      const n = firms.reduce((sum, d) => sum + d[1], 0).toLocaleString(locale)
-      details.push(n + t(' detecciones FIRMS en la ventana, de atribución incierta.', ' FIRMS detections in the window, attribution uncertain.', ' deteções FIRMS na janela, atribuição incerta.'))
-    }
-  }
-  if (paired) details.push(t('Imágenes antes y después.', 'Before and after imagery.', 'Imagens antes e depois.'))
-  return <section className="ev-summary">
-    <div className="ev-heading">
-      <b>{title}</b>
-      {/^https?:\/\//.test(entry.url) && <a href={entry.url} target="_blank" rel="noreferrer" title={entry.source}>
-        {t('Fuente original','Original source','Fonte original')} ↗
-      </a>}
-    </div>
-    {details.length > 0 && <div>{details.join(' ')}</div>}
-  </section>
-}
-
 function OpticalEvidence({info, locale}: {info: Candidate[9]; locale: Locale}) {
   if (!info) return null
   if (info.composite) return <CompositeEvidence info={info.composite} locale={locale}/>
