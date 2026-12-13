@@ -1,7 +1,8 @@
 import { createRoot } from 'react-dom/client';
+import { preconnect } from 'react-dom';
 import './index.css';
 import { lazy, Suspense } from 'react';
-import { primeCase } from './atlas/corpus';
+import { corpus, primeCase } from './atlas/corpus';
 
 const params = new URLSearchParams(location.search);
 if (params.get('case') === 'larouco-2025-08' && params.get('tool') === 'twoClocks' && !params.has('incident')) {
@@ -17,12 +18,30 @@ if (alias && !params.has('incident') && ['pinhao-2019-03-01', 'larouco-2025-08']
 const replay = ['incident','nointro','tour','mode','t','sat','view','cam','panel','unit','scn','ev','gt'].some(k=>params.has(k));
 // Let the record, the case controls and WebGL start in parallel on a deep link.
 // The globe and the standalone replays don't fetch any case assets here.
-if (!replay && alias) {
+const App = lazy(async () => {
+  if (replay) return import('./App')
+  if (!alias) return import('./atlas/Atlas')
   const year = params.get('atlas') === 'world' && Number(params.get('year')) || Number(params.get('gy')) || undefined
-  primeCase(alias, year)
-  void import('./atlas/Case').catch(() => { /* React.lazy handles a failed import. */ })
-}
-const App = lazy(() => replay ? import('./App') : import('./atlas/Atlas'));
+  const opening = primeCase(alias, year)
+  preconnect('https://tiles.mapterhorn.com', { crossOrigin: 'anonymous' })
+  if (params.get('base') !== 'map') preconnect('https://tiles.maps.eox.at', { crossOrigin: 'anonymous' })
+  const reference = params.get('reference')
+  if (reference && /^\d+$/.test(alias)) {
+    // The comparison still checks the number of dated steps before drawing.
+    // Don't let an unverified URL request an unrelated second record.
+    const pairs = import('./atlas/evidence').then(m => m.candidates(reference))
+    void Promise.all([opening, pairs]).then(([entry, rows]) => {
+      const current = new URLSearchParams(location.search)
+      if (current.get('case') !== alias || current.get('reference') !== reference) return
+      if (entry?.collection === 'world' && rows.some(([y,id]) => y === entry.year && String(id) === entry.id))
+        return corpus.record(reference)
+    }).catch(() => { /* The comparison handles its own retry. */ })
+  }
+  // Resolve both modules in the initial boundary. A second lazy boundary
+  // would hold back the camera even when its data were already available.
+  const [{default: Atlas}, {default: CaseView}] = await Promise.all([import('./atlas/Atlas'), import('./atlas/Case')])
+  return {default: () => <Atlas directCase={CaseView} />}
+})
 
 createRoot(document.getElementById('root')!).render(<Suspense fallback={<div role="status" style={{padding:24}}>Loading Fireline Atlas…</div>}><App /></Suspense>);
 

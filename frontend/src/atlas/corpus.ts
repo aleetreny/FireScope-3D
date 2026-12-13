@@ -142,6 +142,7 @@ let lastRecord: { key: string; year?: number; job: Promise<Entry | null> } | und
 let opening: typeof lastRecord
 export function primeCase(key: string, year?: number) {
   opening = { key, year, job: record(key, year) }
+  return opening.job
 }
 function openCase(key: string, year?: number) {
   const first = opening

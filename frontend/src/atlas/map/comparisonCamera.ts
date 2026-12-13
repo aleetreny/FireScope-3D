@@ -49,6 +49,17 @@ export function frameComparison(engine: Engine, key: HTMLElement, bounds: Box, p
       map.panBy([dx,dy],{duration:0})
     }
   }
+  // At a steep pitch the first DEM can lift a previously flat outline under
+  // the key. Don't wait for imagery, labels and the rest of the map to idle.
+  const firstElevation=()=>{
+    if(userMoved || !map.terrain) {
+      map.off('render',firstElevation)
+      return
+    }
+    if(map.isMoving() || map.terrain.getDrawnElevationForLngLat(map.getCenter())===undefined) return
+    map.off('render',firstElevation)
+    adjust()
+  }
   const fit = (force=false) => {
     if(!key.offsetHeight) return
     const area=container.getBoundingClientRect()
@@ -62,6 +73,9 @@ export function frameComparison(engine: Engine, key: HTMLElement, bounds: Box, p
     userMoved=false
     engine.flyToBox(box,{extra:14,maxZoom:16,duration:0})
     adjust()
+    map.off('render',firstElevation)
+    if(map.terrain && map.terrain.getDrawnElevationForLngLat(map.getCenter())===undefined)
+      map.on('render',firstElevation)
     map.off('idle',adjust)
     map.once('idle',adjust)
   }
@@ -82,6 +96,7 @@ export function frameComparison(engine: Engine, key: HTMLElement, bounds: Box, p
   return ()=>{
     observer.disconnect()
     cancelAnimationFrame(pending)
+    map.off('render',firstElevation)
     map.off('idle',adjust)
     container.removeEventListener('pointerdown',gesture)
     container.removeEventListener('wheel',gesture)

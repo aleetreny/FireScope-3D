@@ -12,7 +12,7 @@ import World, { parseLayers, type Pick } from './World'
 import './atlas.css'
 
 const WithoutLocation = lazy(() => import('../modules/dossier').then(m=>({default:m.WithoutLocation})))
-const CaseView = lazy(() => import('./Case'))
+const LazyCase = lazy(() => import('./Case'))
 export type Go = (changes: Record<string, string | undefined>, replace?: boolean) => void
 
 // Old links keep working: ?atlas=europe|spain|effis|world with case, year, cell, bin and country.
@@ -56,7 +56,8 @@ function camera(q: URLSearchParams) {
   return { center: [2, 32] as [number, number], zoom, bearing: 0, pitch: 0 }
 }
 
-export default function Atlas() {
+export default function Atlas({ directCase }: { directCase?: typeof import('./Case').default }) {
+  const CaseView = directCase ?? LazyCase
   const layout = useLayout()
   const phone = layout === 'phone'
   const [boot] = useState(() => {

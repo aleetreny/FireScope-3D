@@ -494,6 +494,25 @@ async function test(width, height, lang, example) {
       await p.locator('.ev-zones .ev-areas,.ev-zones .ev-optical').first().waitFor()
       await checkClearance(p)
     }
+    if (mobile) {
+      // A high plateau can lift both outlines under the key on the first
+      // terrain frame. Exercise a late DEM separately from the cached path.
+      let release
+      holdRelief=new Promise(resolve=>{release=resolve})
+      try {
+        await open('case=16471824&gy=2019&reference=mtbs-10016079&render=measured&contrast=optical')
+        await p.locator('.ev-zones .ev-optical').waitFor()
+        await checkClearance(p)
+      } finally {
+        release()
+        holdRelief=undefined
+      }
+      await p.waitForFunction(()=>{
+        const map=window.__atlas.map
+        return map.terrain?.getDrawnElevationForLngLat(map.getCenter())>1000
+      })
+      await checkClearance(p)
+    }
     await open('case=au-v4-109667')
     await panel()
     const sources=p.locator('.ev-scenes a')
