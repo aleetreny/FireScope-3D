@@ -137,7 +137,7 @@ type FileProps = Pick<CaseToolsProps,'dossier'|'entry'|'locale'|'go'|'steps'|'se
 export function WithoutLocation({entry,locale,go}:Pick<FileProps,'entry'|'locale'|'go'>) {
   const t=language(locale)
   const d=useDossier({entry,steps:[],hotspots:[]},true)
-  return <div className="fd-unlocated scroll">
+  return <div className="fd-unlocated scroll" data-record={entry.id} data-mode="unlocated">
     <p>{t('No valid coordinates. This record has no map marker.','Sin coordenadas válidas. Este registro carece de marcador.','Sem coordenadas válidas. Este registo não tem marcador.')}</p>
     <File entry={entry} locale={locale} go={go} dossier={d} steps={[]} seek={()=>{}}/>
   </div>

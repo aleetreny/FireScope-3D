@@ -5,7 +5,7 @@ import { mosaicRequest, readMosaic } from './mosaic'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import workerUrl from 'maplibre-gl/dist/maplibre-gl-worker.mjs?url'
 import { basePaint, buildStyle, isBaseLayer, modeLayers, PNOA_BOUNDS, PNOA_MINZOOM, type Base } from './style'
-import { polygons } from './geo'
+import { anchor, polygons } from './geo'
 import { photoRequest, readPhoto, stagePhoto, visiblePhoto, type PhotoState } from './photo'
 import { spainInBox } from './spain'
 import { FireFx, type Field, type FxStyle } from './firefx'
@@ -602,6 +602,7 @@ export class Engine {
   select(rings: Point[][] | null, at?: [number, number]) {
     const features: GeoJSON.Feature[] = []
     if (rings?.length) for (const poly of polygons(rings)) features.push({ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: poly } })
+    if (at && rings?.length) at = anchor(rings, at)
     if (at) features.push({ type: 'Feature', properties: {}, geometry: { type: 'Point', coordinates: at } })
     ;(this.map.getSource('sel') as GeoJSONSource | undefined)?.setData({ type: 'FeatureCollection', features })
   }

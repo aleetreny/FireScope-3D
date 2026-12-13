@@ -187,10 +187,55 @@ export function centroid(rings: Point[][]): Point | undefined {
   return aa ? [ax / aa, ay / aa] : undefined
 }
 
+/** Display anchor only. Never replace the surveyed position or use for analysis.
+ * Choose the widest interior segment of a scanline through the largest piece.
+ * Pair intersections across *all* rings to exclude holes, independent of winding. */
+export function anchor(rings: Point[][], preferred?: Point): Point | undefined {
+  const { rings: valid, boxes } = gridOf(rings)
+  if (!valid.length) return
+  if (preferred && inside(preferred, rings)) {
+    // Decimal source points can lie exactly on a quantized diagonal, with
+    // opposite containment decisions after projecting or serializing it.
+    const [x, y] = preferred, d = 1e-10
+    if (inside([x-d, y], rings) && inside([x+d, y], rings) &&
+        inside([x, y-d], rings) && inside([x, y+d], rings)) return preferred
+  }
+  let largest = 0, size = 0
+  for (let i = 0; i < valid.length; i++) {
+    const area = Math.abs(areaOf(valid[i]))
+    if (area > size) { largest = i; size = area }
+  }
+  const [, bottom, , top] = boxes[largest]
+  if (!(top > bottom)) return
+  // Avoid all vertices, including a horizontal edge exactly at the midpoint.
+  const middle = (bottom + top) / 2
+  let low = bottom, high = top
+  for (const ring of valid) for (const [, y] of ring) {
+    if (y <= middle) low = Math.max(low, y)
+    else high = Math.min(high, y)
+  }
+  const y = (low + high) / 2, xs: number[] = []
+  for (const ring of valid) {
+    let [a, b] = ring[ring.length - 1]
+    for (const [x, z] of ring) {
+      if ((b > y) !== (z > y)) xs.push(a + (y - b) * (x - a) / (z - b))
+      a = x
+      b = z
+    }
+  }
+  xs.sort((a, b) => a - b)
+  let width = 0, result: Point | undefined
+  for (let i = 1; i < xs.length; i += 2) {
+    const w = xs[i] - xs[i - 1]
+    if (w > width) { width = w; result = [(xs[i-1] + xs[i]) / 2, y] }
+  }
+  return result
+}
+
 /** Where the newest growth is: the vertex of this map farthest from the previous outline's centre. */
 export function head(step: Step, previous?: Step): Point | undefined {
   const c = previous && centroid(previous.rings)
-  if (!c) return centroid(step.rings)
+  if (!c) return anchor(step.rings)
   const cos = Math.cos((c[1] * Math.PI) / 180)
   let best: Point | undefined, d = -1
   for (const r of step.rings)
@@ -202,7 +247,7 @@ export function head(step: Step, previous?: Step): Point | undefined {
         best = p
       }
     }
-  return best ?? centroid(step.rings)
+  return best ?? anchor(step.rings)
 }
 
 /** Bearing (degrees from north) of the growth between two maps, from centre to centre. */

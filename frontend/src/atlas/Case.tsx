@@ -51,7 +51,7 @@ import {
   type Step,
 } from './data'
 import { RAMP, type CaseHover, type CaseLayer, type Engine, type Hotspot, type ImageId } from './map/engine'
-import { centroid, compass, growthBearing, head, perimeterKm } from './map/geo'
+import { anchor, centroid, compass, growthBearing, head, perimeterKm } from './map/geo'
 import { padBox, RingsField } from './map/firefx'
 import { buildMask, DayPainter, MaskPainter, type Painter } from './map/mask'
 import { inSpain } from './map/spain'
@@ -968,7 +968,7 @@ function Stage({ engine, locale, reference, contrast, retry }: { retry?:()=>void
     return painter ? painter.inspectionRings(k) : steps?.[k]?.rings
   }, [flight, k, painter, steps])
   const given = data?.anchors
-  const anchors = useMemo(() => given ?? (steps ? steps.map((s, i) => (i ? head(s, steps[i - 1]) : centroid(s.rings))) : []), [steps, given])
+  const anchors = useMemo(() => given ?? (steps ? steps.map((s, i) => (i ? head(s, steps[i - 1]) : anchor(s.rings))) : []), [steps, given])
   const marks = useRef<Map<number, { el: HTMLElement; off: () => void }>>(new Map())
   // every label on the terrain, for decluttering: the current map wins, then the last, then the first
   const live = useRef<Map<string, { el: HTMLElement; at: Point; prio: number }>>(new Map())
@@ -1102,7 +1102,7 @@ function Stage({ engine, locale, reference, contrast, retry }: { retry?:()=>void
       )}
       <Compass engine={engine} />
       {data && (
-        <div className="banner fa-banner">
+        <div className="banner fa-banner" data-record={data.entry.id} data-mode={capabilities(data.entry).mode}>
           {retry && <LoadNotice issues={issues} locale={locale} retry={retryExtras ?? retry} />}
           {data.dated ? (
             <span className="pill">

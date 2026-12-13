@@ -5,8 +5,8 @@ Registro de ejecución local, iniciado el 13 de diciembre de 2026. Ampliación d
 | Hito | Condición de salida | Estado |
 |---|---|---|
 | 1. Referencia | Inventario, versión y edición contrastadas, censo, capturas y mediciones reproducibles | Comprobada |
-| 2. Pérdidas silenciosas | Fallos repetidos antes, recuperados después, sin recargar ni contaminar otra ficha | En curso |
-| 3. Decisiones | Paridad Python y cliente, cuatro modos, ocho estados, procedencia y cobertura de consumidores | Pendiente |
+| 2. Pérdidas silenciosas | Fallos repetidos antes, recuperados después, sin recargar ni contaminar otra ficha | Verificada en candidato intermedio |
+| 3. Decisiones | Paridad Python y cliente, cuatro modos, ocho estados, procedencia y cobertura de consumidores | En curso |
 | 4. Renderizado | Cámara y capas proyectadas, cobertura, desconexiones, recuperación y limpieza en el mismo lienzo | Pendiente |
 | 5. Sistema visual | Guía aprobada aplicada, catálogo, idiomas, teclado, táctil, contraste y cinco anchos | Pendiente |
 | 6. Verificación | Comprobación rápida y completa, edición íntegra, Chrome con 1.000 IDs o más y segunda semilla, comparación y proveedores | Pendiente |
@@ -26,7 +26,7 @@ Registro de ejecución local, iniciado el 13 de diciembre de 2026. Ampliación d
 | R1 | au-v4-20253 se convierte en punto al cortar correcciones | La excepción elimina geometría sin conservar evidencia del contorno esperado. Alcance potencial de 46.242 | Prueba superada, véase el detalle |
 | R2 | 21391187 de 2025 aparece como perímetro en la selección y pierde sus 12 días ante un fallo anual | Estado inferido del número de geometrías, lectura conjunta de activos independientes. 10.607.050 con varios días | Prueba superada, véase el detalle |
 | R3 | Losse pierde cuatro detecciones sin aviso | El cargador opcional confunde error y ausencia de perfil. 109.675 registros EFFIS | Prueba superada, véase el detalle |
-| R4 | Cambio entre effis-288821 y effis-19922, terreno incompleto | Comprobar que el estado de servicio no se hereda entre encuadres | Pendiente |
+| R4 | Cambio entre effis-288821 y effis-19922, terreno incompleto | Comprobar que el estado de servicio no se hereda entre encuadres | Prueba superada |
 
 ## Mediciones iniciales
 
@@ -53,3 +53,9 @@ La primera medición omitía el archivo separado de posiciones de FIRMS. Tras in
 - R3. Un perfil incompleto por red es recuperable. La prueba exige las cuatro detecciones, las tres dudosas, cobertura ausente y cero observado en casos independientes.
 - Chrome local en la compilación intermedia. Pasan 14/14 en qa/recovery.mjs y 14/14 en qa/interrupt.mjs con peticiones en vuelo, errores y respuestas tardías. Los segundos cubren también imágenes de La Carolina, análisis portugués y observaciones GOFER. Resultados locales en r2 y logs/race3.
 - Verificación de datos independiente del navegador en curso. qa/global-edition.mjs y pipeline.validation.world contrastaron los 12.567.011 registros, sus 424.565.217 celdas y totales de 143.384.347 detecciones. pipeline.validation.dossiers leyó los 90.027 grupos completos, 805.785 claves locales contando alias y 88.506 vínculos. Se mantuvieron las 86.126 relaciones candidatas como tales. Los validadores no escriben en la edición.
+
+### Vecinos y ubicación cartográfica
+
+- R4. En escritorio y móvil se pasó desde Losse a effis-288821 sin las dos fuentes de elevación y después a effis-19922 con la red restaurada. Se conservó el mapa y todas las teselas visibles de relieve volvieron a tener datos. Pasaron 18 ejecuciones de ortho-loading, nueve por dispositivo, con movimiento y reintentos. Evidencias en logs/r4-0 y logs/r4-1.
+- R5. El centro de una envolvente podía caer en un hueco o entre islas. La primera prueba en qa/anchors.mjs falla en el centro de un hueco. En 744 de 647.742 geometrías regionales, la coordenada de catálogo tampoco está en la geometría representada. El punto de selección y las etiquetas usan ahora el tramo interior de una recta que corta la pieza mayor cuando el punto original resulta inadecuado. No se altera la coordenada publicada. pipeline.validation.regional compara contra GIS y comprueba con GEOS el punto de dibujo y cada polígono. Pasan las 684.865 filas, 46.242 correcciones, 811 contornos recuperados sobre el índice original. Una primera implementación falló en la diagonal de au-v4-20287 por precisión decimal. Se exige margen alrededor del punto.
+- R6. En la muestra inicial aparece una clase nueva de mapas vacíos con geometría cargada. El polígono de ca-NFDB_poly_1972to2020_20250630-41036 proyecta menos de un píxel. Corrección de escala pendiente en fase 4. La fase 5 debe resolver también la colisión del aviso y la leyenda a 768 px en 21426396.
