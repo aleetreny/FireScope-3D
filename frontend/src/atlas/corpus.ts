@@ -137,6 +137,17 @@ function init() {
 // Opening a map selection should reuse the worker reply, including large MODIS cell
 // arrays. Keep only the last selection. A partial result must be retried next time.
 let lastRecord: { key: string; year?: number; job: Promise<Entry | null> } | undefined
+// Hand the first request to Atlas exactly once. Even a missing record or a
+// partial reply may arrive before the app mounts. Neither is cached for retries.
+let opening: typeof lastRecord
+export function primeCase(key: string, year?: number) {
+  opening = { key, year, job: record(key, year) }
+}
+function openCase(key: string, year?: number) {
+  const first = opening
+  opening = undefined
+  return first && first.key === key && first.year === year ? first.job : record(key, year)
+}
 function selectYear(year?: number) {
   if (lastRecord && /^\d+$/.test(lastRecord.key) && lastRecord.year !== year) lastRecord = undefined
 }
@@ -177,6 +188,7 @@ export const corpus = {
   },
   entry: (ref: number) => ask<Entry | null>({ type: 'entry', ref }),
   record,
+  openCase,
   cell: (year: number, cell: number) => {
     selectYear(year)
     return ask<[number, number, number] | null>({ type: 'cell', year, cell })

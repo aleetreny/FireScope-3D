@@ -6,7 +6,6 @@ export const visiblePhoto = (state: PhotoState) => state === 'ok' || state === '
 interface Options {
   minZoom?: number
   inView?: () => boolean
-  deferDetail?: boolean
   status: (state: PhotoState) => void
 }
 
@@ -118,12 +117,6 @@ export function stagePhoto(map: MLMap, id: string, options: Options) {
   // level across the terrain instead of changing colour towards the horizon.
   map.setSourceTileLodParams(1, wms ? 1 : 3, overview)
   let enabled = false, opacity = 1
-  let defer = !!options.deferDetail
-  const startup = defer ? window.setTimeout(() => {
-    defer = false
-    dirty = true
-    map.triggerRepaint()
-  }, 1400) : 0
   let firstChoice = 0
   let preparing = false
   let state: PhotoState = 'off'
@@ -198,7 +191,7 @@ export function stagePhoto(map: MLMap, id: string, options: Options) {
     // Put the overview into MapLibre's bounded request queue FIRST. Otherwise
     // a hundred high-DPI requests can block the six tiles needed to show it.
     const low = coverage(map, overview)
-    if (!defer && !detailed && !map.isMoving() && map.getSource(overview)?.loaded() && (!preparing || low !== 'pending')) {
+    if (!detailed && !map.isMoving() && map.getSource(overview)?.loaded() && (!preparing || low !== 'pending')) {
       clearTimeout(firstChoice)
       preparing = false
       detailed = true
@@ -255,14 +248,11 @@ export function stagePhoto(map: MLMap, id: string, options: Options) {
       if (changed) reveal(coarse, fine, true)
     },
     reset() {
-      clearTimeout(startup)
-      defer = false
       detailed = false
       reveal(false, false)
       sync()
     },
     destroy() {
-      clearTimeout(startup)
       clearTimeout(firstChoice)
       window.removeEventListener('online', online)
       map.off('error', failed)

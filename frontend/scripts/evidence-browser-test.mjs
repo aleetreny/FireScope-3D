@@ -658,7 +658,7 @@ async function test(width, height, lang, example) {
 const watchdog = setTimeout(() => {
   console.error('Evidence browser checks timed out')
   process.exit(1)
-}, (software ? 25 : 10) * 60 * 1000)
+}, Number(process.env.EVIDENCE_BUDGET) || (software ? 25 : 10) * 60 * 1000)
 watchdog.unref()
 let failure
 try {

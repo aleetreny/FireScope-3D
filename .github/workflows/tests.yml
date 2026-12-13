@@ -55,6 +55,7 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - run: npx tsc -b
       - run: npm run lint
+      - run: node --test scripts/terrain-transport-test.mjs
       - run: SCENE_SEARCH_OFFLINE=1 node scripts/scene-search-test.mjs
 
   distribution:

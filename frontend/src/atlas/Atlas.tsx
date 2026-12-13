@@ -104,7 +104,7 @@ export default function Atlas() {
 
   // one map for the whole session
   useEffect(() => {
-    const e = new Engine(host.current!, base, camera(q))
+    const e = new Engine(host.current!, base, camera(q), !!caseId)
     e.onStatus = setStatus
     setEngine(e)
     ;(window as unknown as { __atlas: Engine }).__atlas = e
@@ -118,6 +118,9 @@ export default function Atlas() {
       e.destroy()
     }
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (mapReady && !caseId) engine?.startView()
+  }, [mapReady, caseId, engine])
   useEffect(() => {
     if (ready) engine?.setBase(base)
   }, [ready, base, engine])
@@ -209,7 +212,7 @@ export default function Atlas() {
     let alive = true
     setRow({ id: caseId })
     corpus
-      .record(caseId, caseYear)
+      .openCase(caseId, caseYear)
       .then((entry) => alive && setRow(entry ? { id: caseId, entry } : { id: caseId, error: 'This record is absent from the atlas.' }))
       .catch((e) => alive && setRow({ id: caseId, error: e.message }))
     return () => {

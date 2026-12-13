@@ -19,7 +19,8 @@ jobs:
 
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 100
+    # Two complete Chrome runs and a separate multi-viewport evidence pass.
+    timeout-minutes: 195
     env:
       # Avoid animating long camera flights in SwiftShader. Replay, playback,
       # terrain, controls and the full set of assertions still run.
@@ -27,7 +28,10 @@ jobs:
       # The Linux runner uses software WebGL. Keep the CSS viewport and
       # mobile pixel density, but rasterize desktop at half density.
       ATLAS_SOFTWARE_GL: '1'
-      ATLAS_BUDGET: '1560000'
+      # SwiftShader took 25 min just to reach Vision. Keep per-action deadlines,
+      # giving the remaining clocks, comparison and lab checks room to finish.
+      ATLAS_BUDGET: '2700000'
+      EVIDENCE_BUDGET: '4500000'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -68,7 +72,7 @@ jobs:
           FIRELINE_DIST=frontend/dist python -m unittest pipeline.analogs.test_build pipeline.two_clocks.test_build
       - name: Exercise full local build
         working-directory: frontend
-        timeout-minutes: 30
+        timeout-minutes: 52
         env:
           ATLAS_OFFLINE: '1'
         run: |
@@ -93,7 +97,7 @@ jobs:
           node infra/browser.mjs "$base"
       - name: Recompile with the verified base and repeat browser checks
         working-directory: frontend
-        timeout-minutes: 30
+        timeout-minutes: 52
         env:
           ATLAS_OFFLINE: '1'
         run: |

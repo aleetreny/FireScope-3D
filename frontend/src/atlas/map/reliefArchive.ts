@@ -1,4 +1,4 @@
-// A contiguous byte range from the pinned relief edition, only after both live DEMs fail.
+// A contiguous byte range from the pinned relief edition, when both live DEMs fail or stall.
 import { terrainWindow } from './terrarium'
 import { assetUrl } from '../../lib/edition'
 
@@ -6,7 +6,7 @@ type Directory = {tiles:Record<string,[number,number,string]>}
 let directory:Promise<Directory>|undefined
 const tiles=new Map<string,Promise<Blob>>()
 function load() {
-  if(!directory) directory=fetch(assetUrl('atlas/v2/relief/index.json')).then(async r=>{
+  if(!directory) directory=fetch(assetUrl('atlas/v2/relief/index.json'),{signal:AbortSignal.timeout(6000)}).then(async r=>{
     if(!r.ok) throw new Error('Cannot load the relief directory')
     return await r.json() as Directory
   }).catch(e=>{directory=undefined;throw e})
@@ -14,7 +14,7 @@ function load() {
 }
 async function range([start,length,hash]:[number,number,string]) {
   const end=start+length-1
-  const r=await fetch(assetUrl('atlas/v2/relief/tiles.bin'),{headers:{Range:'bytes='+start+'-'+end}})
+  const r=await fetch(assetUrl('atlas/v2/relief/tiles.bin'),{signal:AbortSignal.timeout(6000),headers:{Range:'bytes='+start+'-'+end}})
   if(r.status!==206 || !r.headers.get('content-range')?.startsWith('bytes '+start+'-'+end+'/')){
     await r.body?.cancel()
     throw Error('Elevation range unavailable')

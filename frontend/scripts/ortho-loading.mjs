@@ -1,7 +1,7 @@
 // Chrome regression check from frontend. Symlink atlas, incidents and models
 // from the matching fixed QA mirror into ../data/cache/ortho (read only).
 // BUILD=1 REGION=FR,ES,PT,US,IT node scripts/ortho-loading.mjs
-// PHONE=1 MODE=slow,stall,partial,both,down,move node scripts/ortho-loading.mjs
+// PHONE=1 MODE=slow,stall,partial,both,down,move,dem node scripts/ortho-loading.mjs
 // To measure an older build set BASELINE=1 ORTHO_DIST=... RUN=before.
 import assert from 'node:assert/strict'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
@@ -56,7 +56,7 @@ function mirror(route, u) {
 function fixtures() {
   const canvas = document.createElement('canvas')
   const c = canvas.getContext('2d')
-  return ['#11a540', '#d42ccc', '#388ada', '#809400'].map((color, i) => {
+  return ['#11a540', '#d42ccc', '#388ada', '#809400', '#80c800'].map((color, i) => {
     canvas.width = canvas.height = i === 3 ? 512 : 256
     c.fillStyle = color
     c.fillRect(0, 0, canvas.width, canvas.height)
@@ -136,11 +136,17 @@ async function run(browser, cc, mode) {
     if (live) return route.continue()
     const headers = { 'access-control-allow-origin': '*' }
     const reply = i => route.fulfill({ body: tiles[i], headers, contentType: 'image/png' })
-    if (hostname === 'tiles.mapterhorn.com') return reply(3)
+    if (hostname === 'tiles.mapterhorn.com') {
+      if (mode === 'dem') return // hold the native tile until the viewer cancels
+      return reply(3)
+    }
+    if (mode === 'dem' && hostname === 's3.amazonaws.com') return reply(4)
     if (hostname === 'tiles.maps.eox.at') return reply(0)
     if (hostname !== host || cc !== 'FR') return route.abort()
     const z = +p.get('TILEMATRIX'), x = +p.get('TILECOL'), y = +p.get('TILEROW')
-    const center = z === 15 && x === 16383 && y === 11907
+    // Target the same ground point even when the pitched, high-DPI camera
+    // selects a different tile level for the centre of Losse.
+    const center = z >= 14 && x === Math.floor(32766.27 * 2 ** (z - 16)) && y === Math.floor(23815.37 * 2 ** (z - 16))
     const both = mode === 'both' && ((z <= 13 && x === 2 ** (z - 1) && y === (2976 >> (13 - z))) || center)
     if (both || (mode === 'down' && !online) || (mode === 'partial' && center)) return route.fulfill({ status: both ? 403 : 503, headers })
     if (mode === 'stall' && center && !stalled) {
@@ -164,6 +170,8 @@ async function run(browser, cc, mode) {
       const m = window.__atlas.map
       return { at: Math.round(performance.now()), z: m.getZoom(), pitch: m.getPitch(), center: m.getCenter().toArray() }
     })
+    if (mobile && cc === 'FR' && !before)
+      assert.ok(report.view.z > 12.5, 'Losse fitted to the stale loading-panel height')
     if (cc === 'US' && report.view.z < 11.5) {
       await page.waitForTimeout(550)
       // A large fire is framed below the aerial hand-over on first open.
@@ -191,6 +199,10 @@ async function run(browser, cc, mode) {
         report.timeout = true
       })
     }
+    if (mode === 'dem') await page.waitForFunction(() => {
+      const m = window.__atlas.map
+      return m.terrain?.getDrawnElevationForLngLat(m.getCenter(), true) > 300
+    })
     await page.waitForTimeout(400)
     await snap('final')
     const result = await page.evaluate(() => {
@@ -216,7 +228,16 @@ async function run(browser, cc, mode) {
     assert.deepEqual(issues, [])
     assert.ok(result.terrain > 0, 'No DEM')
     if (before) return
+    const heights = requests.filter(r => new URL(r.url).hostname === 'tiles.mapterhorn.com')
+    assert.ok(heights.length && heights.every(r => Number(new URL(r.url).pathname.split('/')[1]) > 2), 'Unexpected globe DEM')
+    assert.ok(!requests.some(r => /s2cloudless_3857\/default\/g\/[0-2]\//.test(r.url)), 'Unexpected globe mosaic')
     if (!live) {
+      if (mode === 'dem') {
+        const backup = requests.find(r => new URL(r.url).hostname === 's3.amazonaws.com')
+        const lag = backup?.at - heights[0].at
+        assert.ok(lag >= 1500 && lag < 4000, 'Slow DEM backup launched after ' + lag + ' ms')
+        assert.ok(Math.abs(result.terrain - 320) < 0.01, 'Expected 200 m with 1.6× exaggeration')
+      } else assert.equal(counts['s3.amazonaws.com'], 0)
       if (mode !== 'both') assert.equal(partial.length, 0, 'An incomplete frame was exposed')
       assert.equal(report.mixed, 0, 'A checkerboard was visible in WebGL pixels')
     }

@@ -122,12 +122,25 @@ export class Engine {
   private pnoa?: ReturnType<typeof stagePhoto>
   private photoOpacity = { sat: 1, pnoa: 1 }
   private caseVis: Partial<Record<CaseLayer, boolean>> = {}
+  private viewStarted = false
+  private deferredLayers: string[] = []
 
-  constructor(container: HTMLElement, base: Base, camera?: { center: [number, number]; zoom: number; pitch?: number; bearing?: number }) {
+  constructor(container: HTMLElement, base: Base, camera?: { center: [number, number]; zoom: number; pitch?: number; bearing?: number }, directCase = false) {
     this.base = base
+    const style = buildStyle(base)
+    if (directCase) {
+      // Load the style and source metadata, but don't queue tiles covering the
+      // entire globe (or the previous explorer camera in ?at) behind the loader.
+      for (const layer of style.layers) {
+        if (!('source' in layer) || (layer.source !== 'omt' && layer.source !== 'hs')) continue
+        if (layer.layout?.visibility === 'none') continue
+        this.deferredLayers.push(layer.id)
+        layer.layout = { ...layer.layout, visibility: 'none' }
+      }
+    }
     this.map = new MLMap({
       container,
-      style: buildStyle(base),
+      style,
       transformRequest: url => mosaicRequest(url) ?? photoRequest(url),
       center: camera?.center ?? [4, 33],
       zoom: camera?.zoom ?? 1.55,
@@ -153,7 +166,6 @@ export class Engine {
       const start = () => {
         if (map.getLayer('replay-point')) return
         this.satellite = stagePhoto(map, 'sat', {
-          deferDetail: new URLSearchParams(location.search).has('case'),
           status: (s) => {
             this.photoStatus('sat', s)
             if (visiblePhoto(s)) this.mark('sat', true)
@@ -168,11 +180,10 @@ export class Engine {
             setOrtho(visiblePhoto(s) ? 'on' : s === 'failed' ? 'failed' : 'off')
           },
         })
-        this.syncPhotos()
         this.addCorpusLayers()
         this.addSelectionLayers()
         this.addCaseLayers()
-        map.setTerrain({ source: 'dem', exaggeration: this.exaggeration })
+        if (!directCase) this.startView()
         resolve()
       }
       if (map.isStyleLoaded()) start()
@@ -195,8 +206,6 @@ export class Engine {
       if (id && id !== 'sat') this.mark(id, false)
       else if (/glyph|font|pbf/i.test(String(e.error?.message))) this.mark('omt', false)
     })
-    // A service that never answers counts as unavailable after a while of the map drawing in a visible tab
-    this.ready.then(() => this.watchServices())
     map.on('click', (e) => this.click(e))
     map.on('mousemove', (e) => this.hover(e))
     map.on('mouseout', () => {
@@ -205,6 +214,21 @@ export class Engine {
     })
     map.on('movestart', () => this.onMove?.(true))
     map.on('moveend', () => this.onMove?.(false))
+  }
+
+  /** The first real camera, or the explorer if a deep link is cancelled.
+   * Service timeouts start here, never during the record lookup. */
+  startView() {
+    if (this.viewStarted) return
+    // The loading and case panels can change the grid before MapLibre's
+    // ResizeObserver runs. Fit against the current stage, not its old height.
+    if (this.deferredLayers.length) this.map.resize()
+    this.viewStarted = true
+    for (const id of this.deferredLayers) this.map.setLayoutProperty(id, 'visibility', 'visible')
+    this.deferredLayers = []
+    this.setBase(this.base)
+    this.setExaggeration(this.exaggeration)
+    this.watchServices()
   }
 
   /** Falls back from the services that sent nothing within 14 s of drawing. The clock starts once the style is in and
@@ -269,6 +293,7 @@ export class Engine {
     return w < E && e > W && s < N && n > S && spainInBox([w, s, e, n])
   }
   private syncPhotos() {
+    if (!this.viewStarted) return
     const satellite = this.base === 'satellite'
     this.satellite?.set(satellite && this.caseVis.sat !== false, this.photoOpacity.sat)
     this.pnoa?.set(satellite && this.caseVis.pnoa !== false, this.photoOpacity.pnoa)
@@ -355,6 +380,7 @@ export class Engine {
 
   setBase(base: Base) {
     this.base = base
+    if (!this.viewStarted) return
     const map = this.map
     for (const id of modeLayers) if (id !== 'sat' && id !== 'pnoa' && map.getLayer(id)) map.setLayoutProperty(id, 'visibility', isBaseLayer(id, base) ? 'visible' : 'none')
     for (const [id, prop, value] of basePaint(base)) if (map.getLayer(id)) map.setPaintProperty(id, prop as never, value as never)
@@ -524,6 +550,7 @@ export class Engine {
     return { top: t, right: r, bottom: b, left: l }
   }
   flyToBox(box: Box, opts: { pitch?: number; bearing?: number; maxZoom?: number; duration?: number; extra?: number; focus?: boolean } = {}) {
+    this.startView()
     const [w, s, e, n] = box
     const map = this.map
     map.off('moveend', this.settle)
@@ -952,7 +979,11 @@ export class Engine {
   }
   setExaggeration(x: number) {
     this.exaggeration = x
-    if (this.status.terrain !== 'off') this.map.setTerrain(x > 0 ? { source: 'dem', exaggeration: x } : null)
+    if (!this.viewStarted || this.status.terrain === 'off') return
+    // setTerrain destroys the existing terrain, including its drawn coverage.
+    // Mounting the controls must not rebuild an identical terrain a second time.
+    if ((this.map.getTerrain()?.exaggeration ?? 0) !== x)
+      this.map.setTerrain(x > 0 ? { source: 'dem', exaggeration: x } : null)
   }
   orbit(on: boolean) {
     this.stopOrbit()

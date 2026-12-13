@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import './index.css';
 import { lazy, Suspense } from 'react';
+import { primeCase } from './atlas/corpus';
 
 const params = new URLSearchParams(location.search);
 if (params.get('case') === 'larouco-2025-08' && params.get('tool') === 'twoClocks' && !params.has('incident')) {
@@ -14,6 +15,13 @@ if (alias && !params.has('incident') && ['pinhao-2019-03-01', 'larouco-2025-08']
   history.replaceState(null, '', '?' + params.toString() + location.hash)
 }
 const replay = ['incident','nointro','tour','mode','t','sat','view','cam','panel','unit','scn','ev','gt'].some(k=>params.has(k));
+// Let the record, the case controls and WebGL start in parallel on a deep link.
+// The globe and the standalone replays don't fetch any case assets here.
+if (!replay && alias) {
+  const year = params.get('atlas') === 'world' && Number(params.get('year')) || Number(params.get('gy')) || undefined
+  primeCase(alias, year)
+  void import('./atlas/Case').catch(() => { /* React.lazy handles a failed import. */ })
+}
 const App = lazy(() => replay ? import('./App') : import('./atlas/Atlas'));
 
 createRoot(document.getElementById('root')!).render(<Suspense fallback={<div role="status" style={{padding:24}}>Loading Fireline Atlas…</div>}><App /></Suspense>);
