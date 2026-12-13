@@ -4,7 +4,7 @@ import { annualCount, DATED, HEAT, prepareEvidence, studyFlags } from './evidenc
 // and answers list, search and record queries. Every answer refers to records by a numeric ref.
 import Supercluster from 'supercluster'
 import { annualEvent, completeEvent, qualityAt } from './globfireArchive'
-import { dayCodes } from './capabilities'
+import { capabilities, dayCodes } from './capabilities'
 import {
   effisEntry,
   europeanIndex,
@@ -173,7 +173,7 @@ function rebuildReplays() {
   // Dated sequences first: they lead the map and the list.
   const replay = table(researchRows.length + incidentRows.length + goferRows.length)
   researchRows.forEach((r, i) => {
-    if (r.steps > 1) push(replay, ref(SRC.research, i), r.lon, r.lat, r.ha, +r.start.slice(0, 4), 1e12 + r.steps * 1e9 + r.ha, r.country)
+    if (capabilities(r).mode==='sequence') push(replay, ref(SRC.research, i), r.lon, r.lat, r.ha, +r.start.slice(0, 4), 1e12 + r.steps * 1e9 + r.ha, r.country)
   })
   incidentRows.forEach((r, i) => push(replay, ref(SRC.incident, i), r.lon, r.lat, r.ha, +r.start.slice(0, 4), 2e12 + r.ha, r.country))
   goferRows.forEach((r, i) => push(replay, ref(SRC.gofer, i), r.lon, r.lat, r.ha, +r.start.slice(0, 4), 1.5e12 + r.ha, r.country))
@@ -184,7 +184,7 @@ function rebuildReplays() {
 function rebuildScars() {
   const scar = table(researchRows.length + effisRows.length + spainRows.length)
   researchRows.forEach((r, i) => {
-    if (r.steps <= 1) push(scar, ref(SRC.research, i), r.lon, r.lat, r.ha, +r.start.slice(0, 4), r.ha, r.country)
+    if (capabilities(r).mode!=='sequence') push(scar, ref(SRC.research, i), r.lon, r.lat, r.ha, +r.start.slice(0, 4), r.ha, r.country)
   })
   effisRows.forEach((r, i) => push(scar, ref(SRC.effis, i), r[7], r[8], r[6], +r[4].slice(0, 4), r[6], r[1]))
   spainRows.forEach((r, i) => push(scar, ref(SRC.spain, i), r.lon, r.lat, r.ha, +r.start.slice(0, 4) || 0, r.ha + (r.report ? 1e9 : 0), 'ES'))
@@ -252,7 +252,7 @@ function matchesEvidence(r: number) {
     }
   } else if (src === SRC.research) {
     const row = researchRows[i]
-    flags = studyFlags(row.id) | (row.steps > 1 ? DATED : 0)
+    flags = studyFlags(row.id) | (capabilities(row).mode==='sequence' ? DATED : 0)
   } else if (src === SRC.gofer) flags = studyFlags(goferRows[i].id)
   else if (src === SRC.incident) flags = DATED | (incidentRows[i].source.includes('FIRMS') ? HEAT : 0)
   return (flags & required) === required
@@ -437,7 +437,7 @@ async function search(q: string, layers?: LayerId[], limit = 28): Promise<ListRo
     const starts = t.startsWith(keys[0]) ? 2 : 0
     rawHits.push({ r, layer, score: weight + starts + exactId })
   }
-  researchRows.forEach((e, i) => add(ref(SRC.research, i), e.steps > 1 ? 'replay' : 'scar', e.id, [e.name, e.id, e.source, e.tags?.join(' '), e.start.slice(0, 4), e.country].join(' '), 10 + (e.steps > 1 ? 5 : 0)))
+  researchRows.forEach((e, i) => add(ref(SRC.research, i), capabilities(e).mode==='sequence' ? 'replay' : 'scar', e.id, [e.name, e.id, e.source, e.tags?.join(' '), e.start.slice(0, 4), e.country].join(' '), 10 + (capabilities(e).mode==='sequence' ? 5 : 0)))
   incidentRows.forEach((e, i) => add(ref(SRC.incident, i), 'replay', e.id, [e.name, e.id, e.location, 'replay 3d'].join(' '), 20))
   goferRows.forEach((e, i) => add(ref(SRC.gofer, i), 'replay', e.id, [e.name, e.id, e.location, e.source, 'hourly usa united states', e.start.slice(0, 4)].join(' '), 16))
   spainRows.forEach((e, i) => add(ref(SRC.spain, i), 'scar', e.id, [e.name, e.id, e.source, e.tags?.join(' '), e.start.slice(0, 4)].join(' '), 4 + (e.report ? 2 : 0)))

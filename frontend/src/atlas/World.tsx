@@ -1,5 +1,5 @@
 import type { Locale } from '../contracts/atlasV2'
-import { capabilities, recordLabel } from './capabilities'
+import { capabilities, opensDirectly, recordLabel } from './capabilities'
 import { LoadNotice } from './LoadNotice'
 import { evidenceMask } from './evidence'
 import { EvidenceFilters } from './EvidenceFilters'
@@ -246,7 +246,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
       corpus.entry(p.ref).then((row) => {
         if (!row) return
         const worldYr = row.collection === 'world' ? row.year : undefined
-        if (row.incident || row.steps > 1) open({ id: row.id, incident: row.incident, steps: row.steps, year: worldYr, lon: row.lon, lat: row.lat })
+        if (opensDirectly(row)) open({ id: row.id, incident: row.incident, steps: row.steps, year: worldYr, lon: row.lon, lat: row.lat })
         else go(worldYr ? { pick: row.id, gy: String(worldYr) } : { pick: row.id })
       })
     }
@@ -310,7 +310,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
   }
   const openRow = (r: ListRow) => {
     const worldYr = r.collection === 'world' ? r.year : undefined
-    if (r.incident || r.steps > 1) open({ id: r.id, incident: r.incident, steps: r.steps, year: worldYr })
+    if (opensDirectly(r)) open({ id: r.id, incident: r.incident, steps: r.steps, year: worldYr })
     else if (!Number.isFinite(r.lon) || !Number.isFinite(r.lat)) open({ id: r.id, steps: r.steps, year: worldYr })
     else go(worldYr ? { pick: r.id, gy: String(worldYr) } : { pick: r.id })
   }
@@ -482,14 +482,14 @@ function Bench({ go }: { go: Go }) {
 }
 
 function Row({ r, onOpen, engine, locale }: { locale: Locale; r: ListRow; onOpen: (r: ListRow) => void; engine: Engine }) {
-  const replay = r.incident || r.steps > 1
+  const replay = capabilities(r).mode==='sequence'
   const hasPos = Number.isFinite(r.lon) && Number.isFinite(r.lat)
   return (
     <button
       className={'fa-row ' + r.layer}
       role="listitem"
       onClick={() => onOpen(r)}
-      onMouseEnter={() => hasPos && engine.highlight([r.lon, r.lat], r.steps > 1 || r.incident ? 9 : 5)}
+      onMouseEnter={() => hasPos && engine.highlight([r.lon, r.lat], replay ? 9 : 5)}
       onMouseLeave={() => engine.highlight(null)}
       onFocus={() => hasPos && engine.highlight([r.lon, r.lat], 6)}
       onBlur={() => engine.highlight(null)}

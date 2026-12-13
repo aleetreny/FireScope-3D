@@ -134,3 +134,31 @@ class Asset(TypedDict):
 class AssetManifest(TypedDict):
     schema: Literal["fireline/2"]
     assets: list[Asset]
+
+# Runtime interpretation of an edition, independent from the 14 archival sections.
+RecordMode = Literal["unlocated", "point", "perimeter", "sequence"]
+SequenceKind = Literal["day", "hour", "map", "video"]
+EvidenceOrigin = Literal["unknown", "not_applicable", "absent", "zero", "available"]
+Transfer = Literal["idle", "pending", "partial", "error", "available"]
+
+
+def evidence(origin: EvidenceOrigin, transfer: Transfer, visible: bool = False) -> dict:
+    status = origin
+    if origin not in ("absent", "not_applicable") and transfer != "idle":
+        status = "zero" if transfer == "available" and origin == "zero" else transfer
+    return dict(origin=origin, transfer=transfer, status=status,
+                visible=visible and status in ("available", "partial", "zero"))
+
+
+def capabilities(*, lon, lat, collection, steps, burnDays=None, videoFrames=False, issues=()):
+    """Expected presentation given published evidence and recoverable gaps."""
+    native = collection == "world"
+    count = (burnDays or 0) if native else steps
+    incomplete = bool(set(issues).intersection({"outline", "days"}))
+    result = dict(incomplete=incomplete, count=count)
+    if lon is None or lat is None or not (-180 <= lon <= 180 and -90 <= lat <= 90):
+        return dict(result, mode="unlocated", count=0)
+    if count > 1:
+        seq = "day" if native else "hour" if collection == "gofer" else "video" if videoFrames else "map"
+        return dict(result, mode="sequence", sequence=seq)
+    return dict(result, mode="perimeter" if native or steps or incomplete else "point")

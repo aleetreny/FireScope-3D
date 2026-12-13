@@ -1,4 +1,5 @@
-import { capabilities, dayCodes, recordLabel } from './capabilities'
+import { useFootprintLocator } from './map/useFootprintLocator'
+import { capabilities, recordLabel } from './capabilities'
 import { LoadNotice } from './LoadNotice'
 // An opened record. The globe's camera flies down onto real terrain and the cream dashboard of the
 // original replays wraps it: timeline, charts, key events, layers, analysis and evidence.
@@ -12,22 +13,19 @@ import { downloadCsv, useDismiss } from '../lib/ui'
 import { Credits, type Go } from './Atlas'
 import { nearDateLineGap } from './map/mosaic'
 import { isoInstant, parseInstant } from '../modules/twoClocks/clock'
-import ourenseDeliveries from './ourense-delivery.json'
+import { loadGeometry, assemble, activeTimes, onAxis, stepAt, type Data } from './caseData'
 import { corpus } from './corpus'
 import { dailySeries, EDITION_URL, METHODS_URL, workedCase } from './daily'
 import {
   caseExtras,
   area,
   benchmark,
-  bounds,
   country,
   dataUrl,
   EFFIS_COVER,
   effisSceneUrl,
   firmsSats,
   getStudy,
-  gofer,
-  goferStudy,
   goferThermal,
   goferUrl,
   haShort,
@@ -45,15 +43,12 @@ import {
   type EffisProfile,
   type EffisScene,
   type Entry,
-  type LabFlags,
   type Point,
-  type Spectral,
   type Step,
 } from './data'
 import { RAMP, type CaseHover, type CaseLayer, type Engine, type Hotspot, type ImageId } from './map/engine'
 import { anchor, centroid, compass, growthBearing, head, perimeterKm } from './map/geo'
 import { padBox, RingsField } from './map/firefx'
-import { buildMask, DayPainter, MaskPainter, type Painter } from './map/mask'
 import { inSpain } from './map/spain'
 import { colorize, coverColor, DNBR, feather, summits, type Summit } from './map/raster'
 import type { Base } from './map/style'
@@ -79,46 +74,6 @@ type LayerKey = 'terrain' | 'sat' | 'pnoa' | 'hills' | 'surface' | 'after' | 'sc
 interface Layer {
   on: boolean
   opacity: number
-}
-interface Data {
-  entry: Entry
-  steps: Step[]
-  undated?: { ha: number; rings: Point[][] }
-  notes?: string
-  context?: Context
-  flags: LabFlags
-  analysis?: Analysis
-  spectral?: Spectral
-  /** box of every lab raster and of the context DEM */
-  box?: Box
-  frame: Box
-  times: number[]
-  delivered?: number[]
-  /** On the delivery axis, keep the original study intact for analysis tools and stable links. */
-  captured?: Data
-  order?: number[]
-  start: number
-  end: number
-  origin: number
-  hotspots: Hotspot[]
-  /** when the replay has more than one dated map */
-  dated: boolean
-  /** what one step is: a source map, one hour of a reconstruction or one MODIS burn day */
-  unit: 'map' | 'hour' | 'day'
-  /** hourly reconstructions and daily chronologies: the extent is a bitmap painted in the browser */
-  painter?: Painter
-  /** areas per step are shares of the recorded area (cell fractions), not measured outlines */
-  approx?: boolean
-  /** daily chronologies: cells outside the chronology */
-  undatedCells?: { conflicting: number; unobserved: number; ha: number }
-  /** GlobFire: FIRMS days inside the perimeter (see Entry.signals) */
-  signals?: NonNullable<Entry['signals']>
-  /** label positions per step when the steps have no outlines */
-  anchors?: (Point | undefined)[]
-  bearings?: (number | null)[]
-  /** EFFIS: the published profile of the burn scar, and a prepared Sentinel-2 pair */
-  profile?: EffisProfile
-  scene?: EffisScene
 }
 interface Compare {
   entry: Entry
@@ -204,29 +159,6 @@ const onSurface = (active: boolean) => set({finalSurface:active})
 const H = 3600000
 
 /** Index of the last map at or before `t`, or -1 before the first one. */
-function stepAt(times: number[], t: number) {
-  let lo = 0,
-    hi = times.length
-  while (lo < hi) {
-    const m = (lo + hi) >> 1
-    if (times[m] <= t) lo = m + 1
-    else hi = m
-  }
-  return lo - 1
-}
-const activeTimes = (d: Data, delivery: boolean) => (delivery && d.delivered ? d.delivered : d.times)
-function onAxis(data: Data, delivery: boolean): Data {
-  const captured = data.captured ?? data
-  const dates = captured.delivered
-  if (!delivery || !dates) return captured
-  const order = dates.map((_, i) => i).sort((a, b) => dates[a] - dates[b] || a - b)
-  const times = order.map(i => dates[i])
-  return {
-    ...captured, captured, order, times, delivered: times,
-    steps: order.map(i => captured.steps[i]),
-    analysis: captured.analysis && { ...captured.analysis, steps: order.map(i => captured.analysis!.steps[i]) },
-  }
-}
 function switchAxis(delivery: boolean) {
   const s = useCase.getState()
   if (!s.data || delivery === s.delivery) return
@@ -285,7 +217,7 @@ const hm = (ms: number) => {
 const stamp = (ms: number) => day(ms) + ' ' + hm(ms)
 /** A step time as the source states it: burn days have no time of day. */
 const shortSeries = (d: Data) => d.dated && d.end - d.start < H
-const droneFrames = (d: Data) => d.entry.collection === 'incident' && shortSeries(d)
+const droneFrames = (d: Data) => capabilities(d.entry).sequence==='video'
 const seconds = (ms: number) => ':' + pad2(new Date(ms).getUTCSeconds())
 const when2 = (d: Data, ms: number, locale:Locale='en') => day(ms,locale) + (d.unit === 'day' ? '' : ' '+hm(ms) + (shortSeries(d) ? seconds(ms) : ''))
 const utc = (d: Data) => (d.unit === 'day' ? '' : ' UTC')
@@ -391,46 +323,14 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
     if (initial.get('fx') === '1') setLayer('fx', { on: true })
     else if (initial.get('render') === 'measured' || initial.get('fx') === '0') set({ fxPreference:false })
     ;(async () => {
-      let steps: Step[] = []
-      let study: Awaited<ReturnType<typeof getStudy>> | undefined
-      let painter: Painter | undefined
-      let undatedCells: Data['undatedCells']
-      let hourly: Awaited<ReturnType<typeof goferStudy>> | undefined
-      const supplemental = ()=>caseExtras(entry,c.signal).catch(()=>undefined)
+      const supplemental = ()=>caseExtras(entry,c.signal).catch(error=>{
+        if(c.signal.aborted) return undefined
+        throw error
+      })
       const extras = entry.collection === 'gofer' ? undefined : supplemental()
-      const rec = entry.collection === 'gofer' ? entry.gofer ?? (await gofer()).find((r) => r.id === entry.id) : undefined
-      if (entry.collection === 'gofer') {
-        if (!rec) throw Error('This hourly reconstruction is not published in this release.')
-        hourly = await goferStudy(rec, c.signal)
-        painter = new MaskPainter(buildMask(hourly.steps, hourly.changes, rec.bbox, rec.width))
-        steps = hourly.steps.map((s) => ({ time: s.time, ha: s.ha, rings: [] }))
-      } else if (entry.steps || entry.file || entry.rings) {
-        study = await getStudy(entry, c.signal)
-        steps = study.steps
-        // The original, immutable case bundle stored delivery to whole seconds.
-        // Restore the source precision by product/version, never by array position.
-        if (entry.id === 'ourense') steps = steps.map(s => ({
-          ...s, delivered: ourenseDeliveries[s.source as keyof typeof ourenseDeliveries] ?? s.delivered,
-        }))
-      }
-      // GlobFire: a daily chronology when the MODIS cells carry at least two observed burn days
-      const ch = entry.collection === 'world' ? entry.chronicle : undefined
-      const codes = ch ? dayCodes(ch.d) : []
-      if (ch && codes.length >= 2) {
-        const days = new DayPainter(ch.xy, ch.d, codes, entry.lon)
-        const t0 = Date.parse(entry.start.slice(0, 10) + 'T00:00:00Z')
-        const total = ch.d.length
-        let cum = 0
-        steps = codes.map((v, i) => {
-          cum += days.counts[i]
-          return { time: new Date(t0 + v * 24 * H).toISOString(), ha: (entry.ha * cum) / total, rings: [] }
-        })
-        painter = days
-        const out = days.conflicting + days.unobserved
-        if (out) undatedCells = { conflicting: days.conflicting, unobserved: days.unobserved, ha: (entry.ha * out) / total }
-      }
-      if (c.signal.aborted) return
-      const b: Box = painter ? painter.extent : (bounds(steps) ?? entry.bbox ?? [entry.lon - 0.01, entry.lat - 0.01, entry.lon + 0.01, entry.lat + 0.01])
+      const primary=await loadGeometry(entry,c.signal)
+      if(c.signal.aborted)return
+      const {b, steps, study, rec, painter, hourly, undatedCells}=primary
       // Frame a direct link immediately. Start tile requests before lab metadata arrives.
       engine.setInsets({ top: 40, right: 0, bottom: currentLayout() === 'phone' ? 84 : 48, left: 0 })
       // A ten-metre mosaic enlarged 20× looks like a missing photograph.
@@ -442,74 +342,20 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
       const aerial = inSpain(entry.lon, entry.lat) || orthoRegionFor(entry)
       const nativeZoom = Math.log2(78271.52 * cosLat / Math.max(0.01, Math.min(2.5, spanM / 56)))
       const maxZoom = Math.min(small ? 17 : 15.2, aerial ? 17 : Math.max(12, nativeZoom))
-      const frame = () => engine.flyToBox(b, { focus: true, pitch: small ? 52 : 60, bearing: -12, maxZoom, duration: animate ? 450 : 0, extra: small ? 90 : 36 })
+      const frame = () => {
+        if(engine.restoredCase===entry.id){
+          engine.restoredCase=undefined
+          engine.startView()
+          return
+        }
+        engine.flyToBox(b, { focus: true, pitch: small ? 52 : 60, bearing: -12, maxZoom, duration: animate ? 450 : 0, extra: small ? 90 : 36 })
+      }
       const detail = entry.collection === 'europe'
       if (detail) frame()
       const extra = detail ? await extras : undefined
-      const flags = rec ? { imagery: !!hourly?.before } : extra?.flags ?? {}
-      const [an, sp] = rec
-        ? [
-            {
-              // composites give one date per tile: label them by the latest one
-              image: hourly?.before && !hourly.before.date && hourly.before.dates?.length ? { ...hourly.before, date: [...hourly.before.dates].sort().at(-1) } : hourly?.before,
-              steps: hourly!.steps.map((s) => ({ time: s.time, ha: s.ha, perimeterKm: s.perimeterKm ?? null, deltaHa: null, intervalH: null, meanSlopeDeg: null, meanElevationM: null, windKmh: null, windFromDeg: null, tempC: null, rhPct: null, rainMm: null })),
-              source: rec.source,
-            } as Analysis,
-            undefined,
-          ]
-        : [extra?.analysis, extra?.spectral]
-      if (c.signal.aborted) return
-      const context: Context | undefined = rec
-        ? { bbox: rec.bbox, weather: hourly?.weather ? { ...hourly.weather, url: hourly.weather.url ?? '' } : undefined, terrain: hourly?.terrain }
-        : study?.context
-      const times = steps.map((s) => Date.parse(s.time))
-      const delivered = steps.length > 1 && steps.every(s => s.delivered && Number.isFinite(parseInstant(s.delivered)))
-        ? steps.map(s => parseInstant(s.delivered!)) : undefined
-      const dated = steps.length > 1 && times.every(Number.isFinite)
-      const origin = dated ? times[0] : Date.parse(entry.start)
-      // satellite detections: hours from the first map; never shown before their acquisition time
-      const hotspots: Hotspot[] = (an?.thermal ?? study?.thermal ?? [])
-        .map(([time, lon, lat, frp, sensor]) => ({ time, lon, lat, frp: frp ?? 0, sensor, h: (Date.parse(time) - origin) / H }))
-        .filter((p) => Number.isFinite(p.h))
-      let start = dated ? times[0] : origin,
-        end = dated ? times[times.length - 1] : origin
-      if (dated && hotspots.length) {
-        const first = origin + Math.min(...hotspots.map((p) => p.h)) * H,
-          last = origin + Math.max(...hotspots.map((p) => p.h)) * H
-        start = Math.max(start - 72 * H, Math.min(start, first - H))
-        end = Math.min(end + 72 * H, Math.max(end, last + H))
-      }
-      if (delivered) {
-        start = Math.min(start, ...delivered)
-        end = Math.max(end, ...delivered)
-      }
-      const d: Data = {
-        entry,
-        steps,
-        undated: study?.undated,
-        notes: study?.notes,
-        context,
-        flags,
-        analysis: an,
-        spectral: sp,
-        box: context?.bbox,
-        frame: b,
-        times,
-        delivered,
-        start,
-        end,
-        origin,
-        hotspots,
-        dated,
-        unit: rec ? 'hour' : painter ? 'day' : 'map',
-        painter,
-        approx: !rec && !!painter,
-        undatedCells,
-        signals: entry.collection === 'world' ? entry.signals : undefined,
-        anchors: painter?.anchors,
-        bearings: painter?.bearings,
-
-      }
+      if(c.signal.aborted)return
+      const d=assemble(entry,primary,extra)
+      const {flags,context,spectral:sp,delivered,dated,times,hotspots,origin,end,start}=d
       // where to start: a step or time from the link, else the full record
       const stepParam = Number(initial.get('step'))
       const timeParam = parseInstant(initial.get('time') ?? '')
@@ -615,10 +461,11 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
     return () => {
       c.abort()
       for (const u of urls) URL.revokeObjectURL(u)
-      engine.setCase(null)
-      engine.select(null)
-      engine.setExaggeration(1.25)
-      engine.orbit(false)
+      if(!engine.retiring) {
+        engine.setCase(null)
+        engine.setExaggeration(1.25)
+        engine.orbit(false)
+      }
       useCase.setState(fresh(), true)
     }
   }, [entry, engine]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -941,6 +788,8 @@ function Stage({ engine, locale, reference, contrast, retry }: { retry?:()=>void
   const k = useCase((s) => s.k)
   const hover = useCase((s) => s.hover)
   const peaks = useCase((s) => s.peaks)
+  const locatorEnabled=useCase(s=>s.layers.scar.on || s.layers.front.on)
+  const locator=useFootprintLocator(engine,data,locatorEnabled)
   const labelsOn = useCase((s) => s.layers.labels.on)
   const compare = useCase((s) => s.compare)
   const images = useCase((s) => s.images)
@@ -1103,6 +952,7 @@ function Stage({ engine, locale, reference, contrast, retry }: { retry?:()=>void
       <Compass engine={engine} />
       {data && (
         <div className="banner fa-banner" data-record={data.entry.id} data-mode={capabilities(data.entry).mode}>
+          {locator && <span data-locator="scale" className="pill">{t('Ubicación · perímetro menor de 8 píxeles','Location · footprint under 8 pixels','Localização · perímetro inferior a 8 píxeis')}</span>}
           {retry && <LoadNotice issues={issues} locale={locale} retry={retryExtras ?? retry} />}
           {data.dated ? (
             <span className="pill">

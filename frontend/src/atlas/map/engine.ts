@@ -525,7 +525,7 @@ export class Engine {
   }
   showCorpus(on: boolean) {
     this.corpusOn = on
-    for (const l of this.map.getStyle().layers) if (/^(event|expanded|scar|replay)-/.test(l.id)) this.map.setLayoutProperty(l.id, 'visibility', on ? 'visible' : 'none')
+    for (const l of this.map.getStyle()?.layers ?? []) if (/^(event|expanded|scar|replay)-/.test(l.id)) this.map.setLayoutProperty(l.id, 'visibility', on ? 'visible' : 'none')
     if (!on) this.setHover(null)
   }
   private pickable() {
@@ -655,6 +655,9 @@ export class Engine {
     } else map.fitBounds([[w,s],[e,n]], options)
     if (opts.focus) this.fitAfterTerrain(box)
   }
+  // Consumed exactly once by the case that lost its renderer.
+  retiring = false
+  restoredCase?: string
   private stopFit?: () => void
   /** The first bounds calculation has neither the final panel height nor the
    * DEM. Recheck the projected footprint once they arrive. Never interrupt
@@ -663,10 +666,15 @@ export class Engine {
     const map = this.map
     let tries = 0
     let wait = 0
-    const stop = () => {
+    let deadline:number
+    const pause=()=>{
       clearTimeout(deadline)
       clearTimeout(wait)
+      wait=0
       map.off('render', check)
+    }
+    const stop = () => {
+      pause()
       map.off('movestart', moved)
       map.off('resize', resized)
       this.stopFit = undefined
@@ -674,7 +682,16 @@ export class Engine {
     // A layout resize synchronously emits movestart, resize, moveend.
     // Only cancel for actual navigation; the panel often resizes twice.
     let resizeEpoch = 0
-    const resized = () => { resizeEpoch++ }
+    const resized = () => {
+      resizeEpoch++
+      // A settled view may become too small long after the DEM arrived.
+      // Recheck only while the camera is automatically framing this case.
+      pause()
+      tries=0
+      deadline=window.setTimeout(pause,18000)
+      map.on('render', check)
+      map.triggerRepaint()
+    }
     const moved = (event: { type: string }) => {
       if ('atlasFit' in event) return
       const epoch = resizeEpoch
@@ -697,7 +714,7 @@ export class Engine {
           (pt.y - y) / Math.max(y - bottom - 16, y / 2),
           (y - pt.y) / Math.max(y - top - 12, y / 2))
       }
-      if (!Number.isFinite(ratio) || ratio <= 1.01 || tries++ >= 2) return stop()
+      if (!Number.isFinite(ratio) || ratio <= 1.01 || tries++ >= 4) return pause()
       map.easeTo({ zoom: map.getZoom() - Math.min(1, Math.log2(ratio) + 0.045),
         duration: reduced() ? 0 : 240 }, { atlasFit: true })
     }
@@ -706,7 +723,7 @@ export class Engine {
       if (map.terrain && (!map.isSourceLoaded('dem') || !map.style.tileManagers.dem?.getIds().length)) return
       wait = window.setTimeout(measure, 100)
     }
-    const deadline = setTimeout(stop, 18000)
+    deadline = window.setTimeout(pause, 18000)
     this.stopFit = stop
     map.on('movestart', moved)
     map.on('resize', resized)
@@ -1177,6 +1194,7 @@ export class Engine {
     return () => m.remove()
   }
   destroy() {
+    this.retiring = true
     this.stopFit?.()
     this.stopWatching?.()
     window.removeEventListener('online', this.retryTerrain)

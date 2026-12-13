@@ -134,6 +134,7 @@ export interface CaseToolsProps {
   profile?: EffisProfile
   spectral?: Spectral
   dossier?: Dossier
+  dossierState?: EvidenceStatus
   locale: Locale
   setLocale: (next: Locale) => void
   /** Currently decoded drapes, owned and revoked by the host case. */
@@ -157,4 +158,20 @@ export interface RecordEvidence {
   burnDays?: number
   videoFrames?: boolean
   issues?: Resource[]
+}
+
+export type EvidenceOrigin = 'unknown' | 'not_applicable' | 'absent' | 'zero' | 'available'
+export type Transfer = 'idle' | 'pending' | 'partial' | 'error' | 'available'
+export interface EvidenceDecision {
+  origin: EvidenceOrigin
+  transfer: Transfer
+  status: EvidenceStatus
+  visible: boolean
+}
+
+/** Runtime only. Transient retrieval and viewport state never rewrite archival facts. */
+export function evidence(origin: EvidenceOrigin, transfer: Transfer, visible = false): EvidenceDecision {
+  const status = origin === 'absent' || origin === 'not_applicable' || transfer === 'idle' ? origin
+    : transfer === 'available' ? (origin === 'zero' ? 'zero' : 'available') : transfer
+  return {origin, transfer, status, visible:visible && (status==='available'||status==='partial'||status==='zero')}
 }

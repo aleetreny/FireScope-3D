@@ -1,4 +1,4 @@
-import { capabilities,recordLabel } from './capabilities'
+import { capabilities, firmsEvidence, recordLabel } from './capabilities'
 // The record, the most informative observation and its limits, in the same panel.
 // All marks are calculated from observations already loaded by the case.
 import { useMemo } from 'react'
@@ -36,8 +36,9 @@ export function CaseBrief({series,locale,firms,passes,paired,thermal,onMap,onMin
   const title=!partial && steps.length===1 ? t('Un perímetro','One perimeter','Um perímetro') : recordLabel(entry,locale)
   const context:string[]=[]
   if (entry.collection==='effis' && firms!==undefined) {
-    if (firms===null) context.push(t('Sin cobertura FIRMS completa.', 'Incomplete FIRMS coverage.', 'Cobertura FIRMS incompleta.'))
-    else if (!firms.length) context.push(t('FIRMS sin detecciones en la ventana.', 'No FIRMS detections in the window.', 'Sem deteções FIRMS na janela.'))
+    const status=firmsEvidence(firms).status
+    if (status==="absent" || firms===null) context.push(t('Sin cobertura FIRMS completa.', 'Incomplete FIRMS coverage.', 'Cobertura FIRMS incompleta.'))
+    else if (status==="zero") context.push(t('FIRMS sin detecciones en la ventana.', 'No FIRMS detections in the window.', 'Sem deteções FIRMS na janela.'))
     else {
       const n=fmt(firms.reduce((sum,row)=>sum+row[1],0))
       context.push(n+t(' detecciones FIRMS',' FIRMS detections',' deteções FIRMS'))

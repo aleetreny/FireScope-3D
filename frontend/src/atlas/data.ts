@@ -8,7 +8,6 @@ export type Box = [number, number, number, number]
  * `gofer` the hourly California reconstructions of GOFER-Combined; `expanded` the on-demand regional archives. */
 export type Collection = 'europe' | 'spain' | 'effis' | 'world' | 'incident' | 'gofer' | 'expanded'
 /** How much a record can show: a dated sequence, one outline, or only a location. */
-export type Kind = 'replay' | 'perimeter' | 'point'
 export interface Step {
   time: string
   ha: number
@@ -420,7 +419,6 @@ export const range = (r: Entry, locale = 'en') =>
   !r.end || r.start.slice(0, 10) === r.end.slice(0, 10)
     ? when(r.start.slice(0, 10), locale)
     : when(r.start.slice(0, 10), locale) + ' – ' + when(r.end.slice(0, 10), locale)
-export const kindOf = (r: Entry): Kind => (r.incident || r.steps > 1 ? 'replay' : r.steps ? 'perimeter' : 'point')
 export const year = (r: Entry) => Number(r.start.slice(0, 4))
 
 export const folders = { europe: 'euro-atlas/', spain: 'spain-atlas/', world: 'global-atlas/' }

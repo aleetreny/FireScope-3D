@@ -1,6 +1,7 @@
 // Tools operate on the same selected case and map. Keep large dependencies out of the explorer bundle.
 import { Component, Suspense, lazy, useCallback, useMemo, type ComponentType, type ReactNode } from 'react'
 import type { CaseToolsProps, Locale, ToolId } from '../contracts/atlasV2'
+import { translate } from '../i18n/field'
 import { assetUrl } from '../lib/edition'
 import { useDossier } from '../modules/dossier/record'
 import { Icon } from '../components/Icon'
@@ -99,6 +100,17 @@ class ToolBoundary extends Component<{ children: ReactNode; locale: Locale }, { 
 }
 
 type Bound = Omit<CaseToolsProps, 'assetUrl' | 'setLocale' | 'dossier'> & { tool: ToolId }
+export function Retrieval({state,retry,locale}:{state:CaseToolsProps['dossierState'];retry:()=>void;locale:Locale}) {
+  const t=translate(locale)
+  return <div data-dossier-state={state} role="status">
+    {state==='pending' && <p className="section">{t('Comprobando fuentes adicionales…','Checking additional sources…','A verificar fontes adicionais…')}</p>}
+    {(state==='error'||state==='partial') && <div className="section fa-load-notice">
+      <span>{state==='error'?t('Expediente incompleto. Solo hay datos locales.','Incomplete record. Local data only.','Registo incompleto. Apenas dados locais.'):
+        t('Falta una fuente complementaria.','Supplementary source unavailable.','Falta uma fonte complementar.')}</span>
+      <button type="button" onClick={retry}>{t('Reintentar','Retry','Repetir')}</button></div>}
+  </div>
+}
+
 export function ToolBody({ tool, ...p }: Bound) {
   const Tool = available.get(tool)!
   const { go, locale, entry } = p
@@ -106,12 +118,13 @@ export function ToolBody({ tool, ...p }: Bound) {
   const setLocale = useCallback((lang: Locale) => go({lang}, true), [go])
   const base = useMemo(() => ({ entry, steps:p.steps, context:p.context, spectral:p.spectral, analysis:p.analysis,
     profile:p.profile, hotspots:p.hotspots }), [entry, p.steps, p.context, p.spectral, p.analysis, p.profile, p.hotspots])
-  const dossier = useDossier(base, tool !== 'twoClocks' && tool !== 'compare')
+  const {dossier,dossierState,retry} = useDossier(base, tool !== 'twoClocks' && tool !== 'compare')
   return (
     <div className="fa-tool-body" data-tool={tool} lang={locale}>
       <ToolBoundary key={key} locale={locale}>
         <Suspense fallback={<p className="section" role="status">{dictionary[locale][2]}</p>}>
-          <Tool {...p} dossier={dossier} assetUrl={assetUrl} setLocale={setLocale} />
+           {dossier && <Retrieval state={dossierState} retry={retry} locale={locale}/>}
+          <Tool {...p} dossier={dossier} dossierState={dossierState} assetUrl={assetUrl} setLocale={setLocale} />
         </Suspense>
       </ToolBoundary>
     </div>

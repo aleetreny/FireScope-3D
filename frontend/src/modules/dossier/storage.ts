@@ -1,4 +1,4 @@
-import { dataUrl, json, unzip } from '../../atlas/data'
+import { deadline, dataUrl, json, unzip } from '../../atlas/data'
 import { ATLAS_VERSION, SECTIONS, type Dossier, type Fact } from '../../contracts/atlasV2'
 
 type Directory = Record<string,[number,number,string]>
@@ -21,7 +21,7 @@ export async function loadDossier(id:string,year:number|undefined,signal:AbortSi
   if(!item) throw new Error('No entry for this case')
   const [start,size,sha]=item
   const end=start+size-1
-  const res=await fetch(dataUrl(path+'.bin'),{headers:{Range:'bytes='+start+'-'+end},signal})
+  const res=await fetch(dataUrl(path+'.bin'),{headers:{Range:'bytes='+start+'-'+end},signal:deadline(signal)})
   if(res.status!==206 || !res.headers.get('content-range')?.startsWith('bytes '+start+'-'+end+'/')){
     await res.body?.cancel()
     throw new Error('Expected a partial response')

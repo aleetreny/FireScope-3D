@@ -1,4 +1,4 @@
-import { capabilities, recordLabel } from './capabilities'
+import { capabilities, opensDirectly, recordLabel } from './capabilities'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Icon, Logo } from '../components/Icon'
 import { useLayout } from '../lib/layout'
@@ -106,9 +106,35 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
     return () => window.removeEventListener('popstate', pop)
   }, [])
 
-  // one map for the whole session
+  // The browser restores WebGL, but custom terrain and canvas textures are
+  // outside MapLibre's style snapshot. Rebuild only the renderer and replay
+  // the actual selection from the current route, keeping the corpus alive.
+  const [generation, restart] = useState(0)
+  const [lost, setLost] = useState(false)
+  const resume = useRef<{id:string; camera:ReturnType<typeof camera>}>(undefined)
+  const rebuild=useCallback(()=>{
+    setMapReady(false)
+    setEngine(undefined)
+    setStatus(undefined)
+    setLost(false)
+    restart(n=>n+1)
+  },[])
+  // one map for the whole session, except for graphics context loss
   useEffect(() => {
-    const e = new Engine(host.current!, base, camera(q), !!caseId)
+    const restore=resume.current?.id===caseId ? resume.current.camera : undefined
+    resume.current=undefined
+    const e = new Engine(host.current!, base, restore ?? camera(q), !!caseId)
+    if(restore && caseId)e.restoredCase=caseId
+    const onLoss=()=>{
+      e.retiring=true
+      const m=e.map
+      const id=new URLSearchParams(location.search).get('case')??''
+      if(!id || document.querySelector('[data-record]')?.getAttribute('data-record')===id)
+        resume.current={id,camera:{center:m.getCenter().toArray() as [number,number],zoom:m.getZoom(),pitch:m.getPitch(),bearing:m.getBearing()}}
+      setLost(true)
+    }
+    e.map.on('webglcontextlost',onLoss)
+    e.map.on('webglcontextrestored',rebuild)
     e.onStatus = setStatus
     setEngine(e)
     ;(window as unknown as { __atlas: Engine }).__atlas = e
@@ -119,9 +145,12 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
     )
     return () => {
       alive = false
+      e.map.off('webglcontextlost',onLoss)
+      e.map.off('webglcontextrestored',rebuild)
+      e.onStatus=undefined
       e.destroy()
     }
-  }, []) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [generation,rebuild]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (mapReady && !caseId) engine?.startView()
   }, [mapReady, caseId, engine])
@@ -295,6 +324,10 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
         <div className="fa-left">
           <div className="fa-stage">
             <div className="fa-map" ref={host} data-base={base} />
+            {lost && <div className="fa-boot" role="status" data-context-lost>
+              {t('Se ha interrumpido el mapa 3D.','3D rendering interrupted.','O mapa 3D foi interrompido.')}
+              <button type="button" className="btn-ghost" onClick={rebuild}>{t('Restaurar mapa','Restore map','Restaurar mapa')}</button>
+            </div>}
             {!ready && (
               <div className="fa-boot" role="status">
                 {bootFailed ? <>Atlas data unavailable. <button className="btn-ghost" onClick={() => location.reload()}>Retry</button></> : <><span className="fa-spin" /> Loading the atlas…</>}
@@ -486,7 +519,7 @@ function Search({ go, open, phone, scope, lang }: { go: Go; open: (p: Pick) => v
   const choose = (r: ListRow) => {
     show(false)
     go({ q: undefined }, true)
-    if (r.incident || r.steps > 1 || !Number.isFinite(r.lon) || !Number.isFinite(r.lat)) open({ id: r.id, incident: r.incident, steps: r.steps, year: r.year })
+    if (opensDirectly(r)) open({ id: r.id, incident: r.incident, steps: r.steps, year: r.year })
     else {
       go({ pick: r.id, gy: r.year ? String(r.year) : undefined })
       // The selected card frames the actual geometry once. No interim world flight.

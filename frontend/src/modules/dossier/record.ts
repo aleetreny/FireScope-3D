@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { enrich, loadDossier } from './storage'
 import { EFFIS_COVER, json } from '../../atlas/data'
-import { ATLAS_VERSION, SECTIONS, type CaseToolsProps, type Dossier, type Fact, type SectionId } from '../../contracts/atlasV2'
+import { ATLAS_VERSION, evidence, SECTIONS, type CaseToolsProps, type Dossier, type Fact, type SectionId } from '../../contracts/atlasV2'
 
 type Base = Pick<CaseToolsProps,'entry'|'steps'|'context'|'analysis'|'spectral'|'profile'|'hotspots'>
 type Footprint = {minM:number; meanM:number; maxM:number; centres:number; pitchM:number; zoom:number}
@@ -27,39 +27,42 @@ function loadLinks() {
   return catalogue
 }
 export function useDossier(base:Base, enabled:boolean) {
-  const year=base.entry.year
-  const [remote,setRemote]=useState<{id:string; year?:number; row?:Dossier}>()
-  const id = base.entry.id
-  const [info,setInfo] = useState<{id:string; row?:Evidence; failed?:boolean}>()
+  const {id, year}=base.entry
+  const key=JSON.stringify([id,year])
+  const [attempt,retry]=useState(0)
+  type Result<T> = {key:string; attempt:number; value?:T; failed?:true}
+  const [remote,setRemote]=useState<Result<Dossier>>()
+  const [extra,setExtra]=useState<Result<Evidence>>()
   useEffect(()=>{
-    if (!enabled) return
+    if(!enabled) return
     const ctrl=new AbortController()
-    loadDossier(id,year,ctrl.signal).then(row=>{if(!ctrl.signal.aborted) setRemote({id,year,row})},
-      ()=>{if(!ctrl.signal.aborted) setRemote({id,year})})
+    const ok=()=>!ctrl.signal.aborted
+    loadDossier(id,year,ctrl.signal).then(value=>{if(ok())setRemote({key,attempt,value})},
+      ()=>{if(ok())setRemote({key,attempt,failed:true})})
+    if(hasSupplement(id)) supplement(id).then(value=>{if(ok())setExtra({key,attempt,value})},
+      ()=>{if(ok())setExtra({key,attempt,failed:true})})
     return ()=>ctrl.abort()
-  },[id,year,enabled])
-  useEffect(()=>{
-    if (!enabled || !hasSupplement(id)) return
-    let alive=true
-    supplement(id).then(row=> { if (alive) setInfo({id,row}) },
-      ()=> {if (alive) setInfo({id,failed:true})})
-    return ()=> {alive=false}
-  },[id,enabled])
-  return useMemo(()=>{
-    if(!enabled) return undefined
-    const local=record(base,info?.id===id ? info.row : undefined, info?.id===id && info.failed)
-    const current=remote?.id===id && remote.year===year ? remote : undefined
-    if(current?.row && (!hasSupplement(id) || info?.id===id)) {
-      const complete=enrich(current.row,local)
-      if(info?.id===id && info.failed) complete.sections.quality={...complete.sections.quality,status:'partial',reason:'Supplementary source unavailable. Reopen to retry.'}
-      return complete
+  },[id,year,key,enabled,attempt])
+  const row=remote?.key===key ? remote : undefined
+  const supplementRow=extra?.key===key ? extra : undefined
+  const pending=row?.attempt!==attempt || (hasSupplement(id) && supplementRow?.attempt!==attempt)
+  const state=evidence('available', !enabled?'idle':pending?'pending':row?.failed?'error':supplementRow?.failed?'partial':'available')
+  const dossier=useMemo(()=>{
+    if(!enabled) return
+    const local=record(base,supplementRow?.value)
+    const result=row?.value ? enrich(row.value,local) : local
+    // Preserve source quality annotations. Partial exports carry an explicit notice.
+    if(state.status!=='available') {
+      const q=result.sections.quality
+      const notice=state.status==='pending'?'Source retrieval in progress.':state.status==='partial'?'Supplementary source unavailable.':'Full case file unavailable. Local observations only.'
+      result.sections.quality={...q,status:'partial',reason:[q.reason,notice].filter(Boolean).join(' ')}
     }
-    local.sections.quality.reason=current && !current.row?'Full case file unavailable. Reopen to retry.':'Loading additional sources…'
-    return local
-  },[base,info,id,remote,year,enabled])
+    return result
+  },[enabled,base,row,supplementRow,state.status])
+  return {dossier,dossierState:state.status,retry:()=>retry(n=>n+1)}
 }
 
-export function record({entry:e,context,steps,analysis,profile,spectral,hotspots}:Base, extra?:Evidence, failed=false):Dossier {
+export function record({entry:e,context,steps,analysis,profile,spectral,hotspots}:Base, extra?:Evidence):Dossier {
   const sections = Object.fromEntries(SECTIONS.map(id=>[id,{facts:[] as Fact[],status:'unavailable' as const}])) as Dossier['sections']
   const d:Dossier={schema:ATLAS_VERSION,id:e.id,sections,links:[],sources:[
     {id:'record',title:e.source,url:e.url || './methods.html#atlas',license:e.license},
@@ -187,6 +190,5 @@ export function record({entry:e,context,steps,analysis,profile,spectral,hotspots
     d.sources.push({id:'audit',title:'Source reconciliation',url:'https://github.com/aleetreny/fireline-atlas/blob/main/docs/SOURCE_RECONCILIATION.md'})
     for(const r of extra.review) add('quality',r.code+(r.step?' · '+r.step:''),r.evidence,undefined,'audit','derived',r.verdict)
   }
-  if(failed) sections.quality.reason='Source crosswalk unavailable. Reopen to retry.'
   return d
 }

@@ -2,111 +2,174 @@
 // independent of UI routing. No contact with tile providers in this suite.
 import { readFileSync, appendFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { launch, session, site, link, move, out } from './mirror.mjs'
-const name=process.env.QA_SET||'survey'
-const ids=new Set(process.env.QA_IDS?.split(',')??[])
-const selected=JSON.parse(readFileSync(out+'/'+name+'.json')).filter(r=>!ids.size||ids.has(r.id))
-const rows=selected.slice(0,+(process.env.QA_LIMIT||selected.length))
-if(!rows.length)throw Error('Empty sample')
-const dir=out+'/'+(process.env.QA_TAG||name)
-mkdirSync(dir,{recursive:true})
-const log=dir+'/result.jsonl'
-writeFileSync(log,'')
-const widths=[320,390,768,1024,1440]
-const browser=await launch()
-let cursor=0, failures=0,done=0
+const name = process.env.QA_SET || 'survey'
+const ids = new Set(process.env.QA_IDS?.split(',') ?? [])
+const selected = JSON.parse(readFileSync(out + '/' + name + '.json')).filter((r) => !ids.size || ids.has(r.id))
+const rows = selected.slice(0, +(process.env.QA_LIMIT || selected.length))
+if (!rows.length) throw Error('Empty sample')
+const dir = out + '/' + (process.env.QA_TAG || name)
+mkdirSync(dir, { recursive: true })
+const log = dir + '/result.jsonl'
+writeFileSync(log, '')
+const widths = [320, 390, 768, 1024, 1440]
+const browser = await launch()
+let cursor = 0,
+  failures = 0,
+  done = 0
 
 async function inspect() {
- const el=document.querySelector('[data-record]')
- const m=window.__atlas?.map
- const meta={id:el?.dataset.record,mode:el?.dataset.mode,overflow:document.documentElement.scrollWidth-innerWidth,
-   gap:document.querySelector('[data-load-issue]')?.dataset.loadIssue}
- if(!m||!el||meta.mode==='unlocated')return meta
- const canvas=m.getCanvas()
- const width=canvas.clientWidth,height=canvas.clientHeight
- const masked=m.getLayer('case-mask')&&m.getLayoutProperty('case-mask','visibility')!=='none'
- const hits=m.queryRenderedFeatures({layers:['sel-point','case-scar','case-front','case-iso']})
- const features=(await m.getSource(meta.mode==='point'?'sel':'case').getData()).features
- const bounds=[Infinity,Infinity,-Infinity,-Infinity]
- const project=pts=>{
-   if(Array.isArray(pts[0])) {for(const p of pts)project(p);return}
-   if(!pts.length)return
-   const {x,y}=m.project(pts)
-   bounds[0]=Math.min(bounds[0],x);bounds[1]=Math.min(bounds[1],y)
-   bounds[2]=Math.max(bounds[2],x);bounds[3]=Math.max(bounds[3],y)
- }
- for(const f of features)project(f.geometry.coordinates)
- if(masked)project(m.getSource('case-mask').coordinates)
- const pixels=await new Promise(resolve=>{
-   m.once('render',()=>{
-      const c=document.createElement('canvas')
-      c.width=Math.min(384,width);c.height=Math.min(320,height)
-      const g=c.getContext('2d')
-      g.drawImage(canvas,0,0,c.width,c.height)
-      const data=g.getImageData(0,0,c.width,c.height).data
-      let count=0, burnt=0, green=0,min=255,max=0
-      for(let i=0;i<data.length;i+=4) {
-        if(data[i+3]<200)continue
+  const el = document.querySelector('[data-record]')
+  const m = window.__atlas?.map
+  const meta = {
+    id: el?.dataset.record,
+    mode: el?.dataset.mode,
+    overflow: document.documentElement.scrollWidth - innerWidth,
+    gap: document.querySelector('[data-load-issue]')?.dataset.loadIssue,
+  }
+  if (!m || !el || meta.mode === 'unlocated') return meta
+  const canvas = m.getCanvas()
+  const width = canvas.clientWidth,
+    height = canvas.clientHeight
+  const masked = m.getLayer('case-mask') && m.getLayoutProperty('case-mask', 'visibility') !== 'none'
+  const hits = m.queryRenderedFeatures({ layers: ['sel-point', 'case-scar', 'case-front', 'case-iso'] })
+  const features = (await m.getSource(meta.mode === 'point' ? 'sel' : 'case').getData()).features
+  const bounds = [Infinity, Infinity, -Infinity, -Infinity]
+  const project = (pts) => {
+    if (Array.isArray(pts[0])) {
+      for (const p of pts) project(p)
+      return
+    }
+    if (!pts.length) return
+    const { x, y } = m.project(pts)
+    bounds[0] = Math.min(bounds[0], x)
+    bounds[1] = Math.min(bounds[1], y)
+    bounds[2] = Math.max(bounds[2], x)
+    bounds[3] = Math.max(bounds[3], y)
+  }
+  for (const f of features) project(f.geometry.coordinates)
+  if (masked) project(m.getSource('case-mask').coordinates)
+  const pixels = await new Promise((resolve) => {
+    m.once('render', () => {
+      const c = document.createElement('canvas')
+      c.width = Math.min(384, width)
+      c.height = Math.min(320, height)
+      const g = c.getContext('2d')
+      g.drawImage(canvas, 0, 0, c.width, c.height)
+      const data = g.getImageData(0, 0, c.width, c.height).data
+      let count = 0,
+        burnt = 0,
+        green = 0,
+        min = 255,
+        max = 0
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 200) continue
         count++
-        if(data[i]>=data[i+1]-5)burnt++
-        if(data[i+1]>data[i]+6)green++
-        min=Math.min(min,data[i]);max=Math.max(max,data[i])
+        if (data[i] >= data[i + 1] - 5) burnt++
+        if (data[i + 1] > data[i] + 6) green++
+        min = Math.min(min, data[i])
+        max = Math.max(max, data[i])
       }
-      resolve({count,burnt,green,range:max-min})
-   })
-   m.triggerRepaint()
- })
- return {...meta, width,height,bounds:bounds.map(Math.round), hits:hits.length,masked:!!masked,features:features.length,
-    pixels,z:+m.getZoom().toFixed(2),pitch:m.getPitch(),dem:m.isSourceLoaded('dem'), services:window.__atlas.status}
+      resolve({ count, burnt, green, range: max - min })
+    })
+    m.triggerRepaint()
+  })
+  return {
+    ...meta,
+    width,
+    height,
+    bounds: bounds.map(Math.round),
+    hits: hits.length,
+    masked: !!masked,
+    features: features.length,
+    pixels,
+    z: +m.getZoom().toFixed(2),
+    pitch: m.getPitch(),
+    dem: m.isSourceLoaded('dem'),
+    services: window.__atlas.status,
+  }
 }
 
-async function visit(env,row,i){
- const {page,requests,errors}=env
- const path=link(row.id,row.year,['es','en','pt'][i%3])+'&render=measured'
- requests.length=errors.length=0
- const start=Date.now()
- let data,reason
- try {
-   if(page.url()==='about:blank')await page.goto(site+path,{waitUntil:'domcontentloaded'})
-   else await move(page,path)
-   await page.waitForFunction(id=>document.querySelector('[data-record]')?.dataset.record===id,row.id)
-   if(row.mode!=='unlocated'){
-     await page.waitForFunction(()=>{
-       const {map:m,status}=window.__atlas
-       return !m.isMoving()&&m.getPitch()>5&&status.terrain==='ok'&&m.isSourceLoaded('dem')&&m.isSourceLoaded('case')&&m.isSourceLoaded('sel')
-     })
-   }
-   await page.waitForTimeout(95)
-   data=await page.evaluate(inspect)
-   if(data.id!==row.id || data.mode!==row.mode)reason='wrong record or mode'
-   else if(data.gap||errors.length||data.overflow>1)reason='load or layout'
-   else if(row.mode!=='unlocated'){
-     const {width:w,height:h,bounds:[l,t,r,b],hits,masked,pixels}=data
-     if(!hits&&!masked)reason='missing map layer'
-     else if(r<0||b<0||l>w||t>h||l===null)reason='off screen'
-     else if(!pixels.count||pixels.range<3||!pixels.green)reason='empty canvas or background'
-     else if(!pixels.burnt)reason='no visible foreground'
-   }
- } catch(e) {
-   reason=e.message.slice(0,220)
-   data=await page.evaluate(()=>({text:document.body.innerText.slice(0,140),state:window.__atlas?.status})).catch(()=>null)
- }
- if(reason||i%80===0||row.group==='known')await page.screenshot({path:dir+'/'+i+'.jpg',quality:86,timeout:4000}).catch(()=>{})
- const result={i,...row,viewport:page.viewportSize().width,ms:Date.now()-start,data,reason,errors:errors.slice(),missing:requests.filter(r=>r.status>=400).map(r=>r.path)}
- appendFileSync(log,JSON.stringify(result)+'\n')
- if(reason){console.log(i,row.id,reason);failures++}
- if(++done%50===0)console.log('checked',done,failures)
+async function visit(env, row, i) {
+  const { page, requests, errors } = env
+  const path = link(row.id, row.year, ['es', 'en', 'pt'][i % 3]) + '&render=measured'
+  requests.length = errors.length = 0
+  const start = Date.now()
+  let data, reason
+  try {
+    if (page.url() === 'about:blank') await page.goto(site + path, { waitUntil: 'domcontentloaded' })
+    else await move(page, path)
+    await page.waitForFunction((id) => document.querySelector('[data-record]')?.dataset.record === id, row.id)
+    if (row.mode !== 'unlocated') {
+      await page.waitForFunction(() => {
+        const { map: m, status } = window.__atlas
+        return (
+          !m.isMoving() &&
+          m.getPitch() > 5 &&
+          status.terrain === 'ok' &&
+          m.isSourceLoaded('dem') &&
+          m.isSourceLoaded('case') &&
+          m.isSourceLoaded('sel')
+        )
+      })
+    }
+    await page.waitForTimeout(95)
+    data = await page.evaluate(inspect)
+    if (data.id !== row.id || data.mode !== row.mode) reason = 'wrong record or mode'
+    else if (data.gap || errors.length || data.overflow > 1) reason = 'load or layout'
+    else if (row.mode !== 'unlocated') {
+      const {
+        width: w,
+        height: h,
+        bounds: [l, t, r, b],
+        hits,
+        masked,
+        pixels,
+      } = data
+      if (!hits && !masked) reason = 'missing map layer'
+      else if (r < 0 || b < 0 || l > w || t > h || l === null) reason = 'off screen'
+      else if (!pixels.count || pixels.range < 3 || !pixels.green) reason = 'empty canvas or background'
+      else if (!pixels.burnt) reason = 'no visible foreground'
+    }
+  } catch (e) {
+    reason = e.message.slice(0, 220)
+    data = await page.evaluate(() => ({ text: document.body.innerText.slice(0, 140), state: window.__atlas?.status })).catch(() => null)
+  }
+  if (reason || i % 80 === 0 || row.group === 'known')
+    await page.screenshot({ path: dir + '/' + i + '.jpg', quality: 86, timeout: 4000 }).catch(() => {})
+  const result = {
+    i,
+    ...row,
+    viewport: page.viewportSize().width,
+    ms: Date.now() - start,
+    data,
+    reason,
+    errors: errors.slice(),
+    missing: requests.filter((r) => r.status >= 400).map((r) => r.path),
+  }
+  appendFileSync(log, JSON.stringify(result) + '\n')
+  if (reason) {
+    console.log(i, row.id, reason)
+    failures++
+  }
+  if (++done % 50 === 0) console.log('checked', done, failures)
 }
-async function run(){
- while(cursor<rows.length){
-   const batch=cursor
-   const n=Math.min(+(process.env.QA_BATCH||30),rows.length-batch)
-   cursor+=n
-   const env=await session(browser,{width:widths[Math.floor(batch/n)%5],tiles:true})
-   try{for(let i=batch;i<batch+n;i++)await visit(env,rows[i],i)}
-   finally{await env.page.close()}
- }
+async function run() {
+  while (cursor < rows.length) {
+    const batch = cursor
+    const n = Math.min(+(process.env.QA_BATCH || 30), rows.length - batch)
+    cursor += n
+    const env = await session(browser, { width: widths[Math.floor(batch / n) % 5], tiles: true })
+    try {
+      for (let i = batch; i < batch + n; i++) await visit(env, rows[i], i)
+    } finally {
+      await env.page.close()
+    }
+  }
 }
-try{await Promise.all(Array.from({length:+(process.env.QA_JOBS||2)},run))}
-finally{await browser.close()}
-console.log(name,done,failures)
-if(failures||done!==rows.length)process.exitCode=1
+try {
+  await Promise.all(Array.from({ length: +(process.env.QA_JOBS || 2) }, run))
+} finally {
+  await browser.close()
+}
+console.log(name, done, failures)
+if (failures || done !== rows.length) process.exitCode = 1

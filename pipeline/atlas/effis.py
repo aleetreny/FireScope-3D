@@ -4,7 +4,7 @@ import pyogrio
 import pandas as pd
 from pipeline.spain_atlas.catalogue import COVER, projected
 from pipeline.spain_atlas.sources import DATA, ZIP, RAW, digest, fetch
-from pipeline.spain_atlas.__main__ import display, encode
+from pipeline.spain_atlas.display import display, encode
 
 CHECK = "01211e2308df1fdeeb9a292af65551ea68fb8fa7e8e003a822f20681c6bce541"
 OUT = DATA / "cache/context/effis"

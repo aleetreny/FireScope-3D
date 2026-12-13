@@ -1,3 +1,4 @@
+import { Retrieval } from '../../atlas/Tools'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { SECTIONS, type CaseToolsProps, type Dossier, type Locale, type Fact, type SectionId } from '../../contracts/atlasV2'
 import { useDossier } from './record'
@@ -133,16 +134,17 @@ function Reports({id,locale}:{id:string;locale:Locale}){
   </div>
 }
 
-type FileProps = Pick<CaseToolsProps,'dossier'|'entry'|'locale'|'go'|'steps'|'seek'|'profile'> & { step?:number }
+type FileProps = Pick<CaseToolsProps,'dossier'|'dossierState'|'entry'|'locale'|'go'|'steps'|'seek'|'profile'> & { step?:number }
 export function WithoutLocation({entry,locale,go}:Pick<FileProps,'entry'|'locale'|'go'>) {
   const t=language(locale)
-  const d=useDossier({entry,steps:[],hotspots:[]},true)
+  const {dossier,dossierState,retry}=useDossier({entry,steps:[],hotspots:[]},true)
   return <div className="fd-unlocated scroll" data-record={entry.id} data-mode="unlocated">
     <p>{t('No valid coordinates. This record has no map marker.','Sin coordenadas válidas. Este registro carece de marcador.','Sem coordenadas válidas. Este registo não tem marcador.')}</p>
-    <File entry={entry} locale={locale} go={go} dossier={d} steps={[]} seek={()=>{}}/>
+    <Retrieval state={dossierState} retry={retry} locale={locale}/>
+    <File entry={entry} locale={locale} go={go} dossier={dossier} dossierState={dossierState} steps={[]} seek={()=>{}}/>
   </div>
 }
-export default function File({dossier:raw,entry,locale,go,steps,seek,step,profile}:FileProps) {
+export default function File({dossier:raw,dossierState,entry,locale,go,steps,seek,step,profile}:FileProps) {
   const t=language(locale)
   const [filter,setFilter]=useState('')
   const [showAll,toggle]=useState<boolean>()
@@ -160,7 +162,7 @@ export default function File({dossier:raw,entry,locale,go,steps,seek,step,profil
   const d=climate.record
   const response = useRef<HTMLDetailsElement>(null)
   const focusResponse = new URLSearchParams(location.search).get('section') === 'response'
-  const ready = !!d && d.sections.quality.reason !== 'Loading additional sources…'
+  const ready = !!d && dossierState !== 'pending'
   useLayoutEffect(()=>{
     if (focusResponse) response.current?.scrollIntoView({block:'start'})
   },[focusResponse, ready, entry.id])
@@ -171,7 +173,7 @@ export default function File({dossier:raw,entry,locale,go,steps,seek,step,profil
   const count=SECTIONS.filter(id=>d.sections[id].facts.length).length
   const hasReading=!!(climate.comparison || series || group || windows.length || d.sections.recovery.facts.length || d.sections.weather.facts.length)
   const source=(id:string)=>d.sources.find(x=>x.id===id)
-  const additional=!['Full case file unavailable. Reopen to retry.','Loading additional sources…'].includes(d.sections.quality.reason ?? '')
+  const additional=ready && dossierState!=='error'
   const anyLink=d.links.length>0
   const describe=(k:string)=>{
     if(captions[k])return t(...captions[k])
@@ -202,9 +204,6 @@ export default function File({dossier:raw,entry,locale,go,steps,seek,step,profil
         {t('Measurements and sources','Medidas y fuentes','Medições e fontes')} ↓
       </button>}
     </header>
-    {!additional && <p role="status">{d.sections.quality.reason?.startsWith('Loading')?
-      t('Checking additional sources…','Comprobando fuentes adicionales…','A verificar fontes adicionais…'):
-      t('Only local data available. Reopen to retry.','Solo hay datos locales. Vuelve a abrir para reintentar.','Apenas dados locais. Reabra para tentar novamente.')}</p>}
     <div hidden={!!find}>
       <DateNotice d={d} locale={locale}/>
       {series && <Chronology key={d.id} series={series} locale={locale} seek={seek} step={step}/>}
