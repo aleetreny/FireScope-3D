@@ -26,7 +26,7 @@ const VAR_COLORS: Record<Variable, string> = {
 
 export function Distribution({ stats, t, num }: { stats: Results['stats'] } & Text) {
   const label = t('Candidatos', 'Candidates', 'Candidatos')
-  const close = t('Análogos', 'Matches', 'Análogos')
+  const close = t('Parecidos', 'Matches', 'Parecidos')
   const max = Math.max(
     ...stats.base.map((n) => n / (stats.all.n || 1)),
     ...stats.selected.map((n) => n / (stats.matched.n || 1)),
@@ -58,7 +58,7 @@ export function Distribution({ stats, t, num }: { stats: Results['stats'] } & Te
           </svg>
           <div className="an-edge">
             <span>{num(stats.min)}</span>
-            <span>{stats.log ? 'log₁₀(1+x)' : '×1'}</span>
+            <span>{stats.log ? 'log₁₀(1+x)' : t('escala lineal', 'linear scale', 'escala linear')}</span>
             <span>{num(stats.max)}</span>
           </div>
         </>
@@ -70,7 +70,7 @@ export function Distribution({ stats, t, num }: { stats: Results['stats'] } & Te
             <th>P25</th>
             <th>P50</th>
             <th>P75</th>
-            <th>{t('Faltan', 'Missing', 'Faltam')}</th>
+            <th>{t('Sin dato', 'No data', 'Sem dado')}</th>
           </tr>
         </thead>
         <tbody>
@@ -151,7 +151,7 @@ export function Scatter({
   return (
     <details>
       <summary>
-        {t('Explorador 2D', '2D explorer', 'Explorador 2D')} · {labels[sc.xKey]} × {labels[sc.yKey]}
+        {t('Gráfico de dos datos', 'Two-figure chart', 'Gráfico de dois dados')} · {labels[sc.xKey]} × {labels[sc.yKey]}
       </summary>
       <div className="an-grid">
         <label>
@@ -178,9 +178,9 @@ export function Scatter({
       {!hasRange || (!sc.pairCount && !hitPts.length) ? (
         <p>
           {t(
-            'Sin pares completos para estas dos variables.',
-            'No complete pairs for these two variables.',
-            'Sem pares completos para estas duas variáveis.',
+            'Ningún registro tiene estos dos datos a la vez.',
+            'No record has both of these figures.',
+            'Nenhum registo tem estes dois dados ao mesmo tempo.',
           )}
         </p>
       ) : (
@@ -190,9 +190,9 @@ export function Scatter({
             role="img"
             className="an-scatter"
             aria-label={t(
-              'Dispersión bivariable de candidatos y análogos',
-              'Bivariate scatter of candidates and matches',
-              'Dispersão bivariável de candidatos e análogos',
+              'Candidatos y más parecidos según los dos datos elegidos',
+              'Candidates and closest matches by the two chosen figures',
+              'Candidatos e mais parecidos segundo os dois dados escolhidos',
             )}
           >
             {[12, 80, 148].map((y) => (
@@ -265,19 +265,19 @@ export function Scatter({
           </div>
           <p>
             <b className="an-red">{t('Ficha', 'Case', 'Ficha')}</b> {num(qx)} × {num(qy)} ·{' '}
-            <b className="an-teal">{t('Análogos P50', 'Matches P50', 'Análogos P50')}</b> {num(quantile(matchXs, 0.5))} ×{' '}
-            {num(quantile(matchYs, 0.5))}
+            <b className="an-teal">{t('Mediana de los parecidos', 'Median of matches', 'Mediana dos parecidos')}</b>{' '}
+            {num(quantile(matchXs, 0.5))} × {num(quantile(matchYs, 0.5))}
             <br />
             {sc.pairCount > sc.background.length
               ? t(
-                  `Fondo: muestra determinista de ${num(sc.background.length)} de ${num(sc.pairCount)} candidatos con ambas variables. Pulsa un punto verde para seleccionarlo.`,
-                  `Background: deterministic sample of ${num(sc.background.length)} from ${num(sc.pairCount)} candidates with both variables. Click a teal dot to select.`,
-                  `Fundo: amostra determinista de ${num(sc.background.length)} de ${num(sc.pairCount)} candidatos com ambas as variáveis. Clique num ponto para selecionar.`,
+                  `Gris: muestra fija de ${num(sc.background.length)} de los ${num(sc.pairCount)} candidatos con ambos datos. Verde: los más parecidos; pulsa uno para seleccionarlo.`,
+                  `Grey: fixed sample of ${num(sc.background.length)} from ${num(sc.pairCount)} candidates with both figures. Teal: closest matches; select one to choose it.`,
+                  `Cinzento: amostra fixa de ${num(sc.background.length)} dos ${num(sc.pairCount)} candidatos com ambos os dados. Verde: os mais parecidos; selecione um para o escolher.`,
                 )
               : t(
-                  `Fondo: todos los ${num(sc.pairCount)} candidatos con ambas variables. Pulsa un punto verde para seleccionarlo.`,
-                  `Background: all ${num(sc.pairCount)} candidates with both variables. Click a teal dot to select.`,
-                  `Fundo: todos os ${num(sc.pairCount)} candidatos com ambas as variáveis. Clique num ponto para selecionar.`,
+                  `Gris: los ${num(sc.pairCount)} candidatos con ambos datos. Verde: los más parecidos; pulsa uno para seleccionarlo.`,
+                  `Grey: all ${num(sc.pairCount)} candidates with both figures. Teal: closest matches; select one to choose it.`,
+                  `Cinzento: os ${num(sc.pairCount)} candidatos com ambos os dados. Verde: os mais parecidos; selecione um para o escolher.`,
                 )}
           </p>
         </>
@@ -318,16 +318,16 @@ export function MultivariableList({
 
   const hitKey = identity(hit.row)
   const sortLabels: Record<SortBy, string> = {
-    distance: 'd',
+    distance: t('Parecido', 'Likeness', 'Semelhança'),
     ha: 'ha',
-    span: t('h', 'h', 'h'),
+    span: t('Horas', 'Hours', 'Horas'),
     year: t('Año', 'Year', 'Ano'),
   }
 
   return (
     <details>
       <summary>
-        {t('Perfil multivariable', 'Multivariable profile', 'Perfil multivariável')} · {results.best.length}
+        {t('En qué se diferencia cada uno', 'How each one differs', 'Em que difere cada um')} · {results.best.length}
       </summary>
       <div className="an-pills" role="group" aria-label={t('Ordenar lista', 'Sort list', 'Ordenar lista')}>
         {(['distance', 'ha', 'span', 'year'] as SortBy[]).map((s) => (
@@ -386,9 +386,9 @@ export function MultivariableList({
       </div>
       <p>
         {t(
-          'Cada segmento muestra la aportación ponderada de cada variable a la distancia total (0 = idéntico, barra completa = 1).',
-          'Each bar segment shows a variable’s weighted contribution to total distance (0 = identical, full width = 1).',
-          'Cada segmento mostra a contribuição ponderada de cada variável para a distância total (0 = idêntico, barra cheia = 1).',
+          'Cada color es un dato. Cuanto más larga la barra, más se diferencia de este incendio (barra completa = d 1).',
+          'Each colour is one figure. The longer the bar, the more it differs from this fire (full width = d 1).',
+          'Cada cor é um dado. Quanto mais longa a barra, mais difere deste incêndio (barra cheia = d 1).',
         )}
       </p>
     </details>
@@ -413,9 +413,9 @@ export function Sync({
     return (
       <p>
         {t(
-          'Sin series comparables. Un único perímetro no permite reconstruir una trayectoria.',
-          'No comparable series. A single outline cannot establish a trajectory.',
-          'Sem séries comparáveis. Um só perímetro não permite reconstruir uma trajetória.',
+          'No hay crecimiento que comparar: con un único contorno no se sabe cómo avanzó el fuego.',
+          'No growth to compare: a single outline cannot show how the fire spread.',
+          'Não há crescimento para comparar: com um só contorno não se sabe como avançou o fogo.',
         )}
       </p>
     )
@@ -446,7 +446,7 @@ export function Sync({
   return (
     <div className="an-sync">
       <div className="an-edge">
-        <b>{t('Horas desde el inicio de la serie', 'Hours from series start', 'Horas desde o início da série')}</b>
+        <b>{t('Área según las horas desde el inicio', 'Area by hours since the start', 'Área segundo as horas desde o início')}</b>
         <b>{num(at, 1)} h</b>
       </div>
       <svg
@@ -488,25 +488,26 @@ export function Sync({
         </b>{' '}
         ·{' '}
         <b className="an-teal">
-          {t('Selección', 'Selection', 'Seleção')} {num(peer?.[1])} ha
+          {t('Seleccionado', 'Selected', 'Selecionado')} {num(peer?.[1])} ha
         </b>
         <br />
         {t('Última observación', 'Last observation', 'Última observação')} · {num(own?.[0])} h / {num(peer?.[0])} h
       </p>
       <p>
-        n = {values.length}/{best.length} · P50 {num(quantile(values, 0.5))} ha · P25–75 {num(quantile(values, 0.25))}–
-        {num(quantile(values, 0.75))} ha
+        {t('Parecidos con dato', 'Matches with data', 'Parecidos com dado')} · {values.length}/
+        {best.length} · {t('mediana', 'median', 'mediana')} {num(quantile(values, 0.5))} ha · P25–75{' '}
+        {num(quantile(values, 0.25))}–{num(quantile(values, 0.75))} ha
       </p>
       {linked && (
         <button type="button" aria-pressed={cursor === null} onClick={() => setCursor(null)}>
-          {t('Seguir reloj de ficha', 'Follow case clock', 'Seguir relógio da ficha')}
+          {t('Seguir la línea de tiempo', 'Follow the timeline', 'Seguir a linha do tempo')}
         </button>
       )}
       <p>
         {t(
-          'Desde el primer mapa o inicio registrado MODIS. Se conserva la última observación solo entre mapas. La composición cambia con la hora.',
-          'From first map or MODIS register start. Last observation held only between maps. Group composition changes over time.',
-          'Desde o primeiro mapa ou início registado MODIS. Última observação mantida só entre mapas. A composição muda com a hora.',
+          'Mueve el control para leer otra hora. Gris: el resto de parecidos. Las horas cuentan desde el primer mapa o el inicio registrado por MODIS. Entre dos mapas se mantiene el último valor. No todos tienen dato a todas las horas.',
+          'Move the slider to read another hour. Grey: the other matches. Hours count from the first map or the start recorded by MODIS. Between maps the last value is held. Not all have data at every hour.',
+          'Mova o controlo para ler outra hora. Cinzento: os outros parecidos. As horas contam desde o primeiro mapa ou o início registado pelo MODIS. Entre dois mapas mantém-se o último valor. Nem todos têm dado a todas as horas.',
         )}
       </p>
     </div>

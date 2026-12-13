@@ -14,18 +14,18 @@ const Panel = memo(
     const suggestions = [
       t('¿Qué superficie ardió?', 'How much area burned?', 'Que área ardeu?'),
       t('¿Cuándo creció más rápido?', 'When did it grow fastest?', 'Quando cresceu mais rápido?'),
-      t('¿Qué cambió en este paso?', 'What changed at this step?', 'O que mudou neste passo?'),
-      t('¿Mayor retraso de entrega?', 'Longest delivery delay?', 'Maior atraso na entrega?'),
-      t('¿Pico de FRP?', 'Peak FRP?', 'Pico de FRP?'),
-      t('¿Cuántas detecciones?', 'How many detections?', 'Quantas deteções?'),
-      t('¿Viento máximo?', 'Highest wind?', 'Vento máximo?'),
-      t('¿Qué perímetro tenía?', 'How long was the perimeter?', 'Qual era o perímetro?'),
-      t('¿Área en Natura 2000?', 'Area in Natura 2000?', 'Área em Natura 2000?'),
-      t('¿Cuál es el dNBR?', 'What was the dNBR?', 'Qual foi o dNBR?'),
-      t('¿Temperatura máxima?', 'Highest temperature?', 'Temperatura máxima?'),
-      t('¿Humedad máxima?', 'Highest humidity?', 'Humidade máxima?'),
-      t('¿Intervalo entre mapas?', 'Time between maps?', 'Intervalo entre mapas?'),
-      t('¿Cuánto desnivel?', 'Elevation range?', 'Qual o desnível?'),
+      t('¿Qué cambió en este mapa?', 'What changed on this map?', 'O que mudou neste mapa?'),
+      t('¿Qué mapa tardó más en entregarse?', 'Which map had the longest delivery delay?', 'Que mapa demorou mais na entrega?'),
+      t('¿Cuándo emitió más calor el fuego (FRP)?', 'When did the fire give off most heat (FRP)?', 'Quando emitiu mais calor o fogo (FRP)?'),
+      t('¿Cuántos focos de calor vio el satélite?', 'How many heat detections did satellites record?', 'Quantos focos de calor viu o satélite?'),
+      t('¿Cuál fue el viento máximo?', 'What was the highest wind?', 'Qual foi o vento máximo?'),
+      t('¿Qué longitud tenía el perímetro?', 'How long was the perimeter?', 'Que comprimento tinha o perímetro?'),
+      t('¿Cuánta área protegida (Natura 2000) ardió?', 'How much protected land (Natura 2000) burned?', 'Que área protegida (Natura 2000) ardeu?'),
+      t('¿Qué severidad midió el satélite (dNBR)?', 'What severity did satellites measure (dNBR)?', 'Que severidade mediu o satélite (dNBR)?'),
+      t('¿Cuál fue la temperatura máxima?', 'What was the highest temperature?', 'Qual foi a temperatura máxima?'),
+      t('¿Cuál fue la humedad máxima?', 'What was the highest humidity?', 'Qual foi a humidade máxima?'),
+      t('¿Cuánto tiempo pasó entre mapas?', 'How long between maps?', 'Quanto tempo passou entre mapas?'),
+      t('¿Cuánto desnivel hay?', 'What is the elevation range?', 'Qual é o desnível?'),
     ].filter((q) => answer(props, q))
     const [draft, edit] = useState(''),
       [asked, ask] = useState('')
@@ -34,6 +34,13 @@ const Panel = memo(
     return (
       <section className="fa-ask" lang={l}>
         <strong>{entry.name || entry.id}</strong>
+        <p>
+          {t(
+            'Escribe una pregunta sencilla o pulsa un ejemplo. La respuesta se calcula con los datos de este incendio e indica la fórmula y las fuentes. No es un chat.',
+            'Type a simple question or select an example. The answer is calculated from this fire’s data, with its formula and sources. This is not a chat.',
+            'Escreva uma pergunta simples ou selecione um exemplo. A resposta é calculada com os dados deste incêndio e indica a fórmula e as fontes. Não é um chat.',
+          )}
+        </p>
         <form
           onSubmit={(e) => {
             e.preventDefault()
@@ -65,12 +72,12 @@ const Panel = memo(
           ))}
         </div>
         <details>
-          <summary>{t('Más consultas y límites', 'Questions and limits', 'Mais perguntas e limites')}</summary>
+          <summary>{t('Más preguntas y límites', 'More questions and limits', 'Mais perguntas e limites')}</summary>
           <p>
             {t(
-              'Cálculos locales por palabras clave. Prueba una variable por consulta. Puedes indicar «paso 2» o una fecha ISO exacta.',
-              'Local keyword matching. Ask about one variable at a time. Specify “step 2” or an exact ISO date.',
-              'Cálculos locais por palavras-chave. Use uma variável por pergunta. Indique «passo 2» ou uma data ISO exata.',
+              'Reconoce palabras clave. Pregunta por un solo dato cada vez. Puedes indicar un mapa («mapa 2») o una fecha exacta (2025-08-14). No explica causas ni predice.',
+              'It recognises keywords. Ask about one figure at a time. You can name a map (“map 2”) or an exact date (2025-08-14). It does not explain causes or predict.',
+              'Reconhece palavras-chave. Pergunte por um só dado de cada vez. Pode indicar um mapa («mapa 2») ou uma data exata (2025-08-14). Não explica causas nem prevê.',
             )}
           </p>
           <div className="fa-examples">
@@ -94,9 +101,9 @@ const Panel = memo(
           ) : (
             <p>
               {t(
-                'No puedo calcularlo con esta pregunta y los datos del caso. Prueba una consulta disponible.',
-                'I cannot calculate that from this question and the case data. Try an available question.',
-                'Não consigo calcular com esta pergunta e os dados do caso. Experimente uma pergunta disponível.',
+                'No puedo calcularlo con esta pregunta y los datos de este incendio. Prueba uno de los ejemplos.',
+                'I cannot calculate that from this question and this fire’s data. Try one of the examples.',
+                'Não consigo calcular com esta pergunta e os dados deste incêndio. Experimente um dos exemplos.',
               )}
             </p>
           )}
@@ -175,7 +182,7 @@ function Evidence({ item: a, props }: { item: Finding; props: CaseToolsProps }) 
       </div>
       <details>
         <summary>
-          {t('Valores en orden de observación', 'Values in observation order', 'Valores por ordem de observação')} · {nums.length}/
+          {t('Todos los valores, en orden de observación', 'All values, in observation order', 'Todos os valores, por ordem de observação')} · {nums.length}/
           {series.length}
         </summary>
         <div className="fa-values">

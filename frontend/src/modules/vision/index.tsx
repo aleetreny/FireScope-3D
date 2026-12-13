@@ -62,6 +62,13 @@ export default function Vision({ locale: l, assetUrl }: CaseToolsProps) {
     smoke = t('Humo', 'Smoke', 'Fumo')
   return (
     <section className="fa-vision" lang={l}>
+      <p>
+        {t(
+          'Un modelo marca el suelo quemado o el humo en imágenes de dron. Son ejemplos de referencia, no imágenes de este incendio. También puedes probar un vídeo tuyo.',
+          'A model marks burned ground or smoke in drone footage. These are reference examples, not footage of this fire. You can also try a video of your own.',
+          'Um modelo marca o solo queimado ou o fumo em imagens de drone. São exemplos de referência, não imagens deste incêndio. Também pode experimentar um vídeo seu.',
+        )}
+      </p>
       <div className="fv-switch">
         <button
           aria-pressed={source === 'pinhao'}
@@ -83,7 +90,7 @@ export default function Vision({ locale: l, assetUrl }: CaseToolsProps) {
           Evo
         </button>
         <label className={local ? 'fv-active' : ''}>
-          {t('Vídeo local', 'Local video', 'Vídeo local')}
+          {t('Tu vídeo', 'Your video', 'O seu vídeo')}
           <input
             type="file"
             accept="video/*"
@@ -98,19 +105,15 @@ export default function Vision({ locale: l, assetUrl }: CaseToolsProps) {
           />
         </label>
       </div>
-      <p>
-        {local
-          ? t(
-              'Archivo privado. Los fotogramas se procesan aquí, sin subirlos.',
-              'Private file. Frames are processed here without uploading.',
-              'Ficheiro privado. As imagens são processadas aqui, sem envio.',
-            )
-          : t(
-              'Referencia independiente del caso abierto.',
-              'Reference separate from the open case.',
-              'Referência independente do caso aberto.',
-            )}
-      </p>
+      {local && (
+        <p>
+          {t(
+            'Tu vídeo no sale de este dispositivo: se analiza aquí, sin subirlo.',
+            'Your video stays on this device: it is analysed here, never uploaded.',
+            'O seu vídeo não sai deste dispositivo: é analisado aqui, sem envio.',
+          )}
+        </p>
+      )}
       {local ? (
         <>
           <div className="fv-switch">
@@ -123,9 +126,9 @@ export default function Vision({ locale: l, assetUrl }: CaseToolsProps) {
           </div>
           <p className="fv-warn">
             {t(
-              'Dominio desconocido. Puede confundir sombras o nubes. No confirma fuego ni sirve para alertas.',
-              'Unknown domain. Shadows or clouds can mislead the model. No fire confirmation or alerts.',
-              'Domínio desconhecido. Sombras ou nuvens podem enganar o modelo. Não confirma fogo nem serve para alertas.',
+              'El modelo no se ha probado con imágenes como estas. Puede confundir sombras o nubes. No confirma fuego ni sirve para alertas.',
+              'The model has not been tested on footage like this. Shadows or clouds can mislead it. It cannot confirm fire or raise alerts.',
+              'O modelo não foi testado com imagens como estas. Sombras ou nuvens podem enganá-lo. Não confirma fogo nem serve para alertas.',
             )}
           </p>
         </>
@@ -153,7 +156,7 @@ export default function Vision({ locale: l, assetUrl }: CaseToolsProps) {
         <Metrics {...{ report, l, mode }} />
       ) : report === null ? (
         <button onClick={() => reloadReport((v) => v + 1)}>
-          {t('Sin evaluación. Reintentar', 'Evaluation unavailable. Retry', 'Sem avaliação. Tentar novamente')}
+          {t('Sin resultados de las pruebas. Reintentar', 'Test results unavailable. Retry', 'Sem resultados dos testes. Tentar novamente')}
         </button>
       ) : null}
       <details>
@@ -351,14 +354,14 @@ function Player({
         height={h}
         style={{ aspectRatio: String(aspect) }}
         ref={view}
-        aria-label={t('Segmentación RGB', 'RGB segmentation', 'Segmentação RGB')}
+        aria-label={t('Imagen con la zona marcada por el modelo', 'Image with the area marked by the model', 'Imagem com a zona marcada pelo modelo')}
       />
       {error ? (
         <button onClick={retry}>
           {t(
-            'No se pudo leer el vídeo o modelo. Reintentar',
-            'Media or model unavailable. Retry',
-            'Vídeo ou modelo indisponível. Tentar novamente',
+            'No se pudo cargar el vídeo o el modelo. Reintentar',
+            'The video or the model could not be loaded. Retry',
+            'Não foi possível carregar o vídeo ou o modelo. Tentar novamente',
           )}
         </button>
       ) : !frame ? (
@@ -374,7 +377,7 @@ function Player({
                   else v.pause()
                 }}
               >
-                {playing ? t('Pausa', 'Pause', 'Pausa') : t('Ver', 'Play', 'Ver')}
+                {playing ? t('Pausa', 'Pause', 'Pausa') : t('Reproducir', 'Play', 'Reproduzir')}
               </button>
               <input
                 type="range"
@@ -395,14 +398,14 @@ function Player({
             </div>
           )}
           {!evo && typeof input === 'string' && (
-            <a href={'?incident=pinhao-2019-03-01&mode=drones&t=' + at.toFixed(2)}>
-              {t('Abrir Pinhão en este instante', 'Open Pinhão at this instant', 'Abrir Pinhão neste instante')} ↗
+            <a href={'?incident=pinhao-2019-03-01&mode=drones&t=' + at.toFixed(2) + '&lang=' + l}>
+              {t('Ver este instante en el vuelo de Pinhão', 'See this moment in the Pinhão flight', 'Ver este instante no voo de Pinhão')} ↗
             </a>
           )}
           <div className="fv-check">
             <label>
               <input type="checkbox" checked={show} onChange={() => toggle(!show)} />
-              {t('Máscara', 'Mask', 'Máscara')}
+              {t('Mostrar la zona marcada', 'Show the marked area', 'Mostrar a zona marcada')}
             </label>
             {evo ? (
               <label>
@@ -419,13 +422,14 @@ function Player({
                     stabilize(!smooth)
                   }}
                 />
-                {t('Estabilizar máscara', 'Stabilise mask', 'Estabilizar máscara')}
+                {t('Estabilizar entre fotogramas', 'Stabilise between frames', 'Estabilizar entre imagens')}
               </label>
             )}
           </div>
           <div className="fv-score">
-            <b>{(100 * stats.share).toFixed(1)}%</b> {t('píxeles predichos', 'predicted pixels', 'píxeis previstos')} ·{' '}
-            {Math.round(frame.ms)} ms {evo && ' · IoU ' + stats.iou.toFixed(3)}
+            <b>{(100 * stats.share).toFixed(1)} %</b> {t('de la imagen marcado', 'of the image marked', 'da imagem marcado')} ·{' '}
+            {Math.round(frame.ms)} ms{' '}
+            {evo && ' · IoU ' + stats.iou.toFixed(3)}
           </div>
           {Math.abs(aspect - 16 / 9) > 0.08 && (
             <small>
@@ -439,11 +443,11 @@ function Player({
           {smooth && (
             <small>
               {frame.aligned
-                ? t('Traslación compensada', 'Translation compensated', 'Translação compensada')
+                ? t('Movimiento de la cámara compensado', 'Camera shift compensated', 'Movimento da câmara compensado')
                 : t(
-                    'Sin alineación fiable. Máscara original.',
-                    'No reliable alignment. Raw mask.',
-                    'Sem alinhamento fiável. Máscara original.',
+                    'No se pudo alinear: se muestra sin estabilizar.',
+                    'Could not align: shown without stabilisation.',
+                    'Não foi possível alinhar: mostra-se sem estabilizar.',
                   )}
             </small>
           )}
@@ -460,8 +464,8 @@ function Metrics({ report: r, l, mode }: { report: Report; l: Locale; mode: Mode
   return (
     <>
       <p>
-        {t('Evaluación sin estabilizar', 'Evaluation without stabilisation', 'Avaliação sem estabilização')} · {s.frames}{' '}
-        {t('imágenes', 'frames', 'imagens')} · ≥ {mode === 'burn' ? 0.5 : m.threshold}
+        {t('Acierto medido sin estabilizar en', 'Accuracy measured without stabilisation on', 'Acerto medido sem estabilizar em')} {s.frames}{' '}
+        {t('imágenes de prueba · umbral', 'test frames · threshold', 'imagens de teste · limiar')} ≥ {mode === 'burn' ? 0.5 : m.threshold}
       </p>
       <div className="fv-quality">
         {['IoU', t('Precisión', 'Precision', 'Precisão'), t('Sensibilidad', 'Recall', 'Sensibilidade')].map((label, i) => (
@@ -471,6 +475,13 @@ function Metrics({ report: r, l, mode }: { report: Report; l: Locale; mode: Mode
           </div>
         ))}
       </div>
+      <small>
+        {t(
+          'De 0 a 1. IoU: coincidencia con la anotación manual. Precisión: parte de lo marcado que es correcta. Sensibilidad: parte de lo anotado que se marca.',
+          'From 0 to 1. IoU: overlap with the manual label. Precision: share of the marked area that is right. Recall: share of the labelled area that is marked.',
+          'De 0 a 1. IoU: coincidência com a anotação manual. Precisão: parte do marcado que está certa. Sensibilidade: parte do anotado que é marcada.',
+        )}
+      </small>
       {mode === 'burn' && (
         <small>
           {t(
@@ -484,35 +495,35 @@ function Metrics({ report: r, l, mode }: { report: Report; l: Locale; mode: Mode
       {mode === 'burn' ? (
         <p>
           {t(
-            'Pinhão · Un solo vuelo. La prueba se solapa en tiempo con la validación. Se desconoce la precisión en otros lugares.',
+            'Pinhão · Un solo vuelo. La prueba se solapa en el tiempo con la validación. No se sabe cuánto acierta en otros lugares.',
             'Pinhão · One flight. Test and validation overlap in time. Accuracy elsewhere is unknown.',
-            'Pinhão · Um voo. Teste e validação sobrepõem-se no tempo. Desempenho noutros locais desconhecido.',
+            'Pinhão · Um só voo. O teste sobrepõe-se no tempo à validação. Não se sabe quanto acerta noutros locais.',
           )}
         </p>
       ) : (
         <>
           <p className="fv-warn">
-            {t('Falsos positivos', 'False positives', 'Falsos positivos')} · {r.negative.aboveOnePercent}/{r.negative.frames}{' '}
+            {t('Falsas alarmas', 'False alarms', 'Falsos alarmes')} · {r.negative.aboveOnePercent}/{r.negative.frames}{' '}
             {t(
-              'imágenes sin humo con ≥1 % marcado en FASDD_UAV.',
-              'smoke-free FASDD_UAV frames with ≥1% marked.',
-              'imagens sem fumo com ≥1 % marcado em FASDD_UAV.',
+              'imágenes sin humo (FASDD_UAV) en las que marcó al menos el 1 %.',
+              'smoke-free frames (FASDD_UAV) where it marked at least 1%.',
+              'imagens sem fumo (FASDD_UAV) em que marcou pelo menos 1 %.',
             )}
           </p>
           <p>
             {t('Entrenamiento', 'Training', 'Treino')} · {m.train.join(' + ')} ({m.fitFrames})<br />
             {t('Calibración', 'Calibration', 'Calibração')} · {m.calibration} ({m.calibrationFrames})<br />
-            {t('Prueba manual', 'Manual test', 'Teste manual')} · Evo ({m.frames})
+            {t('Prueba con anotación manual', 'Test against manual labels', 'Teste com anotação manual')} · Evo ({m.frames})
           </p>
           <details>
             <summary>
-              {t('Cuatro modelos por localidad excluida', 'Four models by held-out site', 'Quatro modelos por local excluído')}
+              {t('Cuatro modelos, cada uno probado en un lugar que no vio', 'Four models, each tested on a site it never saw', 'Quatro modelos, cada um testado num local que não viu')}
             </summary>
             <p>
               {t(
-                'Máscaras SAM para entrenar. Solo se usa el modelo probado en Evo.',
-                'SAM training masks. Only the model tested on Evo runs here.',
-                'Máscaras SAM para treino. Aqui usa-se apenas o modelo testado em Evo.',
+                'Se entrenaron con zonas marcadas automáticamente (SAM). Aquí solo se usa el modelo probado en Evo.',
+                'Trained on automatically marked areas (SAM). Only the model tested on Evo runs here.',
+                'Treinados com zonas marcadas automaticamente (SAM). Aqui usa-se apenas o modelo testado em Evo.',
               )}
             </p>
             {r.folds.map((f) => (
@@ -525,9 +536,9 @@ function Metrics({ report: r, l, mode }: { report: Report; l: Locale; mode: Mode
       )}
       <small>
         {t(
-          'Fracción de imagen, sin escala de terreno. Ningún modelo identifica llamas.',
-          'Image fraction without ground scale. Neither model identifies flames.',
-          'Fração da imagem sem escala de terreno. Nenhum modelo identifica chamas.',
+          'Los porcentajes son parte de la imagen, no superficie en el terreno. Ningún modelo detecta llamas.',
+          'Percentages are shares of the image, not ground area. Neither model detects flames.',
+          'As percentagens são parte da imagem, não área no terreno. Nenhum modelo deteta chamas.',
         )}
       </small>
     </>

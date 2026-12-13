@@ -65,7 +65,7 @@ export function Layers({ p, grid }: { p: Props; grid?: Grid | null }) {
     dem = engine.status.terrain !== 'off'
   const dates = analysis?.image?.date
   const scene = dates && Date.parse(dates) <= clockMs
-  const later = t('Al final de la secuencia', 'At sequence end', 'No fim da sequência')
+  const later = t('Disponible al final de la secuencia', 'Available at the end of the sequence', 'Disponível no fim da sequência')
   const missing = t('Sin datos', 'No data', 'Sem dados')
   const info = t('Opacidad', 'Opacity', 'Opacidade')
   const [low, high] = useMemo(
@@ -73,12 +73,12 @@ export function Layers({ p, grid }: { p: Props; grid?: Grid | null }) {
     [grid],
   )
   const terrain = t('Elevación', 'Elevation', 'Elevação')
-  const unavailable = t('Sin datos en este paso', 'No data at this step', 'Sem dados neste passo')
+  const unavailable = t('Sin datos en este momento', 'No data at this time', 'Sem dados neste momento')
   const themeHelp = {
     height: low != null && high != null ? low + ' – ' + high + ' m' : '',
-    slope: '0 · 5 · 15 · 25 · 35°+',
-    aspect: t('N · E · S · O  ≥1°', 'N · E · S · W  ≥1°', 'N · E · S · O  ≥1°'),
-    contours: t('Celdas que cruzan múltiplos de 100 m', 'Cells crossing 100 m levels', 'Células que cruzam níveis de 100 m'),
+    slope: t('Inclinación', 'Steepness', 'Inclinação') + ' · 0 · 5 · 15 · 25 · 35°+',
+    aspect: t('Hacia dónde mira la ladera', 'Which way the slope faces', 'Para onde está virada a encosta'),
+    contours: t('Marca cada 100 m de altitud', 'Marks every 100 m of height', 'Marca cada 100 m de altitude'),
   }
   const titles = {
     height: terrain,
@@ -159,7 +159,7 @@ export function Layers({ p, grid }: { p: Props; grid?: Grid | null }) {
         )}
       </div>
       <div className="ft-block">
-        <h3>{t('Evidencia', 'Evidence', 'Evidência')}</h3>
+        <h3>{t('Datos del incendio', 'Fire data', 'Dados do incêndio')}</h3>
         {masked && (
           <button onClick={() => setLayer('fx', false)}>
             {t('Quitar fuego ilustrado', 'Turn off illustrated fire', 'Desligar fogo ilustrado')}
@@ -186,7 +186,7 @@ export function Layers({ p, grid }: { p: Props; grid?: Grid | null }) {
         )}
         {row(
           'missing',
-          t('Sin observar', 'Unobserved', 'Sem observação'),
+          t('Sin observar', 'Not observed', 'Sem observação'),
           !!data?.missing?.length,
           '#8f8983',
           false,
@@ -195,7 +195,7 @@ export function Layers({ p, grid }: { p: Props; grid?: Grid | null }) {
         )}
         {row(
           'fire',
-          t('Focos FIRMS', 'FIRMS detections', 'Focos FIRMS'),
+          t('Focos de calor por satélite (FIRMS)', 'Satellite heat detections (FIRMS)', 'Focos de calor por satélite (FIRMS)'),
           p.hotspots.some(
             (h) =>
               Date.parse(h.time) <= clockMs && (p.entry.collection !== 'gofer' || clockMs - Date.parse(h.time) <= 64800000),
@@ -207,22 +207,27 @@ export function Layers({ p, grid }: { p: Props; grid?: Grid | null }) {
         )}
       </div>
       <div className="ft-block">
-        <h3>{t('Contexto', 'Context', 'Contexto')}</h3>
-        {row('labels', t('Topónimos', 'Place names', 'Topónimos'), engine.status.vector !== 'fallback', '#403934', false)}
-        {row('sat', 'EOX · 2016', engine.base === 'satellite' && engine.status.imagery !== 'fallback', '#72875f')}
+        <h3>{t('Imágenes y referencias', 'Images and references', 'Imagens e referências')}</h3>
+        {row('labels', t('Nombres de lugares', 'Place names', 'Nomes de lugares'), engine.status.vector !== 'fallback', '#403934', false)}
+        {row(
+          'sat',
+          t('Imagen de satélite', 'Satellite image', 'Imagem de satélite') + ' · EOX 2016',
+          engine.base === 'satellite' && engine.status.imagery !== 'fallback',
+          '#72875f',
+        )}
         {row(
           'surface',
-          t('Referencia', 'Reference', 'Referência'),
+          t('Imagen de referencia', 'Reference image', 'Imagem de referência'),
           !!images?.surface && (!!scene || end),
           '#7f9e6b',
           true,
           dates,
           images?.surface ? later : missing,
         )}
-        {row('land', 'WorldCover · 2021', !!images?.land, '#c09b36')}
+        {row('land', t('Usos del suelo', 'Land cover', 'Uso do solo') + ' · WorldCover 2021', !!images?.land, '#c09b36')}
         {row(
           'after',
-          t('Imagen posterior', 'After image', 'Imagem posterior'),
+          t('Imagen de después', 'Image after the fire', 'Imagem de depois'),
           !!images?.after && end,
           '#855f46',
           true,
@@ -231,11 +236,11 @@ export function Layers({ p, grid }: { p: Props; grid?: Grid | null }) {
         )}
         {row(
           'dnbr',
-          'dNBR',
+          t('Severidad de la quema', 'Burn severity', 'Severidade da queima') + ' · dNBR',
           !!images?.dnbr && end,
           'linear-gradient(90deg,#369269,#ffc535,#9e2912)',
           true,
-          t('Cambio espectral', 'Spectral change', 'Alteração espectral'),
+          t('Cambio entre antes y después', 'Change from before to after', 'Alteração entre antes e depois'),
           images?.dnbr ? later : missing,
         )}
       </div>

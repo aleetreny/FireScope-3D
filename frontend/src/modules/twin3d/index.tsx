@@ -151,7 +151,9 @@ export default function Twin(p: CaseToolsProps) {
       <div className="ft-block">
         <h3>
           {t('Perfil del terreno', 'Terrain profile', 'Perfil do terreno')}
-          <small>{vertices.length}/64</small>
+          <small>
+            {vertices.length}/64 {t('puntos', 'points', 'pontos')}
+          </small>
         </h3>
         <div className="ft-actions">
           <button
@@ -167,7 +169,7 @@ export default function Twin(p: CaseToolsProps) {
                 : t('Trazar línea', 'Draw line', 'Traçar linha')}
           </button>
           {drawing && (
-            <button onClick={() => add(map.getCenter().wrap().toArray())}>{t('+ Centro', '+ Centre', '+ Centro')}</button>
+            <button onClick={() => add(map.getCenter().wrap().toArray())}>{t('+ Centro del mapa', '+ Map centre', '+ Centro do mapa')}</button>
           )}
           {!!vertices.length && (
             <button onClick={() => setVertices((old) => old.slice(0, -1))}>{t('Deshacer', 'Undo', 'Desfazer')}</button>
@@ -197,9 +199,9 @@ export default function Twin(p: CaseToolsProps) {
         {(drawing || !current) && (
           <p>
             {t(
-              'Marca dos o más puntos en el mapa. También puedes mover el mapa y añadir su centro.',
-              'Mark two or more points on the map. You can also pan and add the map centre.',
-              'Marque dois ou mais pontos no mapa. Também pode mover o mapa e adicionar o centro.',
+              'Traza una línea para ver cuánto sube y baja el terreno y cuándo entró cada punto en los mapas. Marca dos o más puntos en el mapa, o mueve el mapa y añade su centro.',
+              'Draw a line to see how the ground rises and falls and when each point entered the maps. Mark two or more points on the map, or pan and add the map centre.',
+              'Trace uma linha para ver quanto sobe e desce o terreno e quando cada ponto entrou nos mapas. Marque dois ou mais pontos no mapa, ou mova o mapa e adicione o centro.',
             )}
           </p>
         )}
@@ -221,15 +223,16 @@ export default function Twin(p: CaseToolsProps) {
             </div>
             {heights.length > 0 && (
               <small>
-                {Math.floor(low)} – {Math.ceil(high)} m · {source} · {heights.length}/{samples.length}
+                {t('Altitud', 'Elevation', 'Altitude')} {Math.floor(low)} – {Math.ceil(high)} m · {source} · {heights.length}/
+                {samples.length}
               </small>
             )}
             {covered < total && (
               <p role="status">
                 {t(
-                  'Faltan cotas. Las métricas excluyen los huecos.',
-                  'Missing elevations. Totals exclude gaps.',
-                  'Faltam cotas. Os totais excluem lacunas.',
+                  'Faltan altitudes en parte de la línea. Los totales no cuentan esos tramos.',
+                  'Elevations are missing along part of the line. Totals leave those stretches out.',
+                  'Faltam altitudes em parte da linha. Os totais não contam esses troços.',
                 )}
               </p>
             )}
@@ -269,11 +272,11 @@ export default function Twin(p: CaseToolsProps) {
             />
             <div className="ft-metrics">
               <span>
-                {t('Punto', 'Point', 'Ponto')}
+                {t('Desde el inicio', 'From the start', 'Desde o início')}
                 <b>{fmt(current.metres)} m</b>
               </span>
               <span>
-                {t('Cota', 'Height', 'Cota')}
+                {t('Altitud', 'Elevation', 'Altitude')}
                 <b>{fmt(current.z)} m</b>
               </span>
               <span>
@@ -282,23 +285,23 @@ export default function Twin(p: CaseToolsProps) {
               </span>
             </div>
             <small>{current.point.map((n) => n.toFixed(5)).join(', ')} · WGS 84</small>
-            <strong>{t('Primer mapa en este punto', 'First map at this point', 'Primeiro mapa neste ponto')}</strong>
+            <strong>{t('Cuándo entra este punto en los mapas', 'When this point enters the maps', 'Quando este ponto entra nos mapas')}</strong>
             <p className="ft-readout">
               {!vector
-                ? t('Sin serie de polígonos', 'No polygon sequence', 'Sem série de polígonos')
+                ? t('Sin varios mapas con contorno', 'No sequence of outlines', 'Sem vários mapas com contorno')
                 : hit.first
                   ? (hit.lower ? utc(hit.lower) : '?') + ' → ' + utc(hit.first)
-                  : t('Sin cartografiar hasta ahora', 'Not mapped by this time', 'Sem registo até agora')}
+                  : t('Fuera de los mapas hasta este momento', 'Outside the maps up to this time', 'Fora dos mapas até este momento')}
             </p>
             <small>
               {hit.source} {hit.quality}{' '}
-              {hit.gaps > 0 && t('Mapas sin cobertura', 'Maps without coverage', 'Mapas sem cobertura') + ' · ' + hit.gaps}
+              {hit.gaps > 0 && t('Mapas que no cubrían este punto', 'Maps that did not cover this point', 'Mapas que não cobriam este ponto') + ' · ' + hit.gaps}
             </small>
             <p>
               {t(
-                'Rojo indica inclusión en un mapa hasta este paso. El intervalo compara contornos. No fecha el paso del fuego ni garantiza cobertura previa.',
-                'Red marks inclusion in a map up to this step. The interval compares outlines. Fire arrival and prior coverage are uncertain.',
-                'Vermelho indica inclusão num mapa até este passo. O intervalo compara contornos. A chegada do fogo e a cobertura anterior são incertas.',
+                'Mueve el control para recorrer la línea. En rojo, lo que ya estaba dentro de algún mapa. Las dos horas son las del último mapa sin el punto y el primero que lo incluye: no fechan el paso del fuego ni garantizan que antes se observara la zona.',
+                'Move the slider along the line. Red marks what was already inside a map. The two times are the last map without the point and the first that includes it: they do not date the fire’s arrival or guarantee earlier coverage.',
+                'Mova o controlo para percorrer a linha. A vermelho, o que já estava dentro de algum mapa. As duas horas são as do último mapa sem o ponto e do primeiro que o inclui: não datam a chegada do fogo nem garantem cobertura anterior.',
               )}
             </p>
             <details>
@@ -306,21 +309,21 @@ export default function Twin(p: CaseToolsProps) {
               <p>
                 {grid
                   ? t(
-                      'Altitud bilineal entre los cuatro vértices vecinos de la malla, sin exageración.',
-                      'Bilinear height between four adjacent grid vertices, without exaggeration.',
-                      'Altitude bilinear entre os quatro vértices vizinhos da grelha, sem exagero.',
+                      'Altitud interpolada (bilineal) entre los cuatro puntos vecinos de la malla, sin exagerar el relieve.',
+                      'Elevation interpolated (bilinear) between the four adjacent grid points, without exaggeration.',
+                      'Altitude interpolada (bilinear) entre os quatro pontos vizinhos da grelha, sem exagerar o relevo.',
                     )
                   : t(
-                      'Solo teselas DEM dibujadas. Se divide la altura por la exageración y la resolución cambia con el zoom.',
-                      'Drawn DEM tiles only. Height is divided by exaggeration and resolution varies with zoom.',
-                      'Apenas mosaicos DEM visíveis. Divide-se a altura pelo exagero e a resolução varia com o zoom.',
+                      'Se usa el relieve ya dibujado en el mapa (teselas DEM), descontando la exageración. Su detalle cambia con el zoom.',
+                      'Uses the terrain already drawn on the map (DEM tiles), with exaggeration removed. Its detail varies with zoom.',
+                      'Usa o relevo já desenhado no mapa (mosaicos DEM), descontando o exagero. O detalhe varia com o zoom.',
                     )}
               </p>
               <p>
                 {t(
-                  'Pendiente desde la muestra anterior. Las fechas corresponden a capturas. “?” indica que falta el límite inicial.',
-                  'Grade since the previous sample. Dates refer to captures. “?” means an unknown lower bound.',
-                  'Declive desde a amostra anterior. Datas de captura. “?” indica limite inicial desconhecido.',
+                  'La pendiente se mide desde la muestra anterior. Las horas son las de captura de cada mapa. «?» indica que no hay un mapa anterior sin el punto.',
+                  'Slope is measured from the previous sample. Times are when each map was captured. “?” means there is no earlier map without the point.',
+                  'O declive mede-se desde a amostra anterior. As horas são as de captura de cada mapa. «?» indica que não há um mapa anterior sem o ponto.',
                 )}
               </p>
             </details>

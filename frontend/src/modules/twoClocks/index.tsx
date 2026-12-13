@@ -65,9 +65,10 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
       Math.cos(entry.lat * rad) * Math.cos(a.lat * rad) * Math.sin(((a.lon - entry.lon) * rad) / 2) ** 2
     return [...areas].sort((a, b) => distance(a) - distance(b))
   }, [entry.lat, entry.lon, areas])
+  const linkedArea = entry.id === 'ourense' || entry.id === 'larouco-2025-08' ? 'EMSR837-AOI01' : undefined
   const area =
     areas.find((a) => a.id === selected) ??
-    (((entry.id === 'ourense' || entry.id === 'larouco-2025-08') && areas.find((a) => a.id === 'EMSR837-AOI01')) || sorted[0])
+    areas.find((a) => a.id === linkedArea) ?? sorted[0]
   const { current, prior, seen, next, back } = timeline(area ?? { id: '', name: '', lat: 0, lon: 0, products: [] }, mode, at)
   useEffect(()=>{
     if (area && navigate) navigate({aoi:area.id,axis:mode,cutoff:manual==null?undefined:isoInstant(manual)},true)
@@ -105,23 +106,23 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
       <div className="tc-v2" role="status">
         {fail ? (
           <>
-            {t('No se pudo abrir el archivo.', 'Archive unavailable.', 'Arquivo indisponível.')} {retryButton}
+            {t('No se pudieron cargar los mapas de Copernicus.', 'The Copernicus maps could not be loaded.', 'Não foi possível carregar os mapas do Copernicus.')} {retryButton}
           </>
         ) : (
-          'Copernicus EMS …'
+          t('Cargando mapas de Copernicus…', 'Loading Copernicus maps…', 'A carregar mapas do Copernicus…')
         )}
       </div>
     )
   const labels = [
-    t('Sin evaluar en ambos', 'Neither assessed', 'Sem avaliação em ambos'),
-    t('Cobertura nueva · fuera', 'New coverage · outside', 'Nova cobertura · fora'),
-    t('Quemado recién observado', 'Burn on new coverage', 'Ardido em nova cobertura'),
-    t('Cobertura perdida · fuera', 'Lost coverage · outside', 'Cobertura perdida · fora'),
-    t('Fuera en ambos', 'Outside in both', 'Fora em ambos'),
-    t('Nuevo en zona común', 'New burn on common ground', 'Novo na área comum'),
-    t('Cobertura perdida · quemado', 'Burn lost to coverage', 'Cobertura perdida · ardido'),
-    t('Quemado retirado', 'Burn reclassified', 'Ardido reclassificado'),
-    t('Quemado en ambos', 'Burn in both', 'Ardido em ambos'),
+    t('Sin evaluar en ninguno de los dos', 'Not assessed in either map', 'Sem avaliação em nenhum dos dois'),
+    t('Zona nueva, sin quemar', 'Newly assessed, not burned', 'Zona nova, sem ardido'),
+    t('Zona nueva, quemada', 'Newly assessed, burned', 'Zona nova, ardida'),
+    t('Ya no se evalúa · estaba sin quemar', 'No longer assessed · was not burned', 'Já não avaliada · estava sem ardido'),
+    t('Sin quemar en los dos mapas', 'Not burned in either map', 'Sem ardido nos dois mapas'),
+    t('Quemado nuevo', 'Newly burned', 'Ardido novo'),
+    t('Ya no se evalúa · estaba quemado', 'No longer assessed · was burned', 'Já não avaliada · estava ardida'),
+    t('Antes quemado, ahora no', 'Burned before, not now', 'Antes ardido, agora não'),
+    t('Quemado en los dos mapas', 'Burned in both maps', 'Ardido nos dois mapas'),
   ]
   const values = delta
     ? CHANGE_CLASSES.map((k) => current!.changes![k])
@@ -142,8 +143,17 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
   const waiting = t('Aún sin mapa para esta hora.', 'No map yet at this time.', 'Ainda sem mapa nesta hora.')
   return (
     <section className="tc-v2" lang={locale} aria-label={t('Dos relojes', 'Two clocks', 'Dois relógios')}>
+      <p data-coverage={area.id === linkedArea ? 'linked' : 'catalogue'}>
+        {area.id === linkedArea
+          ? t('Compara cuándo se captó cada imagen de este incendio y cuándo se entregó el mapa.',
+              'Compare when each image of this fire was captured with when the map was delivered.',
+              'Compare a hora da imagem deste incêndio com a hora de entrega do mapa.')
+          : t('Estás viendo el archivo de Copernicus. Las zonas se ordenan por cercanía y pueden corresponder a otros incendios.',
+              'You are browsing the Copernicus archive. Zones are listed by distance and can show other fires.',
+              'Está a consultar o arquivo Copernicus. As zonas estão ordenadas por proximidade e podem mostrar outros incêndios.')}
+      </p>
       <label>
-        Copernicus EMS · {areas.length} AOI
+        {t('Zona cartografiada', 'Mapped zone', 'Zona cartografada')} · Copernicus EMS · {areas.length}
         <select
           value={area.id}
           onChange={(e) => {
@@ -158,13 +168,10 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
           ))}
         </select>
       </label>
-      <p>
-        {t(
-          'Áreas por proximidad. Pueden incluir varios incendios.',
-          'Areas by proximity. Each can include several fires.',
-          'Áreas por proximidade. Podem incluir vários incêndios.',
-        )}
-      </p>
+      {!current && next && <div role="status">
+        <p>{waiting} {t('Primer mapa', 'First map', 'Primeiro mapa')} · {fmt(mode === 'delivery' ? next.delivered : next.acquiredEnd)} UTC</p>
+        <button onClick={forward}>{t('Ir al primer mapa', 'Go to first map', 'Ir ao primeiro mapa')}</button>
+      </div>}
       <div className="tc-switch">
         {(['delivery', 'capture'] as const).map((k) => (
           <button
@@ -182,14 +189,14 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
       <p>
         {mode === 'delivery'
           ? t(
-              'Solo entregas registradas hasta el corte. La publicación pudo ser posterior.',
-              'Recorded deliveries up to the cutoff. Public access may have come later.',
-              'Só entregas registadas até ao corte. O acesso público pode ter sido posterior.',
+              'Entregado: solo los mapas ya entregados a la hora elegida. Pudieron hacerse públicos más tarde.',
+              'Delivered: only maps already delivered at the chosen time. Public access may have come later.',
+              'Entregue: só os mapas já entregues à hora escolhida. O acesso público pode ter sido posterior.',
             )
           : t(
-              'Vista retrospectiva por fin de captura. El mapa pudo llegar después.',
-              'Retrospective by capture end. The map may have arrived later.',
-              'Vista retrospetiva pelo fim da captura. O mapa pode ter chegado mais tarde.',
+              'Captado: ordena por la hora en que terminó la imagen de satélite. El mapa pudo llegar después.',
+              'Captured: orders maps by when the satellite image ended. The map may have arrived later.',
+              'Captado: ordena pela hora em que terminou a imagem de satélite. O mapa pode ter chegado depois.',
             )}
       </p>
       <div className="tc-date">
@@ -201,7 +208,7 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
           ‹
         </button>
         <input
-          aria-label={t('Corte UTC', 'UTC cutoff', 'Corte UTC')}
+          aria-label={t('Hora elegida (UTC)', 'Chosen time (UTC)', 'Hora escolhida (UTC)')}
           type="datetime-local"
           step="any"
           title={isoInstant(at)}
@@ -224,18 +231,15 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
           {t('Último', 'Last', 'Último')}
         </button>
         <button aria-pressed={manual === null} onClick={() => go(null)}>
-          {t('Seguir reloj de ficha', 'Follow case clock', 'Seguir relógio da ficha')}
+          {t('Seguir la línea de tiempo', 'Follow the timeline', 'Seguir a linha do tempo')}
         </button>
       </div>
       {!current ? (
-        <div role="status">
-          <p>{waiting}</p>
-          {next && <button onClick={forward}>{t('Ir al primer mapa', 'Go to first map', 'Ir ao primeiro mapa')}</button>}
-        </div>
+        !next && <p role="status">{waiting}</p>
       ) : (
         <>
           <select
-            aria-label={t('Mapas hasta el corte', 'Maps up to cutoff', 'Mapas até ao corte')}
+            aria-label={t('Mapas disponibles a esta hora', 'Maps available at this time', 'Mapas disponíveis a esta hora')}
             title={current.product}
             value={current.product}
             onChange={(e) => go(stamp(seen.find((p) => p.product === e.target.value)!, mode))}
@@ -263,7 +267,7 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
               {((Date.parse(current.delivered) - Date.parse(current.acquiredEnd)) / 3600000).toLocaleString(locale, {
                 maximumFractionDigits: 2,
               })}{' '}
-              h
+              h {t('después', 'later', 'depois')}
             </strong>
             <div>
               {delivery} <b>{fmt(current.delivered)}</b>
@@ -271,7 +275,7 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
           </div>
           {error ? (
             <p role="alert">
-              {t('Capa no disponible', 'Layer unavailable', 'Camada indisponível')} {retryButton}
+              {t('No se pudo cargar este mapa.', 'This map could not be loaded.', 'Não foi possível carregar este mapa.')} {retryButton}
             </p>
           ) : (
             !raster && <p role="status">…</p>
@@ -280,21 +284,24 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
             <b>
               {t('Quemado', 'Burned', 'Ardido')} · {number(current.burned)} {unit}
             </b>
-            <button onClick={() => setCells(!cells)}>{cells ? 'ha' : t('Celdas', 'Cells', 'Células')}</button>
+            <button onClick={() => setCells(!cells)}>
+              {cells ? t('Ver en ha', 'Show ha', 'Ver em ha') : t('Ver en celdas', 'Show cells', 'Ver em células')}
+            </button>
           </div>
           {delta ? (
             <p>
-              {t('Respecto a', 'Compared with', 'Face a')} {fmt(prior.delivered)} UTC
+              {t('Comparado con el mapa entregado el', 'Compared with the map delivered', 'Comparado com o mapa entregue em')}{' '}
+              {fmt(prior.delivered)} UTC
               <br />
-              {t('Cobertura común', 'Shared coverage', 'Cobertura comum')} ·{' '}
+              {t('Zona evaluada en los dos mapas', 'Area assessed in both maps', 'Zona avaliada nos dois mapas')} ·{' '}
               {number(values[4] + values[5] + values[7] + values[8])} {unit}
             </p>
           ) : (
             <p>
               {t(
-                'Mapa sin comparación disponible al corte.',
-                'No comparison available at cutoff.',
-                'Mapa sem comparação disponível até ao corte.',
+                'A esta hora no hay un mapa anterior con el que compararlo.',
+                'No earlier map to compare with at this time.',
+                'A esta hora não há um mapa anterior com que o comparar.',
               )}
             </p>
           )}
@@ -321,25 +328,25 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
                 ? labels[i]
                 : i === 2
                   ? t('Quemado', 'Burned', 'Ardido')
-                  : t('Fuera de la huella', 'Outside scar', 'Fora da área ardida')}{' '}
+                  : t('Evaluado, sin quemar', 'Assessed, not burned', 'Avaliado, sem ardido')}{' '}
               <b>{number(values[i])}</b>
             </button>
           ))}
           <p>
             {t(
-              'Pulsa una clase para aislarla. Fuera indica terreno evaluado sin quemado cartografiado.',
-              'Select a class to isolate it. Outside means assessed with no mapped burn.',
-              'Escolha uma classe para a isolar. Fora indica terreno avaliado sem área ardida cartografada.',
+              'Pulsa una fila para ver solo esa clase en el mapa. «Sin quemar» es terreno evaluado sin área quemada cartografiada.',
+              'Select a row to show only that class on the map. “Not burned” is assessed ground with no mapped burn.',
+              'Selecione uma linha para ver só essa classe no mapa. «Sem ardido» é terreno avaliado sem área ardida cartografada.',
             )}
           </p>
           <div className="tc-head">
             <button onClick={() => engine.flyToBox(current.box, { duration: 0, extra: 16 })}>
-              {t('Centrar', 'Recenter', 'Centrar')}
+              {t('Centrar el mapa', 'Recenter the map', 'Centrar o mapa')}
             </button>
-            <a href={current.source}>{t('Producto original', 'Source product', 'Produto original')} ↗</a>
+            <a href={current.source}>{t('Datos de origen', 'Source data', 'Dados de origem')} ↗</a>
           </div>
           <details>
-            <summary>{t('Fuentes y rejilla', 'Sources and grid', 'Fontes e grelha')}</summary>
+            <summary>{t('Fuentes y detalles técnicos', 'Sources and technical details', 'Fontes e detalhes técnicos')}</summary>
             {current.product} · {current.sensors.join(', ')}
             <br />
             {prior && <a href={prior.source}>{prior.product} ↗</a>}
@@ -365,9 +372,9 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
       )}
       <p>
         {t(
-          'El perímetro final de la ficha queda oculto. Cambios de cobertura, bordes y revisiones impiden deducir propagación.',
-          'The case’s final perimeter is hidden. Coverage, edges and revisions prevent inferring spread.',
-          'O perímetro final da ficha fica oculto. Cobertura, limites e revisões impedem inferir propagação.',
+          'Aquí se oculta el contorno final del incendio. La diferencia entre dos mapas no mide el avance del fuego: también cambian la zona evaluada, los bordes y las revisiones.',
+          'The fire’s final outline is hidden here. The difference between two maps does not measure spread: the assessed area, edges and revisions change too.',
+          'Aqui oculta-se o contorno final do incêndio. A diferença entre dois mapas não mede o avanço do fogo: também mudam a zona avaliada, os limites e as revisões.',
         )}
       </p>
       <small>

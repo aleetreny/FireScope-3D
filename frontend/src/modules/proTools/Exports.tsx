@@ -67,11 +67,15 @@ export function Exports({ p, notes, file }: { p: CaseToolsProps; notes: Note[]; 
       </h3>
       <p>
         {p.steps[p.step]?.rings.length
-          ? t('Referencia y perímetro del paso actual', 'Reference and current outline', 'Referência e perímetro atual')
+          ? t(
+              'Para programas de mapas (SIG): referencia y contorno del momento actual',
+              'For mapping software (GIS): reference and current outline',
+              'Para programas de mapas (SIG): referência e contorno do momento atual',
+            )
           : t(
-              'Solo referencia, sin perímetro vectorial',
-              'Reference only, no vector outline',
-              'Só referência, sem perímetro vetorial',
+              'Para programas de mapas (SIG): solo la referencia, sin contorno en este momento',
+              'For mapping software (GIS): reference only, no outline at this time',
+              'Para programas de mapas (SIG): só a referência, sem contorno neste momento',
             )}{' '}
         · WGS 84
       </p>
@@ -79,9 +83,9 @@ export function Exports({ p, notes, file }: { p: CaseToolsProps; notes: Note[]; 
         <label className="ft-consent">
           <input type="checkbox" checked={include} onChange={(e) => check(e.target.checked)} />
           {t(
-            'Incluir notas en PDF y vectores, e importación en vectores',
-            'Include notes in PDF and vectors, and imports in vectors',
-            'Incluir notas no PDF e vetores, e importação nos vetores',
+            'Incluir mis notas (PDF y archivos de mapa) y mi contorno (archivos de mapa)',
+            'Include my notes (PDF and map files) and my outline (map files)',
+            'Incluir as minhas notas (PDF e ficheiros de mapa) e o meu contorno (ficheiros de mapa)',
           )}
         </label>
       )}
@@ -90,18 +94,20 @@ export function Exports({ p, notes, file }: { p: CaseToolsProps; notes: Note[]; 
         {button('gpkg', 'GeoPackage')}
         {button('parquet', 'GeoParquet')}
       </div>
-      <p>{t('Informe y serie hasta este paso', 'Report and series up to this step', 'Relatório e série até este passo')}</p>
+      <p>
+        {t('Informe y tabla de datos hasta el momento actual', 'Report and data table up to the current time', 'Relatório e tabela de dados até ao momento atual')}
+      </p>
       <div className="ft-actions">
         {button('pdf', t('Informe PDF', 'PDF report', 'Relatório PDF'))}
         {button('csv', 'CSV', p.step >= 0)}
       </div>
       <p>
-        {t('Elevación', 'Elevation', 'Elevação')} ·{' '}
+        {t('Relieve (altitud en metros)', 'Terrain (elevation in metres)', 'Relevo (altitude em metros)')} ·{' '}
         {grid
-          ? 'AWS Terrain Tiles · ' + grid.width + ' × ' + grid.height + ' · m'
+          ? 'AWS Terrain Tiles · ' + grid.width + ' × ' + grid.height
           : grid === undefined
             ? '…'
-            : t('Sin malla publicada', 'No published grid', 'Sem grelha publicada')}
+            : t('no disponible para este incendio', 'unavailable for this fire', 'indisponível para este incêndio')}
       </p>
       {button('tif', 'GeoTIFF', !!grid)}
       <p>

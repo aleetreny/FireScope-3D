@@ -356,41 +356,44 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
     ha: t('Área', 'Area', 'Área') + ' (ha)',
     month: t('Mes', 'Month', 'Mês'),
     lat: t('Latitud', 'Latitude', 'Latitude') + ' (°)',
-    span: t('Intervalo', 'Span', 'Intervalo') + ' (h)',
+    span: t('Horas entre fechas', 'Hours between dates', 'Horas entre datas') + ' (h)',
     year: t('Año', 'Year', 'Ano'),
     wind: t('Viento', 'Wind', 'Vento') + ' (km/h)',
-    temp: 'T (°C)',
+    temp: t('Temperatura', 'Temperature', 'Temperatura') + ' (°C)',
     rh: t('Humedad', 'Humidity', 'Humidade') + ' (%)',
     slope: t('Pendiente', 'Slope', 'Declive') + ' (°)',
     elevation: t('Elevación', 'Elevation', 'Elevação') + ' (m)',
-    trees: t('Árboles', 'Trees', 'Árvores') + ' (%)',
-    forest: 'CORINE (%)',
+    trees: t('Arbolado', 'Tree cover', 'Arvoredo') + ' (%)',
+    forest: t('Bosque', 'Forest', 'Floresta') + ' (% · CORINE)',
     natura: 'Natura 2000 (%)',
-    compact: t('Compacidad', 'Compactness', 'Compacidade'),
+    compact: t('Forma compacta', 'Compact shape', 'Forma compacta') + ' (1 = ' + t('círculo', 'circle', 'círculo') + ')',
   }
 
   const pools: Record<Pool, string> = {
-    studies: t('Estudios y GOFER', 'Studies and GOFER', 'Estudos e GOFER'),
-    regional: 'EGIF · Bombers',
-    effis: 'EFFIS',
-    world: t('GlobFire · muestra (49k)', 'GlobFire · sample (49k)', 'GlobFire · amostra (49k)'),
-    'world-full': t('GlobFire · completo (12,57 M)', 'GlobFire · full (12.57M)', 'GlobFire · completo (12,57 M)'),
+    studies: t('Estudios detallados', 'Detailed studies', 'Estudos detalhados') + ' (PT-FireSprd, MedEU, GOFER)',
+    regional: t('Archivos españoles', 'Spanish archives', 'Arquivos espanhóis') + ' (EGIF, Bombers)',
+    effis: t('Europa', 'Europe', 'Europa') + ' (EFFIS)',
+    world: t('Todo el mundo · muestra rápida', 'Worldwide · quick sample', 'Todo o mundo · amostra rápida') + ' (GlobFire)',
+    'world-full': t('Todo el mundo · archivo completo', 'Worldwide · full archive', 'Todo o mundo · arquivo completo') + ' (GlobFire)',
   }
 
   const metrics = variables(pool)
   const poolPresets = presets(pool)
+  const several = t('Solo con varios mapas', 'Only with several maps', 'Só com vários mapas')
   const filters = {
     country: t('Mismo país', 'Same country', 'Mesmo país'),
-    before: t('Anteriores al inicio', 'Ended before start', 'Anteriores ao início'),
-    multiple: t('Varios mapas', 'Multiple maps', 'Vários mapas'),
-    complete: t('Sin ausentes', 'Complete data', 'Dados completos'),
+    before: t('Solo anteriores a este', 'Only earlier than this one', 'Só anteriores a este'),
+    multiple: several,
+    complete: t('Solo con todos los datos', 'Only with complete data', 'Só com todos os dados'),
   }
+  const minHa = t('Superficie mín. (ha)', 'Smallest area (ha)', 'Superfície mín. (ha)')
+  const maxHa = t('Superficie máx. (ha)', 'Largest area (ha)', 'Superfície máx. (ha)')
   const ranges: Partial<Record<'minHa' | 'maxHa' | 'from' | 'to', string>> =
     pool === 'world-full'
-      ? { minHa: 'Min ha', maxHa: 'Max ha' }
+      ? { minHa, maxHa }
       : {
-          minHa: 'Min ha',
-          maxHa: 'Max ha',
+          minHa,
+          maxHa,
           from: t('Desde año', 'First year', 'Ano inicial'),
           to: t('Hasta año', 'Last year', 'Ano final'),
         }
@@ -478,9 +481,16 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
   const areaOrderBad = c.minHa != null && c.maxHa != null && c.minHa > c.maxHa
 
   return (
-    <section className="an-v2" lang={locale} aria-label={t('Análogos', 'Similar records', 'Análogos')}>
+    <section className="an-v2" lang={locale} aria-label={t('Incendios similares', 'Similar fires', 'Incêndios semelhantes')}>
+      <p>
+        {t(
+          'Busca los incendios que más se parecen a este por tamaño, época, lugar y otros datos. Sirve para comparar, no para predecir.',
+          'Finds the fires most like this one in size, season, place and other figures. It compares; it does not predict.',
+          'Procura os incêndios mais parecidos com este em dimensão, época, lugar e outros dados. Serve para comparar, não para prever.',
+        )}
+      </p>
       <label>
-        {t('Comparar con', 'Compare with', 'Comparar com')}
+        {t('Buscar entre', 'Search in', 'Procurar em')}
         <select value={pool} onChange={(e) => switchPool(e.target.value as Pool)}>
           {(Object.keys(pools) as Pool[]).map((p) => (
             <option value={p} key={p}>
@@ -492,38 +502,38 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
       <p>
         {pool === 'world-full'
           ? t(
-              'Registro GlobFire completo (2002–2025, 12.567.011 eventos) bajo demanda por año o rango desde los binarios anuales. Solo usa variables presentes en el registro puntual (área, mes, latitud, intervalo y año).',
-              'Full GlobFire register (2002–2025, 12,567,011 events) on demand by year or range from annual binaries. Uses only variables available in the point register (area, month, latitude, span and year).',
-              'Registo GlobFire completo (2002–2025, 12.567.011 eventos) a pedido por ano ou intervalo a partir dos binários anuais. Usa apenas variáveis do registo pontual (área, mês, latitude, intervalo e ano).',
+              'Los 12.567.011 registros de GlobFire (2002–2025), que se descargan por años cuando lo pidas. Compara por área, mes, latitud, horas entre fechas y año.',
+              'All 12,567,011 GlobFire records (2002–2025), downloaded by year on request. Compares area, month, latitude, hours between dates and year.',
+              'Os 12.567.011 registos do GlobFire (2002–2025), descarregados por anos a pedido. Compara por área, mês, latitude, horas entre datas e ano.',
             )
           : pool === 'world'
             ? t(
-                'Muestra aleatoria anual ≈1/256 de GlobFire (49.102 eventos), 2002–2025. Rápida e incluye trayectorias MODIS diarias precalculadas.',
-                'Annual random sample ≈1/256 of GlobFire (49,102 events), 2002–2025. Fast and includes precomputed daily MODIS trajectories.',
-                'Amostra anual aleatória ≈1/256 do GlobFire (49.102 eventos), 2002–2025. Rápida e inclui trajetórias MODIS diárias pré-calculadas.',
+                'Muestra al azar de ≈1 de cada 256 registros de GlobFire por año (49.102, 2002–2025). Rápida, con el crecimiento diario según MODIS.',
+                'Random sample of ≈1 in 256 GlobFire records per year (49,102, 2002–2025). Fast, with daily growth from MODIS.',
+                'Amostra ao acaso de ≈1 em cada 256 registos do GlobFire por ano (49.102, 2002–2025). Rápida, com o crescimento diário segundo o MODIS.',
               )
             : pool === 'studies'
               ? t(
-                  'PT-FireSprd, MedEU y GOFER. Relieve, arbolado y meteorología del primer mapa cuando existen.',
-                  'PT-FireSprd, MedEU and GOFER. Terrain, tree cover and weather at first map where available.',
-                  'PT-FireSprd, MedEU e GOFER. Relevo, arvoredo e meteorologia do primeiro mapa quando disponíveis.',
+                  'Añaden relieve, arbolado y meteorología del primer mapa cuando existen.',
+                  'They add terrain, tree cover and weather at the first map where available.',
+                  'Acrescentam relevo, arvoredo e meteorologia do primeiro mapa quando disponíveis.',
                 )
               : pool === 'effis'
                 ? t(
-                    'Huella EFFIS y fechas cartográficas. CORINE agrupa los tres tipos de bosque. Puede incluir quemas prescritas.',
-                    'EFFIS footprint and mapping dates. CORINE sums three forest classes. May include prescribed burns.',
-                    'Área EFFIS e datas cartográficas. CORINE soma três classes florestais. Pode incluir queimas prescritas.',
+                    'Áreas quemadas cartografiadas por EFFIS y fechas de sus mapas. «Bosque» suma los tres tipos de bosque de CORINE. Puede incluir quemas prescritas.',
+                    'Burned areas mapped by EFFIS and their mapping dates. “Forest” adds the three CORINE forest classes. May include prescribed burns.',
+                    'Áreas ardidas cartografadas pelo EFFIS e datas dos mapas. «Floresta» soma as três classes florestais do CORINE. Pode incluir queimas prescritas.',
                   )
                 : t(
-                    'EGIF con puntos aproximados y Bombers con año sin mes.',
-                    'Approximate EGIF points and year-only Bombers records.',
-                    'Pontos aproximados EGIF e Bombers apenas com ano.',
+                    'EGIF sitúa cada incendio con un punto aproximado. Bombers solo indica el año, sin mes.',
+                    'EGIF places each fire with an approximate point. Bombers gives only the year, not the month.',
+                    'O EGIF situa cada incêndio com um ponto aproximado. O Bombers só indica o ano, sem mês.',
                   )}
       </p>
 
       {pool === 'world-full' && (
-        <div className="an-box" aria-label={t('Alcance GlobFire completo', 'Full GlobFire scope', 'Alcance GlobFire completo')}>
-          <div className="an-pills" role="group" aria-label={t('Rango rápido', 'Quick range', 'Intervalo rápido')}>
+        <div className="an-box" aria-label={t('Años que buscar en GlobFire', 'Years to search in GlobFire', 'Anos a pesquisar no GlobFire')}>
+          <div className="an-pills" role="group" aria-label={t('Años', 'Years', 'Anos')}>
             <button
               type="button"
               disabled={scanning}
@@ -566,7 +576,7 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
                 setFullTo(MAX_GLOBFIRE_YEAR)
               }}
             >
-              2002–2025 (12,57 M)
+              2002–2025 ({t('todo', 'all', 'tudo')})
             </button>
           </div>
           <div className="an-grid">
@@ -597,7 +607,7 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
           </div>
           {metaError && (
             <div role="alert">
-              {t('Índice anual no disponible.', 'Annual index unavailable.', 'Índice anual indisponível.')}{' '}
+              {t('No se pudo cargar el recuento por años.', 'The yearly counts could not be loaded.', 'Não foi possível carregar a contagem por anos.')}{' '}
               <button
                 type="button"
                 onClick={() => {
@@ -623,8 +633,10 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
               {scopeInfo.years} {scopeInfo.years === 1 ? t('año', 'year', 'ano') : t('años', 'years', 'anos')} ·{' '}
               <b>{num(scopeInfo.records, 0)}</b> {t('registros', 'records', 'registos')} ·{' '}
               {scopeInfo.allCached
-                ? t('en caché local', 'in local cache', 'em cache local')
-                : `~${num(Math.max(0.1, scopeInfo.mb), 1)} MB`}
+                ? t('ya descargados', 'already downloaded', 'já descarregados')
+                : t('descarga de unos', 'about', 'descarga de cerca de') +
+                  ` ${num(Math.max(0.1, scopeInfo.mb), 1)} MB` +
+                  t('', ' to download', '')}
             </p>
           )}
           <div className="an-edge">
@@ -645,7 +657,7 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
               </button>
             )}
             {fullStale && !scanning && (
-              <span>{t('Criterios modificados', 'Criteria changed', 'Critérios alterados')}</span>
+              <span>{t('Has cambiado la búsqueda', 'The search has changed', 'A pesquisa foi alterada')}</span>
             )}
           </div>
           {scanning && progress && (
@@ -656,12 +668,14 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
               <p aria-live="polite">
                 {progress.currentYear != null
                   ? t(
-                      `Escaneando ${progress.currentYear} · ${progress.doneYears}/${progress.totalYears} años`,
-                      `Scanning ${progress.currentYear} · ${progress.doneYears}/${progress.totalYears} years`,
-                      `A analisar ${progress.currentYear} · ${progress.doneYears}/${progress.totalYears} anos`,
+                      `Leyendo ${progress.currentYear} · ${progress.doneYears}/${progress.totalYears} años`,
+                      `Reading ${progress.currentYear} · ${progress.doneYears}/${progress.totalYears} years`,
+                      `A ler ${progress.currentYear} · ${progress.doneYears}/${progress.totalYears} anos`,
                     )
-                  : t('Finalizando…', 'Finalizing…', 'A finalizar…')}
-                {results?.coverage ? ` · ${num(results.coverage.scannedRecords, 0)} reg.` : ''}
+                  : t('Terminando…', 'Finishing…', 'A terminar…')}
+                {results?.coverage
+                  ? ` · ${num(results.coverage.scannedRecords, 0)} ${t('registros', 'records', 'registos')}`
+                  : ''}
               </p>
             </>
           )}
@@ -670,11 +684,11 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
 
       <details>
         <summary>
-          {t('Filtros y distancia', 'Filters and distance', 'Filtros e distância')} · {c.chosen.length}
+          {t('Filtros y datos que se comparan', 'Filters and figures compared', 'Filtros e dados comparados')} · {c.chosen.length}
         </summary>
         {poolPresets.length > 1 && (
           <>
-            <b>{t('Perfil de variables', 'Variable profile', 'Perfil de variáveis')}</b>
+            <b>{t('Comparar sobre todo por', 'Compare mainly by', 'Comparar sobretudo por')}</b>
             <div className="an-pills">
               {poolPresets.map((p) => (
                 <button
@@ -705,9 +719,9 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
         {(areaOrderBad || rangeOrderBad) && (
           <div role="alert">
             {t(
-              'El límite mínimo supera al máximo; no habrá coincidencias.',
-              'Minimum bound exceeds maximum; no records can match.',
-              'O limite mínimo excede o máximo; não haverá resultados.',
+              'El mínimo es mayor que el máximo: no habrá resultados.',
+              'The minimum is above the maximum: nothing can match.',
+              'O mínimo é superior ao máximo: não haverá resultados.',
             )}
           </div>
         )}
@@ -724,15 +738,15 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
         {pool === 'world-full' && (
           <p>
             {t(
-              'El filtro "Varios mapas" requiere los archivos diarios FLC1 (153 MB); usa la muestra rápida para filtrar por trayectoria o carga trayectorias para los análogos hallados.',
-              'The "Multiple maps" filter requires daily FLC1 files (153 MB); use the fast sample to filter by trajectory or load trajectories for matched analogs.',
-              'O filtro "Vários mapas" requer ficheiros diários FLC1 (153 MB); use a amostra rápida ou carregue trajetórias para os análogos encontrados.',
+              `«${several}» no se puede aplicar aquí: necesitaría los archivos diarios (FLC1, 153 MB). Usa la muestra rápida o carga el crecimiento diario de los resultados.`,
+              `“${several}” cannot be applied here: it would need the daily files (FLC1, 153 MB). Use the quick sample or load daily growth for the results.`,
+              `«${several}» não pode ser aplicado aqui: precisaria dos ficheiros diários (FLC1, 153 MB). Use a amostra rápida ou carregue o crescimento diário dos resultados.`,
             )}
           </p>
         )}
         {hasMonth && (
           <>
-            <b>{t('Ventana estacional', 'Seasonal window', 'Janela sazonal')}</b>
+            <b>{t('Época del año', 'Time of year', 'Época do ano')}</b>
             <div className="an-pills">
               {[null, 1, 2, 3].map((w) => (
                 <button
@@ -741,7 +755,9 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
                   aria-pressed={(c.monthWindow ?? null) === w}
                   onClick={() => set({ ...c, monthWindow: w })}
                 >
-                  {w == null ? t('Todos', 'Any', 'Todos') : `±${w} ${t('m', 'mo', 'm')}`}
+                  {w == null
+                    ? t('Cualquiera', 'Any', 'Qualquer')
+                    : `±${w} ${w > 1 ? t('meses', 'months', 'meses') : t('mes', 'month', 'mês')}`}
                 </button>
               ))}
             </div>
@@ -749,7 +765,7 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
         )}
         {hasCoords && (
           <>
-            <b>{t('Radio geográfico', 'Geographic radius', 'Raio geográfico')}</b>
+            <b>{t('Distancia máxima a este incendio', 'Farthest distance from this fire', 'Distância máxima a este incêndio')}</b>
             <div className="an-pills">
               {[null, 250, 500, 1000, 2500].map((r) => (
                 <button
@@ -758,13 +774,13 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
                   aria-pressed={(c.maxKm ?? null) === r}
                   onClick={() => set({ ...c, maxKm: r })}
                 >
-                  {r == null ? t('Global', 'Global', 'Global') : `≤${num(r, 0)} km`}
+                  {r == null ? t('Sin límite', 'No limit', 'Sem limite') : `≤${num(r, 0)} km`}
                 </button>
               ))}
             </div>
           </>
         )}
-        <b>{t('Cantidad de análogos (top k)', 'Match count (top k)', 'Número de análogos (top k)')}</b>
+        <b>{t('Cuántos resultados mostrar', 'How many results to show', 'Quantos resultados mostrar')}</b>
         <div className="an-pills">
           {[10, 20, 50].map((k) => (
             <button
@@ -777,7 +793,7 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
             </button>
           ))}
         </div>
-        <b>{t('Variables y pesos de distancia', 'Distance variables & weights', 'Variáveis e pesos de distância')}</b>
+        <b>{t('Qué datos se comparan y cuánto cuenta cada uno', 'Which figures are compared and how much each counts', 'Que dados se comparam e quanto conta cada um')}</b>
         <div className="an-grid">
           {metrics.map((k) => {
             const on = c.chosen.includes(k)
@@ -837,9 +853,9 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
           !scanning && (
             <p role="status">
               {t(
-                'Elige año o rango arriba y pulsa "Buscar en GlobFire". No se descargan binarios anuales hasta que lo solicites.',
-                'Choose a year or range above and click "Search GlobFire". No annual binaries download until requested.',
-                'Escolha um ano ou intervalo acima e clique em "Pesquisar no GlobFire". Nenhum binário é descarregado automaticamente.',
+                'Elige arriba un año o un rango y pulsa «Buscar en GlobFire». No se descarga nada hasta entonces.',
+                'Choose a year or range above and select “Search GlobFire”. Nothing downloads until then.',
+                'Escolha acima um ano ou intervalo e selecione «Pesquisar no GlobFire». Nada é descarregado até lá.',
               )}
             </p>
           )
@@ -851,9 +867,10 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
           {results.coverage && (
             <div className="an-cov">
               {t('Cobertura', 'Coverage', 'Cobertura')}: {results.coverage.scannedYears.length}/
-              {results.coverage.requestedYears.length} {t('años', 'yrs', 'anos')} ·{' '}
-              {num(results.coverage.scannedRecords, 0)} / {num(results.coverage.totalGlobFire, 0)} (
-              {num((100 * results.coverage.scannedRecords) / Math.max(1, results.coverage.totalGlobFire), 1)}%) ·{' '}
+              {results.coverage.requestedYears.length} {t('años', 'years', 'anos')} ·{' '}
+              {num(results.coverage.scannedRecords, 0)} / {num(results.coverage.totalGlobFire, 0)}{' '}
+              {t('registros', 'records', 'registos')} (
+              {num((100 * results.coverage.scannedRecords) / Math.max(1, results.coverage.totalGlobFire), 1)} %) ·{' '}
               {num(results.coverage.bytesLoaded / 1e6, 1)} MB
               {results.coverage.cancelled && (
                 <>
@@ -877,23 +894,24 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
             </div>
           )}
           <p role="status">
-            {num(results.eligible, 0)} / {num(results.total, 0)} {t('candidatos', 'eligible', 'candidatos')} ·{' '}
+            {num(results.eligible, 0)} / {num(results.total, 0)}{' '}
+            {t('candidatos pasan los filtros', 'candidates pass the filters', 'candidatos passam os filtros')} ·{' '}
             {num(results.missing, 0)}{' '}
-            {t('excluidos por ausentes', 'excluded for missing values', 'excluídos por ausências')}
+            {t('descartados por falta de datos', 'left out for missing data', 'excluídos por falta de dados')}
           </p>
           {!hit ? (
             <p>
               {t(
-                'Sin resultados. Activa variables con datos o amplía los filtros.',
-                'No matches. Choose observed variables or broaden filters.',
-                'Sem resultados. Selecione variáveis com dados ou amplie os filtros.',
+                'Sin resultados. Marca datos que este incendio tenga o amplía los filtros.',
+                'No matches. Tick figures this fire has, or widen the filters.',
+                'Sem resultados. Marque dados que este incêndio tenha ou amplie os filtros.',
               )}
             </p>
           ) : (
             <>
               <div className="an-edge">
                 <b>
-                  {t('Comparables', 'Matches', 'Comparáveis')} · {results.best.length}
+                  {t('Los más parecidos', 'Closest matches', 'Os mais parecidos')} · {results.best.length}
                 </b>
                 <button
                   type="button"
@@ -908,8 +926,15 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
                   {t('Ver en mapa', 'Map all', 'Ver no mapa')}
                 </button>
               </div>
+              <p>
+                {t(
+                  '«d» mide la diferencia con este incendio: 0 es idéntico en los datos comparados y 1, lo más distinto.',
+                  '“d” measures the difference from this fire: 0 is identical on the figures compared, 1 the most different.',
+                  '«d» mede a diferença face a este incêndio: 0 é idêntico nos dados comparados e 1, o mais diferente.',
+                )}
+              </p>
               <select
-                aria-label={t('Seleccionar análogo', 'Choose match', 'Selecionar análogo')}
+                aria-label={t('Elegir incendio parecido', 'Choose match', 'Escolher incêndio parecido')}
                 title={title(hit.row)}
                 value={identity(hit.row)}
                 onChange={(e) => pick(e.target.value)}
@@ -924,11 +949,12 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
                 <b>
                   {title(hit.row)} · {hit.row.start.slice(0, 10)} · {num(hit.row.ha)} ha
                 </b>
-                {hit.km != null ? ` · ${num(hit.km, 0)} km` : ''} · {hit.sources.join(', ')} · {identity(hit.row)}
+                {hit.km != null ? ` · ${t('a', '', 'a')} ${num(hit.km, 0)} km${t('', ' away', '')}` : ''} · {hit.sources.join(', ')} ·{' '}
+                {identity(hit.row)}
               </p>
               {hit.row.dated != null && (
                 <p>
-                  {t('Fracción fechada', 'Dated share', 'Fração datada')} · {num(100 * hit.row.dated)}%
+                  {t('Superficie con fecha conocida', 'Area with a known date', 'Área com data conhecida')} · {num(100 * hit.row.dated)} %
                 </p>
               )}
               <div className="an-edge">
@@ -951,7 +977,10 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
                 >
                   {t('Abrir ficha', 'Open case', 'Abrir ficha')} ↗
                 </button>
-                <button type="button" onClick={audit}>
+                <button
+                  type="button"
+                  onClick={audit}
+                >
                   ↓ JSON
                 </button>
               </div>
@@ -965,10 +994,10 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
                   <thead>
                     <tr>
                       <th></th>
-                      <th>{t('Ficha', 'Case', 'Ficha')}</th>
-                      <th>{t('Par', 'Peer', 'Par')}</th>
-                      <th>Δ</th>
-                      <th>÷ / ×</th>
+                      <th>{t('Este', 'This fire', 'Este')}</th>
+                      <th>{t('El otro', 'The other', 'O outro')}</th>
+                      <th>{t('Dif. 0–1', 'Diff. 0–1', 'Dif. 0–1')}</th>
+                      <th>{t('Escala · peso', 'Scale · weight', 'Escala · peso')}</th>
                     </tr>
                   </thead>
                   <tbody>
@@ -991,9 +1020,9 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
                 </table>
                 <p>
                   {t(
-                    'Media ponderada de diferencias absolutas divididas por la escala (÷), con tope 1. Mes circular, log₁₀ de ha y de 1 + horas. Se omiten variables sin dato en la ficha. Cada ausencia en el par vale 1. Se exige al menos la mitad en común.',
-                    'Weighted mean of absolute differences divided by scale (÷), capped at 1. Circular month, log₁₀ of ha and 1 + hours. Missing case variables omitted. Each missing peer value costs 1. At least half must overlap.',
-                    'Média ponderada das diferenças absolutas divididas pela escala (÷), até 1. Mês circular, log₁₀ de ha e de 1 + horas. Omitem-se variáveis sem dados na ficha. Cada ausência no par vale 1. Pelo menos metade em comum.',
+                    '«d» es la media ponderada de las diferencias, cada una dividida por su escala y con tope 1. Mes circular, log₁₀ de ha y de 1 + horas. No cuentan los datos que faltan en este incendio; los que faltan en el otro valen 1. Deben compartir al menos la mitad.',
+                    '“d” is the weighted mean of the differences, each divided by its scale and capped at 1. Circular month, log₁₀ of ha and 1 + hours. Figures this fire lacks do not count; those the other lacks cost 1. They must share at least half.',
+                    '«d» é a média ponderada das diferenças, cada uma dividida pela sua escala e até 1. Mês circular, log₁₀ de ha e de 1 + horas. Não contam os dados em falta neste incêndio; os em falta no outro valem 1. Devem partilhar pelo menos metade.',
                   )}
                 </p>
                 {results.keys.length > 1 &&
@@ -1026,9 +1055,9 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
                     <>
                       <p>
                         {t(
-                          'Análogos que se mantienen al quitar una variable y repetir la búsqueda.',
-                          'Matches retained when dropping one variable and rerunning the search.',
-                          'Análogos mantidos ao retirar uma variável e repetir a pesquisa.',
+                          'Resultados que siguen en la lista al quitar un dato y repetir la búsqueda.',
+                          'Results that stay on the list when one figure is dropped and the search rerun.',
+                          'Resultados que se mantêm na lista ao retirar um dado e repetir a pesquisa.',
                         )}
                       </p>
                       {sensitivity.map((s) => (
@@ -1058,9 +1087,9 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
               {curvesError && (
                 <div role="alert">
                   {t(
-                    `Trayectorias FLC1 no disponibles para: ${curvesError.join(', ')}.`,
-                    `FLC1 trajectories unavailable for: ${curvesError.join(', ')}.`,
-                    `Trajetórias FLC1 indisponíveis para: ${curvesError.join(', ')}.`,
+                    `No se pudo cargar el crecimiento diario (FLC1) de: ${curvesError.join(', ')}.`,
+                    `Daily growth (FLC1) could not be loaded for: ${curvesError.join(', ')}.`,
+                    `Não foi possível carregar o crescimento diário (FLC1) de: ${curvesError.join(', ')}.`,
                   )}{' '}
                   <button type="button" onClick={loadTrajectories}>
                     {t('Reintentar', 'Retry', 'Tentar de novo')}
@@ -1080,7 +1109,7 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
             {...{ t, num }}
           />
           <label>
-            {t('Distribución relativa', 'Relative distribution', 'Distribuição relativa')}
+            {t('Cómo se reparte', 'How it is distributed', 'Como se distribui')}
             <select value={c.metric} onChange={(e) => set({ ...c, metric: e.target.value as Variable })}>
               {metrics.map((k) => (
                 <option key={k} value={k}>
@@ -1092,9 +1121,9 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
           <Distribution stats={results.stats} {...{ t, num }} />
           <p>
             {t(
-              'P25–75 mide dispersión entre registros. Los filtros y la similitud reducen la variación. No es un intervalo predictivo.',
-              'P25–75 describes variation across records. Filters and matching narrow the spread. This is not a prediction interval.',
-              'P25–75 mede a dispersão dos registos. Filtros e semelhança reduzem a variação. Não é um intervalo preditivo.',
+              'P50 es la mediana (la mitad queda por debajo); entre P25 y P75 está la mitad central. Describen estos registros: no son una predicción.',
+              'P50 is the median (half fall below); the middle half lies between P25 and P75. They describe these records, not a prediction.',
+              'P50 é a mediana (metade fica abaixo); entre P25 e P75 está a metade central. Descrevem estes registos: não são uma previsão.',
             )}
           </p>
         </>

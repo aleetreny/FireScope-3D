@@ -70,11 +70,24 @@ export function Teaching({ p, recording, set }: { p: CaseToolsProps; recording: 
   return (
     <>
       <div className="ft-block">
-        <h3>{t('Modo docente', 'Teaching mode', 'Modo de ensino')}</h3>
+        <h3>{t('Para dar clase', 'For teaching', 'Para dar aulas')}</h3>
         {end < 1 ? (
-          <p>{t('Se necesitan dos mapas fechados.', 'Two dated maps required.', 'São necessários dois mapas datados.')}</p>
+          <p>
+            {t(
+              'Hacen falta al menos dos mapas con fecha, y este incendio no los tiene.',
+              'At least two dated maps are needed, and this fire lacks them.',
+              'São precisos pelo menos dois mapas datados, e este incêndio não os tem.',
+            )}
+          </p>
         ) : (
           <>
+            <small>
+              {t(
+                'Elige un momento: cada uno trae una pregunta para debatir y sus datos.',
+                'Choose a moment: each brings a question to discuss and its data.',
+                'Escolha um momento: cada um traz uma pergunta para debater e os seus dados.',
+              )}
+            </small>
             <div className="ft-actions">
               {chapters.map((i, j) => (
                 <button key={i} aria-pressed={step === i} onClick={() => seek(i)}>
@@ -108,14 +121,15 @@ export function Teaching({ p, recording, set }: { p: CaseToolsProps; recording: 
             </p>
             {current && (
               <details key={step}>
-                <summary>{t('Ver evidencia', 'Show evidence', 'Ver evidência')}</summary>
+                <summary>{t('Ver los datos', 'Show the data', 'Ver os dados')}</summary>
                 <p>
                   {p.entry.collection === 'world' && p.entry.chronicle ? current.time.slice(0, 10) : utc(current.time)} ·{' '}
                   {number(locale, current.ha, 2)} ha · {current.source ?? p.entry.source}
                 </p>
                 {previous && (
                   <p>
-                    Δ {number(locale, current.ha - previous.ha, 2)} ha ·{' '}
+                    {t('Cambio desde el mapa anterior', 'Change since the previous map', 'Alteração desde o mapa anterior')} ·{' '}
+                    {number(locale, current.ha - previous.ha, 2)} ha {t('en', 'in', 'em')}{' '}
                     {number(locale, (Date.parse(current.time) - Date.parse(previous.time)) / 3600000, 2)} h
                   </p>
                 )}
@@ -153,9 +167,9 @@ export function Teaching({ p, recording, set }: { p: CaseToolsProps; recording: 
         <p>
           {mime
             ? t(
-                'Solo el lienzo, sin audio. Cambia de capítulo o mueve la cámara. Incluye los créditos al compartir.',
-                'Canvas only, silent. Change chapter or move the camera. Include credits when sharing.',
-                'Apenas o mapa, sem áudio. Mude de capítulo ou mova a câmara. Inclua os créditos ao partilhar.',
+                'Graba lo que se ve en el mapa, sin sonido. Mientras tanto puedes cambiar de momento o mover la vista. Incluye los créditos al compartirlo.',
+                'Records what the map shows, without sound. Meanwhile you can change moment or move the view. Include the credits when sharing.',
+                'Grava o que se vê no mapa, sem som. Entretanto pode mudar de momento ou mover a vista. Inclua os créditos ao partilhar.',
               )
             : t(
                 'Este navegador no permite grabar el mapa.',
@@ -168,7 +182,7 @@ export function Teaching({ p, recording, set }: { p: CaseToolsProps; recording: 
             ? t('Detener y descargar', 'Stop and download', 'Parar e descarregar')
             : t('Grabar vídeo', 'Record video', 'Gravar vídeo')}
         </button>
-        {failed && <p role="alert">{t('Falló la grabación', 'Recording failed', 'Falha na gravação')}</p>}
+        {failed && <p role="alert">{t('La grabación falló. Vuelve a intentarlo.', 'The recording failed. Try again.', 'A gravação falhou. Tente de novo.')}</p>}
       </div>
     </>
   )

@@ -147,9 +147,9 @@ export default function ProTools(p: CaseToolsProps) {
           </h3>
           <small>
             {t(
-              'Solo en este navegador. Las notas reaparecen al llegar a su hora.',
-              'Stored in this browser. Notes appear at their recorded time.',
-              'Guardadas neste navegador. As notas aparecem à hora registada.',
+              'Anota lo que ves en un punto del mapa. Se guarda solo en este navegador y aparece al llegar a su hora en la línea de tiempo.',
+              'Note what you see at a point on the map. Stored in this browser only; it appears at its time on the timeline.',
+              'Anote o que vê num ponto do mapa. Fica só neste navegador e aparece ao chegar à sua hora na linha do tempo.',
             )}
           </small>
           {(!lib || warning) && (
@@ -211,7 +211,7 @@ export default function ProTools(p: CaseToolsProps) {
                 <button
                   onClick={() => {
                     if (
-                      window.confirm(remove + '?') &&
+                      window.confirm(t('¿Eliminar esta nota?', 'Delete this note?', 'Remover esta nota?')) &&
                       save((current) => ({
                         ...current,
                         notes: { ...current.notes, [id]: current.notes[id].filter((n) => n.id !== note.id) },
@@ -228,16 +228,20 @@ export default function ProTools(p: CaseToolsProps) {
           ))}
         </div>
         <div className="ft-block">
-          <h3>{t('Perímetro propio', 'Your perimeter', 'Perímetro próprio')}</h3>
+          <h3>{t('Tu propio contorno', 'Your own outline', 'O seu próprio contorno')}</h3>
           <small>
-            {t('Solo en memoria. Sin subida.', 'Memory only. No upload.', 'Só em memória. Sem envio.')} GeoJSON · Polygon /
-            MultiPolygon · WGS 84 · 2D · ≤5 MB
+            {t(
+              'Carga un contorno tuyo para verlo en el mapa. No se sube ni se guarda.',
+              'Load your own outline to see it on the map. Not uploaded or saved.',
+              'Carregue um contorno seu para o ver no mapa. Não é enviado nem guardado.',
+            )}{' '}
+            GeoJSON · Polygon / MultiPolygon · WGS 84 · 2D · ≤5 MB
           </small>
           <input
             className="ft-file"
             type="file"
             accept=".geojson,.json"
-            aria-label={t('Importar perímetro', 'Import perimeter', 'Importar perímetro')}
+            aria-label={t('Cargar un contorno propio', 'Load your own outline', 'Carregar um contorno próprio')}
             onChange={async (e) => {
               const f = e.target.files?.[0]
               e.target.value = ''
@@ -254,16 +258,16 @@ export default function ProTools(p: CaseToolsProps) {
           {invalid && (
             <p role="alert">
               {t(
-                'Revisa el formato, tamaño y cierre de los anillos. Máximo 100 000 vértices.',
-                'Check format, size and ring closure. Limit 100,000 vertices.',
-                'Verifique o formato, tamanho e fecho dos anéis. Máximo de 100 000 vértices.',
+                'No se pudo leer el archivo. Revisa el formato, el tamaño y el cierre de los anillos. Máximo 100.000 vértices.',
+                'The file could not be read. Check format, size and ring closure. Limit 100,000 vertices.',
+                'Não foi possível ler o ficheiro. Verifique o formato, o tamanho e o fecho dos anéis. Máximo de 100 000 vértices.',
               )}
             </p>
           )}
           {file && (
             <>
               <p>
-                {file.name} · {file.areas.length}
+                {file.name} · {file.areas.length} {t('polígonos', 'polygons', 'polígonos')}
               </p>
               <div className="ft-actions">
                 <button onClick={() => map.fitBounds(file.box, { padding: 40, maxZoom: 17 })}>
@@ -275,7 +279,14 @@ export default function ProTools(p: CaseToolsProps) {
           )}
         </div>
         <div className="ft-block">
-          <h3>{t('Colecciones locales', 'Local collections', 'Coleções locais')}</h3>
+          <h3>{t('Tus colecciones', 'Your collections', 'As suas coleções')}</h3>
+          <small>
+            {t(
+              'Listas de incendios guardadas solo en este navegador.',
+              'Lists of fires, stored in this browser only.',
+              'Listas de incêndios guardadas só neste navegador.',
+            )}
+          </small>
           <form
             className="ft-actions"
             onSubmit={(e) => {

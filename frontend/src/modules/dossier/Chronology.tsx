@@ -44,44 +44,45 @@ export function Chronology({series:s,locale:l,seek,step}:Props) {
   const oneDay=mapped && bins[0].time.slice(0,10)===bins.at(-1)!.time.slice(0,10)
   const endpoint=(time:string)=>oneDay ? new Date(time).toISOString().slice(11,16)+' UTC' : dateLabel(time,l)
   const first=endpoint(bins[0].time),last=endpoint(bins.at(-1)!.time)
-  const primary=mapped?t('Superficie cartografiada','Mapped area','Área cartografada'):effis?'FIRMS':t('Celdas MODIS','MODIS cells','Células MODIS')
+  const heat=t('Focos de calor','Heat detections','Focos de calor')
+  const primary=mapped?t('Superficie cartografiada','Mapped area','Área cartografada'):effis?heat:t('Celdas quemadas (MODIS)','Burned cells (MODIS)','Células ardidas (MODIS)')
   const count=mapped?n(b.value,1)+' ha':n(b.value)
-  const title=effis?t('¿Cuándo se detectó calor?', 'When was heat detected?', 'Quando foi detetado calor?'):
-    mapped?t('¿Cómo cambió el perímetro?', 'How did the outline change?', 'Como mudou o perímetro?'):
-    paired?t('¿En qué días coinciden?', 'Which dates overlap?', 'Em que dias coincidem?'):
-    t('Fechas de quema MODIS','MODIS burn dates','Datas de queima MODIS')
+  const title=effis?t('¿Cuándo detectó calor el satélite?', 'When did satellites detect heat?', 'Quando detetou calor o satélite?'):
+    mapped?t('¿Cómo cambió el contorno?', 'How did the outline change?', 'Como mudou o contorno?'):
+    paired?t('¿Coinciden el área quemada y los focos de calor?', 'Do burned area and heat detections agree?', 'A área ardida e os focos de calor coincidem?'):
+    t('¿Qué días ardió según el satélite?','Which days burned, by satellite?','Em que dias ardeu, segundo o satélite?')
   if(effis && !s.detections) return <section className="fd-reading" data-series={kind}>
-    <h3>{t('Sin detecciones FIRMS','No FIRMS detections','Sem deteções FIRMS')}</h3>
-    <p>{first} – {last} UTC</p>
-    <small>{t('Dentro del perímetro, desde siete días antes del primer mapa hasta el último. Un fuego puede pasar inadvertido entre pasadas del satélite.',
-      'Inside the perimeter, from seven days before the first map through the last. A fire can be missed between satellite passes.',
-      'Dentro do perímetro, desde sete dias antes do primeiro mapa até ao último. O fogo pode passar despercebido entre passagens de satélite.')}</small>
+    <h3>{t('El satélite no detectó focos de calor','Satellites detected no heat','O satélite não detetou focos de calor')}</h3>
+    <p>{first} – {last} UTC · FIRMS</p>
+    <small>{t('Dentro del contorno, desde siete días antes del primer mapa hasta el último. Un fuego puede pasar inadvertido entre dos pasadas del satélite.',
+      'Inside the outline, from seven days before the first map through the last. A fire can be missed between satellite passes.',
+      'Dentro do contorno, desde sete dias antes do primeiro mapa até ao último. O fogo pode passar despercebido entre passagens do satélite.')}</small>
   </section>
   const mark=dateLabel(b.time,l,true)
   const unit=mapped?t('Mapa','Map','Mapa'):t('Día','Day','Dia')
-  const aria=mark+' · '+primary+' '+count+(paired?' · FIRMS '+n(b.detections!):'')
+  const aria=mark+' · '+primary+' '+count+(paired?' · '+heat+' '+n(b.detections!):'')
   const dx=300/bins.length
   const base=paired?40:58
   const peak=Math.max(1e-8,bins[s.peak].value)
-  const heat=Math.max(1,bins[s.peakHeat].detections??0)
+  const most=Math.max(1,bins[s.peakHeat].detections??0)
   const path=(thermal=false)=>bins.map((r,i)=>{
     const v=thermal?r.detections:r.value
     if(!v)return ''
-    const h=Math.max(1.5, v*(base-3)/(thermal?heat:peak))*(thermal?1:-1)
+    const h=Math.max(1.5, v*(base-3)/(thermal?most:peak))*(thermal?1:-1)
     return 'M'+(i+.5)*dx+' '+(thermal?base+3:base)+'v'+h
   }).join('')
   return <section className="fd-reading" data-series={kind}>
     <h3>{title}</h3>
-    {paired && s.datedDays>0 && <p><b>{s.sharedDays} / {s.datedDays}</b> {t('días con celdas MODIS fechadas también tienen detecciones FIRMS.','days with MODIS burn dates also have FIRMS detections.','dias com células MODIS datadas também têm deteções FIRMS.')}
-      {s.thermalDays>s.sharedDays && <> {t('Solo FIRMS','FIRMS only','Apenas FIRMS')} · <b>{n(s.thermalDays-s.sharedDays)} d</b></>}</p>}
+    {paired && s.datedDays>0 && <p><b>{s.sharedDays} / {s.datedDays}</b> {t('días con área quemada fechada (MODIS) tienen también focos de calor (FIRMS).','days with dated burned area (MODIS) also have heat detections (FIRMS).','dias com área ardida datada (MODIS) têm também focos de calor (FIRMS).')}
+      {s.thermalDays>s.sharedDays && <> {t('Solo focos de calor','Heat detections only','Só focos de calor')} · <b>{n(s.thermalDays-s.sharedDays)} d</b></>}</p>}
     {kind==='modis' && !s.datedDays && <p>{t('Ninguna celda tiene una fecha única.','No cell has a unique date.','Nenhuma célula tem uma data única.')}</p>}
-    {effis && <p><b>{n(s.priorCount)} / {n(s.detections)}</b> {t('detecciones en los siete días anteriores a la primera fecha EFFIS.','detections in the seven days before the first EFFIS date.','deteções nos sete dias anteriores à primeira data EFFIS.')}</p>}
+    {effis && <p><b>{n(s.priorCount)} / {n(s.detections)}</b> {t('focos de calor (FIRMS) son de los siete días anteriores al primer mapa de EFFIS.','heat detections (FIRMS) fall in the seven days before the first EFFIS map.','focos de calor (FIRMS) são dos sete dias anteriores ao primeiro mapa do EFFIS.')}</p>}
     {mapped && <p>{n(bins.length)} {t('mapas por orden de captura','maps in capture order','mapas por ordem de captura')}
       {s.declines>0 && <> · {n(s.declines)} {t('con menor área que el anterior','smaller than the previous map','com área menor que o anterior')}</>}</p>}
     <div className="fd-readout">
       <span><i/>{primary} <b>{count}</b></span>
-      {paired && <span><i className="heat"/>FIRMS <b>{n(b.detections!)}</b></span>}
-      {effis && <span>{k<s.priorDays?t('Previo a EFFIS','Before EFFIS','Antes do EFFIS'):'EFFIS'}</span>}
+      {paired && <span><i className="heat"/>{heat} <b>{n(b.detections!)}</b></span>}
+      {effis && <span>{k<s.priorDays?t('Antes del primer mapa','Before the first map','Antes do primeiro mapa'):t('Entre el primer y el último mapa','Between first and last map','Entre o primeiro e o último mapa')}</span>}
     </div>
     <div className="fd-trace">
       <svg viewBox={'0 0 300 '+(paired?84:61)} preserveAspectRatio="none" aria-hidden>
@@ -105,16 +106,17 @@ export function Chronology({series:s,locale:l,seek,step}:Props) {
       <span className="fd-current">✓ {t('Fecha visible en el mapa','Date shown on map','Data visível no mapa')}</span> :
       <button className="fd-seek" onClick={()=>seek(b.step!)}>{t('Ver en el mapa','Show on map','Ver no mapa')} →</button>)}
     {paired && !b.value && <small>{t('Sin mapa nuevo en esta fecha.','No new map on this date.','Sem novo mapa nesta data.')}</small>}
-    <small>{mapped?t('Un trazo por mapa. Los intervalos pueden variar. Las revisiones y la cobertura también cambian el área.',
-      'One bar per map. Time gaps can vary. Revisions and coverage also change the area.',
-      'Uma barra por mapa. Os intervalos podem variar. A cobertura e as revisões também alteram a área.'):
-      effis?t('El sombreado marca los siete días previos. EFFIS publica fechas sin zona horaria. Las detecciones no fijan la ignición.',
-        'Shading marks the prior week. EFFIS gives no time zone. Detections cannot establish ignition.',
-        'O sombreado marca a semana anterior. O EFFIS não indica o fuso horário. As deteções não datam a ignição.'):
-      paired?t('Escalas independientes. Coincidir en el día UTC no implica coincidir en el mismo píxel.',
-        'Separate scales. A shared UTC day does not imply the same pixel.',
-        'Escalas independentes. O mesmo dia UTC não implica o mesmo píxel.'):
-      t('La serie diaria FIRMS no está disponible.','The daily FIRMS series is unavailable.','A série diária FIRMS não está disponível.')}</small>
+    <small>{bins.length>1 && t('Arrastra sobre el gráfico o usa ‹ › para cambiar de fecha. ','Drag across the chart or use ‹ › to change date. ','Arraste sobre o gráfico ou use ‹ › para mudar de data. ')}
+      {mapped?t('Una barra por mapa. El tiempo entre mapas varía. Las revisiones y la zona observada también cambian el área.',
+      'One bar per map. Time between maps varies. Revisions and the area observed also change the figure.',
+      'Uma barra por mapa. O tempo entre mapas varia. As revisões e a zona observada também alteram a área.'):
+      effis?t('El sombreado marca los siete días previos. EFFIS publica fechas sin zona horaria. Los focos no fijan el inicio del fuego.',
+        'Shading marks the prior week. EFFIS gives no time zone. Detections cannot fix when the fire started.',
+        'O sombreado marca a semana anterior. O EFFIS não indica o fuso horário. Os focos não fixam o início do fogo.'):
+      paired?t('Cada serie tiene su propia escala. Coincidir en el día (UTC) no implica coincidir en el mismo lugar.',
+        'Each series has its own scale. Sharing a UTC day does not mean the same place.',
+        'Cada série tem a sua escala. Coincidir no dia (UTC) não implica o mesmo lugar.'):
+      t('Sin serie diaria de focos de calor (FIRMS).','No daily series of heat detections (FIRMS).','Sem série diária de focos de calor (FIRMS).')}</small>
   </section>
 }
 
@@ -125,8 +127,8 @@ export function Monthly({windows,d,locale:l}:{windows:WindowCounts[];d:Dossier;l
   const end=String(findFact(d,'timeline','end')?.value).slice(0,10)
   return <section className="fd-reading">
     <div className="fd-origin">VIIRS · VNP64A1</div>
-    <h3>{t('Fechas dentro del perímetro','Burn dates inside the outline','Datas dentro do perímetro')}</h3>
-    <p>{t('Intervalo de la ficha','Record dates','Intervalo da ficha')} · <span className="fd-dates">{dates(start,end,l)}</span></p>
+    <h3>{t('¿Ardió en las fechas de la ficha?','Did it burn on the record dates?','Ardeu nas datas da ficha?')}</h3>
+    <p>{t('Fechas de la ficha','Record dates','Datas da ficha')} · <span className="fd-dates">{dates(start,end,l)}</span></p>
     {windows.map(w=>{
       const total=w.before+w.during+w.after
       const data=[w.before,w.during,w.after]
@@ -138,10 +140,12 @@ export function Monthly({windows,d,locale:l}:{windows:WindowCounts[];d:Dossier;l
           <>
             <div className="fd-segments" aria-hidden>{data.map((n,i)=><i key={i} style={{flex:n}}/>)}</div>
             <div className="fd-split">{data.map((n,i)=><span key={i}>{labels[i]} <b>{number(l,n)}</b></span>)}</div>
-            {!w.during && <p className="fd-caveat">{t('Todas las fechas de quema quedan fuera del intervalo.','All burn dates fall outside the record dates.','Todas as datas de queima ficam fora do intervalo.')}</p>}
+            {!w.during && <p className="fd-caveat">{t('Todas las fechas de quema quedan fuera de las fechas de la ficha.','All burn dates fall outside the record dates.','Todas as datas de queima ficam fora das datas da ficha.')}</p>}
           </>}
       </div>
     })}
-    {windows.some(w=>w.valid>0) && <small>{t('Celdas con fecha de quema sobre celdas terrestres válidas. La coincidencia de fechas no identifica el incendio.','Cells with a burn date out of valid land cells. Calendar overlap cannot identify the fire.','Células com data de queima entre as terrestres válidas. A coincidência das datas não identifica o incêndio.')}</small>}
+    {windows.some(w=>w.valid>0) && <small>{t('Celdas del contorno que ardieron ese mes, sobre las válidas, antes, dentro o después de las fechas de la ficha. Que las fechas coincidan no prueba que sea este incendio.',
+      'Cells in the outline that burned that month, out of valid ones, before, within or after the record dates. Matching dates do not prove it was this fire.',
+      'Células do contorno que arderam nesse mês, entre as válidas, antes, dentro ou depois das datas da ficha. A coincidência de datas não prova que seja este incêndio.')}</small>}
   </section>
 }

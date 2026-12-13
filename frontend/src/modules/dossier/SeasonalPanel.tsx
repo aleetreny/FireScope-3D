@@ -1,3 +1,4 @@
+import { methodsLink } from '../../lib/methods'
 import { useEffect, useMemo, useState } from 'react'
 import type { CaseToolsProps, Dossier, Locale } from '../../contracts/atlasV2'
 import { assets, unzip } from '../../atlas/data'
@@ -93,12 +94,12 @@ export function SeasonalPanel({state,locale:l,id}:{state:State;locale:Locale;id:
   const t=translate(l)
   const {reason,comparison:c,data}=state
   if(reason==='unlocated')return null
-  const message=reason==='outside'?t('Fuera de la serie diaria','Outside the daily series','Fora da série diária')+' · '+pin.first+' – '+pin.last
-    :reason==='date'?t('Falta el día de referencia para comparar años.','A calendar day is required to compare years.','Falta o dia de referência para comparar anos.')
-    :reason==='reversed'?t('Fechas invertidas. Comparación omitida.','Dates reversed. Comparison omitted.','Datas invertidas. Comparação omitida.')
-    :state.loading?t('Consultando la serie diaria…','Checking daily observations…','A consultar a série diária…')
-    :t('Serie diaria no disponible.','Daily series unavailable.','Série diária indisponível.')
-  const title=t('Temperatura y precipitación','Temperature and precipitation','Temperatura e precipitação')
+  const message=reason==='outside'?t('Solo hay datos diarios entre','Daily data only cover','Só há dados diários entre')+' '+pin.first+' – '+pin.last
+    :reason==='date'?t('Sin día exacto en la ficha no se puede comparar con otros años.','Without an exact day, other years cannot be compared.','Sem dia exato na ficha não é possível comparar com outros anos.')
+    :reason==='reversed'?t('Las fechas de la ficha están invertidas. No se compara.','The record dates are reversed. No comparison.','As datas da ficha estão invertidas. Não se compara.')
+    :state.loading?t('Cargando temperaturas y lluvias diarias…','Loading daily temperature and rainfall…','A carregar temperaturas e chuvas diárias…')
+    :t('No se pudieron cargar los datos diarios.','Daily data could not be loaded.','Não foi possível carregar os dados diários.')
+  const title=t('¿Hizo más calor o llovió menos de lo normal?','Was it hotter or drier than usual?','Fez mais calor ou choveu menos do que o normal?')
   if(!c || !data)return <section className="fd-reading fd-season">
     <h3>{title}</h3><small role="status">{message}</small>
     {!reason && !state.loading && <button type="button" onClick={state.retry}>{t('Reintentar','Retry','Tentar novamente')}</button>}
@@ -111,6 +112,9 @@ export function SeasonalPanel({state,locale:l,id}:{state:State;locale:Locale;id:
   const before=side==='before'
   return <section className="fd-reading fd-season" data-cell={site.cell} data-window={side}>
     <h3>{title}</h3>
+    <small>{t('Compara los días de antes o de después del incendio con las mismas fechas de otros años.',
+      'Compares the days before or after the fire with the same dates in other years.',
+      'Compara os dias antes ou depois do incêndio com as mesmas datas de outros anos.')}</small>
     <div className="fd-period">
       <div role="group" aria-label={t('Momento','Period','Momento')}>
         <button disabled={!site.start} aria-pressed={before} onClick={()=>state.choose('before')}>{t('Antes','Before','Antes')}</button>
@@ -128,15 +132,15 @@ export function SeasonalPanel({state,locale:l,id}:{state:State;locale:Locale;id:
       <Distribution k="precip" s={c.precip} days={obs.pDays} length={length} locale={l}/>
     </div>
     <div className="fd-period">
-      <span>{t('Mismas fechas','Same dates','Mesmas datas')}</span>
+      <span>{t('Comparar con los años','Compare with the years','Comparar com os anos')}</span>
       <select value={base} aria-label={t('Años de referencia','Reference years','Anos de referência')}
         onChange={e=>state.setBase(e.currentTarget.value==='1991'?1991:2001)}>
         <option value={1991}>1991–2020</option><option value={2001}>2001–2020</option>
       </select>
     </div>
-    {(c.tmax.delta!=null || c.precip.delta!=null) && <small>{t('El rombo marca la ficha y la línea negra, la mediana. Cada raya azul representa un periodo completo de otro año. Se excluye el año de la fecha elegida.',
-      'The diamond marks the record and the black line the median. Each blue tick is a complete window in another year. The anchor year is excluded.',
-      'O losango marca a ficha e a linha preta, a mediana. Cada traço azul é um período completo noutro ano. Exclui-se o ano da data de referência.')}</small>}
+    {(c.tmax.delta!=null || c.precip.delta!=null) && <small>{t('El rombo es este incendio; cada raya azul, el mismo periodo de otro año; la línea negra, su mediana. En rojo, la diferencia con ella. No se cuenta el año del incendio.',
+      'The diamond is this fire; each blue tick, the same period in another year; the black line, their median. In red, the difference from it. The fire year is left out.',
+      'O losango é este incêndio; cada traço azul, o mesmo período noutro ano; a linha preta, a sua mediana. A vermelho, a diferença face a ela. Não se conta o ano do incêndio.')}</small>}
     {obs.to>pin.last && <small>{t('Fin del archivo','End of series','Fim da série')} · {pin.last}</small>}
     {obs.from<pin.first && <small>{t('Inicio del archivo','Start of series','Início da série')} · {pin.first}</small>}
     <details className="fd-years">
@@ -158,11 +162,11 @@ export function SeasonalPanel({state,locale:l,id}:{state:State;locale:Locale;id:
       </table>
     </details>
     <div className="fd-origin">NOAA CPC · {number(l,.5,1)}° · {number(l,site.lat,2)}° / {number(l,site.lon,2)}°</div>
-    <small>{t('Estimación regional sobre el punto de la ficha. Las fechas del registro pueden diferir del inicio y fin reales del fuego.',
-      'Regional estimate at the record point. Record dates can differ from ignition and extinction.',
-      'Estimativa regional no ponto da ficha. As datas podem divergir do início e do fim reais do incêndio.')}</small>
+    <small>{t('Estimación regional sobre el punto de la ficha, no una medida en el lugar. Las fechas de la ficha pueden diferir del inicio y fin reales del fuego.',
+      'Regional estimate at the record point, not an on-site measurement. Record dates can differ from ignition and extinction.',
+      'Estimativa regional no ponto da ficha, não uma medição no local. As datas da ficha podem divergir do início e do fim reais do incêndio.')}</small>
     <div className="fd-period">
-      <a href="./methods.html#seasonal-weather" target="_blank" rel="noreferrer">{t('Método y fuentes','Method and sources','Método e fontes')} ↗</a>
+      <a {...methodsLink('seasonal-weather')} target="_blank" rel="noreferrer">{t('Método y fuentes','Method and sources','Método e fontes')} ↗</a>
       <button onClick={daily}>{t('Serie diaria','Daily series','Série diária')} CSV ↓</button>
     </div>
   </section>

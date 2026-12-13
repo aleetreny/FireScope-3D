@@ -140,6 +140,7 @@ def screen():
         "interaction",
         "navigation",
         "clarity",
+        "tool-language",
         "access",
         "context",
         "offline-cover",

@@ -33,22 +33,22 @@ export function Annual({ url, t, num, onOpenFull }: { url: string; onOpenFull?: 
     <details>
       <summary>{t('Registro mundial completo', 'Full world register', 'Registo mundial completo')}</summary>
       {bad ? (
-        <p role="alert">{t('Totales no disponibles', 'Totals unavailable', 'Totais indisponíveis')}</p>
+        <p role="alert">{t('No se pudieron cargar los recuentos.', 'The counts could not be loaded.', 'Não foi possível carregar as contagens.')}</p>
       ) : !rows.length ? (
         <p>…</p>
       ) : (
         <>
           <p>
             {t(
-              'La muestra rápida cubre ≈1/256 por año. Estos totales anuales incluyen los 12.567.011 registros y solo aplican el umbral siguiente.',
-              'The fast sample covers ≈1/256 per year. These annual totals cover all 12,567,011 records and apply only the threshold below.',
-              'A amostra rápida cobre ≈1/256 por ano. Estes totais anuais incluem os 12.567.011 registos e só aplicam o limiar seguinte.',
+              'La muestra rápida usa ≈1 de cada 256 registros por año. Estos recuentos incluyen los 12.567.011 registros y solo aplican el área mínima elegida abajo.',
+              'The quick sample uses ≈1 in 256 records per year. These counts cover all 12,567,011 records and apply only the minimum area chosen below.',
+              'A amostra rápida usa ≈1 em cada 256 registos por ano. Estas contagens incluem os 12.567.011 registos e só aplicam a área mínima escolhida abaixo.',
             )}
           </p>
           {onOpenFull && (
             <p>
               <button type="button" onClick={onOpenFull}>
-                {t('Buscar en el registro completo (12,57 M)', 'Search full register (12.57M)', 'Pesquisar no registo completo (12,57 M)')}
+                {t('Buscar en el archivo completo', 'Search the full archive', 'Pesquisar no arquivo completo')}
               </button>
             </p>
           )}
@@ -63,7 +63,8 @@ export function Annual({ url, t, num, onOpenFull }: { url: string; onOpenFull?: 
             </select>
           </label>
           <p>
-            {num(counts.reduce((s, v) => s + v, 0))} / {num(rows.reduce((s, r) => s + r.total, 0))} · GlobFire
+            {num(counts.reduce((s, v) => s + v, 0))} / {num(rows.reduce((s, r) => s + r.total, 0))}{' '}
+            {t('registros', 'records', 'registos')} · GlobFire
           </p>
           {rows.map((r, i) => (
             <div className="an-year" key={r.year}>
@@ -75,9 +76,9 @@ export function Annual({ url, t, num, onOpenFull }: { url: string; onOpenFull?: 
           ))}
           <p>
             {t(
-              'Cambian la cobertura y la detección. Los recuentos no miden por sí solos el riesgo.',
-              'Coverage and detection vary. Counts alone do not measure risk.',
-              'A cobertura e a deteção variam. As contagens por si só não medem o risco.',
+              'Cada fila: año, registros con al menos esa área y su parte del año. La cobertura y la detección cambian: los recuentos no miden por sí solos el riesgo.',
+              'Each row: year, records with at least that area and their share of the year. Coverage and detection vary: counts alone do not measure risk.',
+              'Cada linha: ano, registos com pelo menos essa área e a sua parte do ano. A cobertura e a deteção variam: as contagens por si só não medem o risco.',
             )}
           </p>
         </>
