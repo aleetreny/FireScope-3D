@@ -1,3 +1,6 @@
+import type { Locale } from '../contracts/atlasV2'
+import { capabilities, recordLabel } from './capabilities'
+import { LoadNotice } from './LoadNotice'
 import { evidenceMask } from './evidence'
 import { EvidenceFilters } from './EvidenceFilters'
 import { useEffect, useMemo, useRef, useState } from 'react'
@@ -96,6 +99,9 @@ export default function World({ engine, q, go, open, ready }: Props) {
   const [limit, setLimit] = useState(40)
   const [sheet, setSheet] = useState(false)
   const pick = q.get('pick')
+  const lang=q.get('lang')
+  const locale=lang==='es'||lang==='pt'?lang:'en'
+  const [attempt,retry]=useState(0)
   const pickedYear = q.get('gy')
   const [codes, setCodes] = useState<string[]>([])
   useEffect(() => {
@@ -263,6 +269,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
       return
     }
     const c = new AbortController()
+    engine.select(null)
     setSelected({ id: pick })
     corpus
       .record(pick, Number(pickedYear) || undefined)
@@ -278,7 +285,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
           try {
             rings = (await getStudy(row, c.signal)).steps.at(-1)?.rings
           } catch {
-            /* the card still shows the record */
+            if (!c.signal.aborted) setSelected({id:pick,row:{...row,issues:['outline']}})
           }
         }
         if (c.signal.aborted) return
@@ -290,7 +297,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
       })
       .catch((e) => !c.signal.aborted && setSelected({ id: pick, error: e.message }))
     return () => c.abort()
-  }, [ready, pick, pickedYear, engine])
+  }, [ready, pick, pickedYear, engine, attempt])
 
   const toggle = (id: LayerId) => {
     const next = layers.includes(id) ? layers.filter((l) => l !== id) : [...layers, id]
@@ -315,7 +322,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
 
   const panel = (
     <>
-      {selected && <Selected go={go} sel={selected} onClose={() => go({ pick: undefined, gy: q.get('gy') ?? undefined })} onOpen={(r) => open({ id: r.id, steps: r.steps, year: r.collection === 'world' ? r.year : undefined, incident: r.incident })} />}
+      {selected && <Selected retry={()=>retry(n=>n+1)} locale={locale} go={go} sel={selected} onClose={() => go({ pick: undefined, gy: q.get('gy') ?? undefined })} onOpen={(r) => open({ id: r.id, steps: r.steps, year: r.collection === 'world' ? r.year : undefined, incident: r.incident })} />}
       <section className="fa-layers" aria-label="Map layers">
         {LAYERS.map((l) => {
           const on = layers.includes(l.id)
@@ -383,7 +390,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
       <div className="fa-list" role="list" aria-label="Records in view">
         {!view.list.length && <p className="fa-empty">{busyText.length ? 'Loading records…' : 'No records here with these filters. Zoom out or change the year.'}</p>}
         {view.list.map((r) => (
-          <Row key={r.ref} r={r} onOpen={openRow} engine={engine} />
+          <Row locale={locale} key={r.ref} r={r} onOpen={openRow} engine={engine} />
         ))}
         {view.list.length >= limit && (
           <button className="fa-more" onClick={() => setLimit(limit + 60)}>
@@ -474,7 +481,7 @@ function Bench({ go }: { go: Go }) {
   )
 }
 
-function Row({ r, onOpen, engine }: { r: ListRow; onOpen: (r: ListRow) => void; engine: Engine }) {
+function Row({ r, onOpen, engine, locale }: { locale: Locale; r: ListRow; onOpen: (r: ListRow) => void; engine: Engine }) {
   const replay = r.incident || r.steps > 1
   const hasPos = Number.isFinite(r.lon) && Number.isFinite(r.lat)
   return (
@@ -502,7 +509,7 @@ function Row({ r, onOpen, engine }: { r: ListRow; onOpen: (r: ListRow) => void; 
       </span>
       <span className="fa-row-side">
         <b>{r.ha ? haShort(r.ha) : '—'}</b>
-        <small>{!hasPos ? 'Record only' : r.incident ? 'Replay' : r.collection === 'gofer' ? 'Hourly' : r.steps > 1 ? r.steps + ' maps' : r.steps || r.collection === 'world' ? 'Perimeter' : 'Location'}</small>
+        <small>{recordLabel(r,locale,true)}</small>
       </span>
     </button>
   )
@@ -540,12 +547,12 @@ function Tip({ h }: { h: Hover }) {
   )
 }
 
-function Selected({ sel, onClose, onOpen, go }: { go: Go; sel: { id: string; row?: Entry; error?: string }; onClose: () => void; onOpen: (r: Entry) => void }) {
+function Selected({ sel, onClose, onOpen, go, locale, retry }: { locale:Locale; retry:()=>void; go: Go; sel: { id: string; row?: Entry; error?: string }; onClose: () => void; onOpen: (r: Entry) => void }) {
   const r = sel.row
   return (
     <section className="fa-selected" aria-label="Selected record">
       <div className="fa-line">
-        <small>{r ? (r.steps > 1 ? 'Dated sequence' : r.steps ? 'Mapped perimeter' : Number.isFinite(r.lat) && Number.isFinite(r.lon) ? 'Location only' : 'Record only') : 'Record'}</small>
+        <small>{r ? recordLabel(r,locale) : 'Record'}</small>
         <button aria-label="Close record" onClick={onClose}>
           <Icon name="x" size={12} />
         </button>
@@ -557,6 +564,7 @@ function Selected({ sel, onClose, onOpen, go }: { go: Go; sel: { id: string; row
       ) : (
         <>
           <h2>{r.name}</h2>
+          <LoadNotice issues={r.issues} locale={locale} retry={retry} />
           <p className="fa-meta">
             {r.collection !== 'spain' && r.country ? country(r.country) + ' · ' : ''}
             {range(r)}
@@ -574,7 +582,7 @@ function Selected({ sel, onClose, onOpen, go }: { go: Go; sel: { id: string; row
           </div>
           {r.notes && <p className="fa-note">{r.notes}</p>}
           <div className="fa-actions">
-            {r.steps > 0 || r.rings ? (
+            {['perimeter','sequence'].includes(capabilities(r).mode) ? (
               <button className="btn-red" onClick={() => onOpen(r)}>
                 <Icon name="layers" size={13} /> Open in 3D
               </button>

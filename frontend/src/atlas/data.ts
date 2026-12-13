@@ -1,5 +1,6 @@
 // Records, studies and the optional scientific layer of Fireline Atlas.
 // Everything here is static: files under atlas/ produced by the pipelines (see docs/ATLAS_DATA.md).
+import type { RecordEvidence, Resource } from '../contracts/atlasV2'
 import { assetUrl } from '../lib/edition'
 export type Point = [number, number]
 export type Box = [number, number, number, number]
@@ -30,7 +31,7 @@ export interface Extras {
   relief?: number
   wind?: number
 }
-export interface Entry {
+export interface Entry extends RecordEvidence {
   id: string
   name: string
   country: string
@@ -100,6 +101,7 @@ export interface Study {
   steps: Step[]
   undated?: { ha: number; rings: Point[][] }
   notes?: string
+  issues?: Resource[]
   context?: Context
 }
 export interface Year {
@@ -218,14 +220,16 @@ export async function unzip(buf: ArrayBuffer): Promise<ArrayBuffer> {
   return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
 const parse = async (r: Response) => JSON.parse(new TextDecoder().decode(await unzip(await r.arrayBuffer())))
+export const deadline = (signal?:AbortSignal, ms=15000) => signal
+  ? AbortSignal.any([signal,AbortSignal.timeout(ms)]) : AbortSignal.timeout(ms)
 export const json = async <T>(path: string, signal?: AbortSignal): Promise<T> => {
-  const r = await fetch(base + path, { signal })
+  const r = await fetch(base + path, { signal: deadline(signal) })
   if (!r.ok) throw new Error('Could not load ' + path + ' (HTTP ' + r.status + ')')
   return parse(r)
 }
 async function optionalStatus<T>(path: string, signal?: AbortSignal): Promise<{ value: T | undefined; transient: boolean }> {
   try {
-    const r = await fetch(base + path, { signal })
+    const r = await fetch(base + path, { signal: deadline(signal) })
     if (r.status === 404 || r.status === 410) return { value: undefined, transient: false }
     if (!r.ok) return { value: undefined, transient: r.status >= 500 || r.status === 408 || r.status === 429 }
     if (!/json|gzip|octet/.test(r.headers.get('content-type') ?? 'json')) return { value: undefined, transient: false }
@@ -243,7 +247,7 @@ let labIndex: Promise<Record<string, LabFlags>> | undefined
 export function lab(): Promise<Record<string, LabFlags>> {
   if (!labIndex) {
     const p = optionalStatus<Record<string, LabFlags>>('lab/index.json').then(({ value, transient }) => {
-      if (transient && labIndex === p) labIndex = undefined
+      if ((transient || !value || !Object.keys(value).length) && labIndex === p) labIndex = undefined
       return value && typeof value === 'object' ? value : {}
     })
     labIndex = p
@@ -346,7 +350,7 @@ export const goferEntry = (r: GoferRecord): Entry => ({
 export const goferUrl = (id: string, file: string) => base + 'lab/gofer/' + id + '/' + file
 /** Bytes of a file that may be stored gzip-compressed (Pages serves .gz as is). */
 export async function gunzipped(path: string, signal?: AbortSignal): Promise<ArrayBuffer> {
-  const r = await fetch(base + path, { signal })
+  const r = await fetch(base + path, { signal: deadline(signal) })
   if (!r.ok) throw new Error('Could not load ' + path + ' (HTTP ' + r.status + ')')
   return unzip(await r.arrayBuffer())
 }
@@ -354,7 +358,7 @@ export async function goferStudy(r: GoferRecord, signal?: AbortSignal) {
   const dir = 'lab/gofer/' + r.id + '/'
   const [steps, changes, weather, before, terrain] = await Promise.all([
     json<GoferStep[]>(dir + 'steps.json', signal),
-    fetch(base + dir + 'changes.bin', { signal }).then((x) => {
+    fetch(base + dir + 'changes.bin', {signal:deadline(signal)}).then((x) => {
       if (!x.ok) throw new Error('Could not load the hourly changes (HTTP ' + x.status + ')')
       return x.arrayBuffer()
     }),
@@ -362,7 +366,13 @@ export async function goferStudy(r: GoferRecord, signal?: AbortSignal) {
     r.imagery ? optional<LabScene>(dir + 'before.json', signal) : undefined,
     optional<{ zoom: number; minM: number; maxM: number }>(dir + 'terrain.json', signal),
   ])
-  return { steps, changes: new Uint32Array(changes, 0, changes.byteLength >> 2), weather, before, terrain }
+  if(steps.length!==r.steps || changes.byteLength!==4*steps.reduce((n,s)=>n+s.count,0))
+    throw Error('Inconsistent hourly reconstruction')
+  const issues:Resource[]=[]
+  if(r.weather && !weather)issues.push('context')
+  if(r.imagery && !before)issues.push('imagery')
+  if(!terrain)issues.push('terrain')
+  return { steps, changes: new Uint32Array(changes), weather, before, terrain, issues }
 }
 /** FIRMS detections around a reconstruction, loaded after the replay opens. */
 export async function goferThermal(id: string, signal?: AbortSignal): Promise<{ thermal: Thermal[]; sources?: { url: string; sha256?: string }[] } | undefined> {
@@ -482,12 +492,13 @@ async function readStudy(row: Entry, signal: AbortSignal): Promise<Study> {
     row.file
       ? json<Study>(row.file, signal)
       : Promise.resolve({ steps: row.rings ? [{ time: row.end, ha: row.ha, rings: row.rings }] : [] }),
-    row.features ? json<Context>('context/' + row.id + '.json', signal) : undefined,
+    row.features ? json<Context>('context/' + row.id + '.json', signal).catch(()=>undefined) : undefined,
   ])
   if (study.steps.length !== row.steps || study.steps.some((s) => !Number.isFinite(s.ha) || !Array.isArray(s.rings))) {
     throw Error('This record has an inconsistent map sequence. Check the linked source.')
   }
-  return { ...study, context }
+  signal.throwIfAborted()
+  return { ...study, context, issues:row.features && !context ? ['context'] : undefined }
 }
 
 // World cancels its selection as Case mounts. Give the next subscriber a chance
@@ -497,9 +508,8 @@ function sharedStudy(row: Entry) {
   let readers = 0
   let settled = false
   const job = readStudy(row, controller.signal).finally(() => { settled = true })
-  job.catch(() => {
-    if (lastStudy?.job === job) lastStudy = undefined
-  })
+  const forget = () => { if (lastStudy?.job === job) lastStudy = undefined }
+  job.then(study=>{ if(study.issues?.length) forget() }, forget)
   async function subscribe(signal: AbortSignal) {
     readers++
     let abort: () => void
@@ -655,6 +665,7 @@ export const incidents: Entry[] = [
   {
     id: 'pinhao-2019-03-01',
     incident: 'pinhao-2019-03-01',
+    videoFrames: true,
     name: 'Pinhão cell burn',
     location: 'Torre do Pinhão, Vila Real',
     collection: 'incident',
@@ -766,7 +777,13 @@ export async function effisProfile(e: Entry, signal?: AbortSignal): Promise<Effi
   }
   const rows = await batch
   signal?.throwIfAborted()
-  return rows[String(e.effisId)]
+  const row=rows[String(e.effisId)]
+  if(!row || String(row.id)!==String(e.effisId) ||
+     (row.firms!==null && (!Array.isArray(row.firms)||row.firms.some(d=>!Array.isArray(d)||d.length!==6||!Number.isInteger(d[1])||d[1]<0)))) {
+    if(profileBatches.get(n)===batch)profileBatches.delete(n)
+    throw Error('Invalid EFFIS profile')
+  }
+  return row
 }
 export interface SceneImage {
   time: string
@@ -788,14 +805,20 @@ let scenes: Promise<string[]> | undefined
 /** A prepared before/after Sentinel-2 pair (and 24 h of ERA5), when one exists for this record. */
 export async function effisScene(id: number, signal?: AbortSignal) {
   signal?.throwIfAborted()
-  scenes ??= optionalStatus<string[]>('effis-scenes/index.json').then(({ value, transient }) => {
-    if (transient) scenes = undefined
-    return Array.isArray(value) ? value : []
-  })
+  if (!scenes) {
+    const job=json<string[]>('effis-scenes/index.json').then(list=>{
+      if(!Array.isArray(list))throw Error('Invalid Sentinel catalogue')
+      return list
+    })
+    scenes=job
+    job.catch(()=>{ if(scenes===job)scenes=undefined })
+  }
   const prepared = await scenes
   signal?.throwIfAborted()
   if (!prepared.includes(String(id))) return undefined
-  return optional<EffisScene>('effis-scenes/' + id + '/index.json', signal)
+  const scene=await json<EffisScene>('effis-scenes/' + id + '/index.json', signal)
+  if(String(scene.id)!==String(id) || !scene.bbox || !scene.before || !scene.after) throw Error('Invalid scene pair')
+  return scene
 }
 
 /** Run alongside getStudy. The lab catalogue covers European studies only.
@@ -803,14 +826,23 @@ export async function effisScene(id: number, signal?: AbortSignal) {
 export async function caseExtras(entry: Entry, signal: AbortSignal) {
   const study = entry.collection === 'europe'
   const effis = entry.collection === 'effis' && entry.effisId != null
+  const issues:Resource[]=[]
+  const check = async <T>(resource:Resource,job:Promise<T>)=>{
+    try{return await job}
+    catch {signal.throwIfAborted(); issues.push(resource)}
+  }
   const [index, an, sp, profile, scene] = await Promise.all([
     study ? lab() : undefined,
-    study ? analysis(entry.id, signal).catch(() => undefined) : undefined,
-    study ? spectral(entry.id, signal).catch(() => undefined) : undefined,
-    effis ? effisProfile(entry, signal).catch(() => undefined) : undefined,
-    effis ? effisScene(entry.effisId!, signal).catch(() => undefined) : undefined,
+    study ? check('analysis',analysis(entry.id,signal)) : undefined,
+    study ? check('spectral',spectral(entry.id,signal)) : undefined,
+    effis ? check('profile',effisProfile(entry,signal)) : undefined,
+    effis ? check('scene',effisScene(entry.effisId!,signal)) : undefined,
   ])
-  return { flags: index?.[entry.id] ?? {}, analysis: an, spectral: sp, profile, scene }
+  const flags=index?.[entry.id] ?? {}
+  if(study && (!index || !Object.keys(index).length))issues.push('lab')
+  if(flags.analysis&&!an)issues.push('analysis')
+  if(flags.spectral&&!sp)issues.push('spectral')
+  return { flags, analysis: an, spectral: sp, profile, scene, issues:[...new Set(issues)] }
 }
 export const effisSceneUrl = (id: number, file: string) => base + 'effis-scenes/' + id + '/' + file
 /** Decoded satellite codes of a FIRMS day (N Suomi NPP, N20/1 NOAA-20, N21 NOAA-21, A Aqua, T Terra). */

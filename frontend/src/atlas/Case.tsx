@@ -1,3 +1,5 @@
+import { capabilities, dayCodes, recordLabel } from './capabilities'
+import { LoadNotice } from './LoadNotice'
 // An opened record. The globe's camera flies down onto real terrain and the cream dashboard of the
 // original replays wraps it: timeline, charts, key events, layers, analysis and evidence.
 // Times are those of the source maps; nothing is interpolated between two maps.
@@ -57,7 +59,7 @@ import { colorize, coverColor, DNBR, feather, summits, type Summit } from './map
 import type { Base } from './map/style'
 import { RegionalOrtho, RegionalOrthoControl, useRegionalOrtho, orthoRegionFor } from './RegionalOrtho'
 import { ToolBar, ToolBody, toolFrom, localeFrom } from './Tools'
-import type { Locale, ToolId } from '../contracts/atlasV2'
+import type { Locale, ToolId, Resource } from '../contracts/atlasV2'
 import { SceneFinder } from './SceneFinder'
 import { translate } from '../i18n/field'
 import { crop, fetchPhoto, type Photo, type Side } from './sceneLayer'
@@ -125,6 +127,8 @@ interface Compare {
   ha: number
 }
 interface State {
+  issues?: Resource[]
+  retryExtras?: ()=>void
   data?: Data
   error?: string
   clock: number
@@ -338,6 +342,7 @@ function weatherSeries(ctx: Context | undefined, field: string) {
 
 // ---------------------------------------------------------------- the slots
 interface Props {
+  retry?:()=>void
   animate?: boolean
   terrainReady?: boolean
   noMosaic?: boolean
@@ -352,7 +357,7 @@ interface Props {
 }
 export default function CaseView(p: Props) {
   if (p.slot === 'controller') return <Controller {...p} />
-  if (p.slot === 'stage') return <Stage engine={p.engine} locale={localeFrom(p.q)} reference={p.q?.get('reference')} contrast={p.q?.get('contrast')} />
+  if (p.slot === 'stage') return <Stage retry={p.retry} engine={p.engine} locale={localeFrom(p.q)} reference={p.q?.get('reference')} contrast={p.q?.get('contrast')} />
   if (p.slot === 'bottom') return <Bottom engine={p.engine} locale={localeFrom(p.q)} />
   return <Panel engine={p.engine} q={p.q} />
 }
@@ -373,8 +378,8 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
 
   useEffect(() => set({ base: base ?? 'satellite', setBase, go, back }), [base, setBase, go, back])
   useEffect(() => {
-    if (row?.error) set({ error: row.error })
-  }, [row?.error])
+    if (!entry) set({ error: row?.error })
+  }, [row?.error,entry])
 
   // load the record and everything published about it
   useEffect(() => {
@@ -391,7 +396,8 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
       let painter: Painter | undefined
       let undatedCells: Data['undatedCells']
       let hourly: Awaited<ReturnType<typeof goferStudy>> | undefined
-      const extras = entry.collection === 'gofer' ? undefined : caseExtras(entry, c.signal).catch(() => undefined)
+      const supplemental = ()=>caseExtras(entry,c.signal).catch(()=>undefined)
+      const extras = entry.collection === 'gofer' ? undefined : supplemental()
       const rec = entry.collection === 'gofer' ? entry.gofer ?? (await gofer()).find((r) => r.id === entry.id) : undefined
       if (entry.collection === 'gofer') {
         if (!rec) throw Error('This hourly reconstruction is not published in this release.')
@@ -409,7 +415,7 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
       }
       // GlobFire: a daily chronology when the MODIS cells carry at least two observed burn days
       const ch = entry.collection === 'world' ? entry.chronicle : undefined
-      const codes = ch ? [...new Set(ch.d)].filter((v) => v < 254).sort((a, b) => a - b) : []
+      const codes = ch ? dayCodes(ch.d) : []
       if (ch && codes.length >= 2) {
         const days = new DayPainter(ch.xy, ch.d, codes, entry.lon)
         const t0 = Date.parse(entry.start.slice(0, 10) + 'T00:00:00Z')
@@ -520,23 +526,38 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
       // Dense UAV annotations are separate snapshots. A stack of several
       // hundred nearly identical outlines would obscure the current frame.
       if (droneFrames(d)) setLayer('iso', { on:false })
-      set({ data: view, clock, k, delivery: isDelivery, speed, error: undefined })
+      const issues=[...entry.issues??[],...study?.issues??[],...hourly?.issues??[],...extra?.issues??[]]
+      const report = (...failed:Resource[])=>{
+        if(!c.signal.aborted && failed.length) set({issues:[...new Set([...useCase.getState().issues??[],...failed])]})
+      }
+      set({ data: view, issues, clock, k, delivery: isDelivery, speed, error: undefined })
       // Profiles and dated imagery must never keep a real perimeter off the terrain.
       if (entry.collection === 'effis' && entry.effisId != null) {
         const id = entry.effisId
-        extras?.then(result => {
+        const apply = (result:Awaited<ReturnType<typeof supplemental>>)=>{
+          loading=false
           const current = useCase.getState().data
           if (!result || !current || current.entry !== entry || c.signal.aborted) return
-          const { profile, scene } = result
+          const profile = result.profile ?? current.profile
+          const scene = result.scene ?? current.scene
           const context = scene ? { ...current.context, bbox: scene.bbox, weather: scene.weather ?? current.context?.weather } : current.context
           set({
             data: { ...current, context, box: context?.bbox, profile, scene },
+            issues: [...issues, ...result.issues.filter(key=>key!=='profile'||!profile)],
+            retryExtras: issues.length ? undefined : retry,
             images: {
               ...(scene?.before && { surface: effisSceneUrl(id, scene.before.image) }),
               ...(scene?.after && { after: effisSceneUrl(id, scene.after.image) }),
             },
           })
-        })
+        }
+        let loading=true
+        const retry=()=>{
+          if(loading || c.signal.aborted)return
+          loading=true
+          supplemental().then(apply)
+        }
+        extras?.then(apply)
       }
 
       engine.setCase(steps, study?.undated?.rings, delivered)
@@ -555,7 +576,8 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
         goferThermal(rec.id, c.signal)
           .then((th) => {
             const cur = useCase.getState().data
-            if (!th || c.signal.aborted || !cur || cur.entry.id !== rec.id) return
+            if (c.signal.aborted || !cur || cur.entry.id !== rec.id) return
+            if(!th)return report('thermal')
             const spots: Hotspot[] = th.thermal
               .map(([time, lon, lat, frp, sensor]) => ({ time, lon, lat, frp: frp ?? 0, sensor, h: (Date.parse(time) - origin) / H }))
               .filter((p) => Number.isFinite(p.h) && p.h >= (cur.start - origin) / H - 24 && p.h <= (cur.end - origin) / H)
@@ -563,7 +585,7 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
             engine.setThermalClock((useCase.getState().clock - origin) / H, 18)
             set({ data: { ...cur, hotspots: spots, analysis: cur.analysis && { ...cur.analysis, thermalSources: th.sources } } })
           })
-          .catch(() => {})
+          .catch(() => report('thermal'))
 
       // lab rasters, prepared in the browser
       const box = context?.bbox
@@ -575,7 +597,7 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
             urls.push(url)
             set({ images: { ...useCase.getState().images, [id]: url } })
           } catch {
-            /* the layer stays unavailable */
+            report(id==='dnbr'?'spectral':id==='land'?'land':'imagery')
           }
         }
         if (flags.imagery) add('surface', () => feather(rec ? goferUrl(rec.id, 'surface.jpg') : labUrl(entry.id, 'surface.jpg'), c.signal))
@@ -585,7 +607,7 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
         if ((entry.features?.terrain || rec) && context?.terrain)
           summits(rec ? goferUrl(rec.id, 'height.png') : dataUrl('context/' + entry.id + '.png'), box, c.signal)
             .then((peaks) => !c.signal.aborted && set({ peaks }))
-            .catch(() => {})
+            .catch(() => report('terrain'))
       }
     })().catch((e) => {
       if (!c.signal.aborted) set({ error: e.message || 'This record could not be opened.' })
@@ -599,7 +621,7 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
       engine.orbit(false)
       useCase.setState(fresh(), true)
     }
-  }, [entry?.id, engine]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [entry, engine]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // If the satellite mosaic fails, use a dated study image while no sharper orthophoto
   // is available. A manual change of the scene always takes precedence.
@@ -902,8 +924,10 @@ function mapCaption(data: Data, k: number, delivery: boolean, locale: Locale) {
   return t('Mapa ','Map ','Mapa ') + position + ' · ' + action + ' ' + time
 }
 
-function Stage({ engine, locale, reference, contrast }: { engine: Engine; locale: Locale; reference?: string | null; contrast?: string | null }) {
+function Stage({ engine, locale, reference, contrast, retry }: { retry?:()=>void; engine: Engine; locale: Locale; reference?: string | null; contrast?: string | null }) {
   const t = translate(locale)
+  const issues = useCase(s=>s.issues)
+  const retryExtras = useCase(s=>s.retryExtras)
   const flight = useCase(s => s.flight)
   const clock = useCase(s => s.clock)
   const playing = useCase(s => s.playing)
@@ -1047,6 +1071,7 @@ function Stage({ engine, locale, reference, contrast }: { engine: Engine; locale
       <div className="fa-case-error" role="alert">
         <b>This record could not be opened</b>
         <p>{error}</p>
+        {retry && <button className="btn-dark" onClick={retry}>{t('Reintentar','Retry','Tentar novamente')}</button>}
         <button className="btn-dark" onClick={() => (back ? back() : go?.({ case: undefined }))}>
           ← Back to the atlas
         </button>
@@ -1078,13 +1103,14 @@ function Stage({ engine, locale, reference, contrast }: { engine: Engine; locale
       <Compass engine={engine} />
       {data && (
         <div className="banner fa-banner">
+          {retry && <LoadNotice issues={issues} locale={locale} retry={retryExtras ?? retry} />}
           {data.dated ? (
             <span className="pill">
               <Icon name="calendar" size={12} />
               {mapCaption(data,k,delivery,locale)}
             </span>
           ) : (
-            <span className="pill">{data.steps.length ? t('Perímetro único', 'One mapped perimeter', 'Perímetro único') + ' · ' + range(data.entry, locale) : t('Solo ubicación, sin perímetro','Location only · no outline published','Só localização, sem perímetro')}</span>
+            <span className="pill">{capabilities(data.entry).incomplete ? recordLabel(data.entry,locale) : data.steps.length ? t('Perímetro único', 'One mapped perimeter', 'Perímetro único') + ' · ' + range(data.entry, locale) : t('Solo ubicación, sin perímetro','Location only · no outline published','Só localização, sem perímetro')}</span>
           )}
           {reference && data.entry.collection === 'world' && !compare && (
             <ReferenceOverlay key={data.entry.year + '/' + data.entry.id + '/' + reference}

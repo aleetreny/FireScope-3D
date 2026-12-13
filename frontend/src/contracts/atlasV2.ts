@@ -145,3 +145,16 @@ export interface CaseToolsProps {
   assetUrl: (path: string) => string
   close: () => void
 }
+
+// Runtime evidence is separate from the archived availability of a dossier section.
+// In particular, a failed transfer cannot change a source fact to zero or absent.
+export type RecordMode = 'unlocated' | 'point' | 'perimeter' | 'sequence'
+export type SequenceKind = 'day' | 'hour' | 'map' | 'video'
+export type EvidenceStatus = 'unknown' | 'not_applicable' | 'absent' | 'zero' | 'pending' | 'partial' | 'error' | 'available'
+export type Resource = 'outline' | 'days' | 'signals' | 'quality' | 'profile' | 'scene' | 'context' | 'analysis' | 'spectral' | 'land' | 'terrain' | 'imagery' | 'thermal' | 'lab'
+export interface RecordEvidence {
+  // Number of distinct uniquely dated cells' days, not the event duration.
+  burnDays?: number
+  videoFrames?: boolean
+  issues?: Resource[]
+}

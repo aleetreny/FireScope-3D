@@ -90,7 +90,7 @@ def verify_pack(pack):
     return counts, edges
 
 
-def verify():
+def verify(*, write=True):
     items = list(read(WEB / "shards.json.gz").items())
     total = Counter()
     observed = set()
@@ -150,7 +150,10 @@ def verify():
         if not doc["sections"]["thermal"]["facts"]:
             raise ValueError("missing reference evidence")
     result = {"counts": total, "shards": len(items), "links": Counter(r["relation"] for r in links)}
-    (WEB / "qa.json").write_bytes(js.dumps(result, option=js.OPT_INDENT_2))
+    if write:
+        (WEB / "qa.json").write_bytes(js.dumps(result, option=js.OPT_INDENT_2))
+    elif result != read(WEB / "qa.json"):
+        raise ValueError("QA report does not match the source dossiers")
     print(result)
 
 

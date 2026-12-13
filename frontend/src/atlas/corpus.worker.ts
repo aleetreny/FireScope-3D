@@ -3,7 +3,8 @@ import { annualCount, DATED, HEAT, prepareEvidence, studyFlags } from './evidenc
 // The combined corpus off the main thread: loads each register once, clusters what the map shows
 // and answers list, search and record queries. Every answer refers to records by a numeric ref.
 import Supercluster from 'supercluster'
-import { inside } from './map/geo'
+import { annualEvent, completeEvent, qualityAt } from './globfireArchive'
+import { dayCodes } from './capabilities'
 import {
   effisEntry,
   europeanIndex,
@@ -368,7 +369,7 @@ function listRow(r: number, layer: LayerId): ListRow | undefined {
   const e = entry(r)
   if (!e) return
   const hasPosition = Number.isFinite(e.lon) && Number.isFinite(e.lat)
-  return { ref: r, layer, id: e.id, name: e.name, country: e.country, start: e.start, end: e.end, ha: e.ha, steps: e.steps, collection: e.collection, source: e.source, report: !!e.report, sequence: e.sequence, year: e.year, incident: e.incident, location: e.location, lon: e.lon, lat: e.lat, sourceId: e.sourceId, hasPosition }
+  return { ref: r, layer, id: e.id, name: e.name, country: e.country, start: e.start, end: e.end, ha: e.ha, steps: e.steps, burnDays:e.burnDays, videoFrames:e.videoFrames, issues:e.issues, collection: e.collection, source: e.source, report: !!e.report, sequence: e.sequence, year: e.year, incident: e.incident, location: e.location, lon: e.lon, lat: e.lat, sourceId: e.sourceId, hasPosition }
 }
 
 // ---- search: names, places, tags, aliases and IDs across loaded registers + on-demand expanded index ----
@@ -396,14 +397,13 @@ async function searchGlobe(q: string) {
   const match = /^(?:(?:globfire\s*#?\s*|#)([1-9]\d{0,7})|([1-9]\d{4,7}))$/i.exec(q.trim())
   if (!match) return
   const id = Number(match[1] ?? match[2])
-  if (world) {
-    const index = world.ids.indexOf(id)
-    if (index !== -1) return worldEntry(index)
-  }
+  const index=world?.ids.indexOf(id) ?? -1
+  const loaded=world && index>=0 ? worldEntry(index) : undefined
   for (const year of candidateYears(base, id)) {
     const event = await lookupEvent(base, year, id).catch(() => undefined)
-    if (event) return globeEntry(event.point)
+    if (event) return { ...globeEntry(event.point), burnDays:dayCodes(event.days).length }
   }
+  return loaded
 }
 
 async function search(q: string, layers?: LayerId[], limit = 28): Promise<ListRow[]> {
@@ -467,6 +467,10 @@ async function search(q: string, layers?: LayerId[], limit = 28): Promise<ListRo
     layers && !eligible?.size ? [] : expandedStore.search(q, limit, eligible).catch(() => []),
     layers || explicit ? undefined : searchGlobe(q),
   ])
+  if(globalHit && seenIds.has(globalHit.id)) {
+    const hit=hits.find(h=>h.row.collection==='world' && h.row.id===globalHit.id)
+    if(hit) hit.row.burnDays=globalHit.burnDays
+  }
   if (globalHit && !seenIds.has(globalHit.id)) {
     seenIds.add(globalHit.id)
     const row = listRow(stashSearch(globalHit), 'event')
@@ -689,238 +693,6 @@ async function loadWorld(year: number): Promise<Register> {
   return w
 }
 
-// A → B → A may revisit a file while its first request is still in flight.
-// Keep one decoded year per product. A late response serves its caller but
-// must not evict the active year's bytes, or be reused after an error.
-function annualFile<T>(read: (year: number) => Promise<T>) {
-  const pending = new Map<number, Promise<T>>()
-  let current: { year: number; value: T } | undefined
-  return (year: number) => {
-    if (current?.year === year) return Promise.resolve(current.value)
-    let job = pending.get(year)
-    if (!job) {
-      job = read(year).then((value) => {
-        if (requestedYear === year) current = { year, value }
-        return value
-      }).finally(() => pending.delete(year))
-      pending.set(year, job)
-    }
-    return job
-  }
-}
-
-type Annual = { bytes: Uint8Array; offsets: Uint32Array }
-// ---- full GlobFire perimeters: atlas/shapes/{year}.bin, fetched only when one record is opened ----
-const loadShapes = annualFile(async (year) => {
-  const r = await fetch(base + 'shapes/' + year + '.bin')
-  if (!r.ok) throw Error('No perimeter file for ' + year)
-  const bytes = new Uint8Array(await unzip(await r.arrayBuffer()))
-  if (String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3]) !== 'FLA1') throw Error('Unknown perimeter format')
-  const count = new DataView(bytes.buffer, bytes.byteOffset, 8).getUint32(4, true)
-  const offsets = new Uint32Array(count)
-  let p = 8
-  const varint = () => {
-    let v = 0,
-      scale = 1,
-      b = 0
-    do {
-      b = bytes[p++]
-      v += (b & 127) * scale
-      scale *= 128
-    } while (b & 128 && p < bytes.length)
-    return v
-  }
-  for (let i = 0; i < count; i++) {
-    offsets[i] = p
-    const rings = varint()
-    if (!rings) {
-      // read the length first: `p += varint()` would lose the bytes the varint itself advanced
-      const skip = varint()
-      p += skip
-      continue
-    }
-    for (let k = 0; k < rings; k++) {
-      varint()
-      varint()
-      const h = varint()
-      p += Math.ceil((h - (h % 2) + 4) / 4)
-    }
-  }
-  if (p > bytes.length) throw Error('Truncated perimeter file')
-  return { bytes, offsets }
-})
-
-// ---- cell burn dates (FLC1) and FIRMS days (FLH1), fetched only when one record is opened ----
-const loadDays = annualFile(year => readAnnual('days', year))
-const loadSignals = annualFile(year => readAnnual('signals', year))
-async function readAnnual(kind: 'days' | 'signals', year: number): Promise<Annual> {
-  const r = await fetch(base + kind + '/' + year + '.bin')
-  if (!r.ok) throw Error('No ' + kind + ' file for ' + year)
-  const bytes = new Uint8Array(await unzip(await r.arrayBuffer()))
-  const magic = String.fromCharCode(bytes[0], bytes[1], bytes[2], bytes[3])
-  if (magic !== (kind === 'days' ? 'FLC1' : 'FLH1')) throw Error('Unknown ' + kind + ' format')
-  const count = new DataView(bytes.buffer, bytes.byteOffset, 8).getUint32(4, true)
-  const offsets = new Uint32Array(count + 1)
-  if (kind === 'days') {
-    // one varuint size per event, then the day bytes of every event in register order
-    let p = 8
-    const sizes = new Uint32Array(count)
-    for (let i = 0; i < count; i++) {
-      let v = 0, scale = 1, b = 0
-      do {
-        b = bytes[p++]
-        v += (b & 127) * scale
-        scale *= 128
-      } while (b & 128)
-      sizes[i] = v
-    }
-    offsets[0] = p
-    for (let i = 0; i < count; i++) offsets[i + 1] = offsets[i] + sizes[i]
-  } else {
-    // one row count per event, then 10-byte rows in register order
-    offsets[0] = 8 + count
-    for (let i = 0; i < count; i++) offsets[i + 1] = offsets[i] + bytes[8 + i] * 10
-  }
-  if (offsets[count] > bytes.length) throw Error('Truncated ' + kind + ' file')
-  return { bytes, offsets }
-}
-/** Cells of a decoded outline, south to north then west to east, from its vertical edge crossings. */
-function scanCells(rows: Map<number, number[]>) {
-  const xy: number[] = []
-  for (const y of [...rows.keys()].sort((a, b) => a - b)) {
-    const xs = rows.get(y)!.sort((a, b) => a - b)
-    for (let j = 0; j + 1 < xs.length; j += 2) for (let x = xs[j]; x < xs[j + 1]; x++) xy.push(x, y)
-  }
-  return Int32Array.from(xy)
-}
-
-// The exceptional WKB records use unwrapped display rings. Match grid.seam_cells:
-// test native centres on both sides of 180° and retain native (y, x) date order.
-function seamCells(rings: Point[][], anchor: number) {
-  let w = Infinity, e = -Infinity, s = Infinity, n = -Infinity
-  for (const ring of rings) for (const [x, y] of ring) {
-    w = Math.min(w, x)
-    e = Math.max(e, x)
-    s = Math.min(s, y)
-    n = Math.max(n, y)
-  }
-  const xy: number[] = []
-  if (e - w > 1 || n - s > 1) return new Int32Array()
-  for (let y = Math.floor(240 * s); y < Math.ceil(240 * n); y++) {
-    const lat = (y + 0.5) / 240
-    const scale = 240 * Math.cos(lat * Math.PI / 180)
-    for (const shift of [-360, 0, 360]) {
-      for (let x = Math.floor((w + shift) * scale); x < Math.ceil((e + shift) * scale); x++) {
-        const lon = (x + 0.5) / scale
-        if (lon >= -180 && lon < 180 && inside([lon + 360 * Math.round((anchor - lon) / 360), lat], rings)) xy.push(x, y)
-      }
-    }
-  }
-  return Int32Array.from(xy)
-}
-
-/** Decode one record's MODIS cell boundary: chain codes on the sinusoidal 1/240° grid, corners only.
- * With `rows`, every vertical unit edge is also saved by its lower row, for the cell scan. */
-function shapeAt(bytes: Uint8Array, rows: Map<number, number[]>): Point[][] | undefined {
-  let p = 0
-  const varint = () => {
-    let v = 0,
-      scale = 1,
-      b = 0
-    do {
-      b = bytes[p++]
-      v += (b & 127) * scale
-      scale *= 128
-    } while (b & 128)
-    return v
-  }
-  const zz = (u: number) => (u % 2 ? -(u + 1) / 2 : u / 2)
-  const ll = (x: number, y: number): Point => {
-    const lat = y / 240
-    return [+(x / (240 * Math.cos((lat * Math.PI) / 180))).toFixed(6), +lat.toFixed(6)]
-  }
-  const count = varint()
-  if (!count) return undefined
-  const rings: Point[][] = []
-  let sx = 0,
-    sy = 0
-  for (let k = 0; k < count; k++) {
-    sx += zz(varint())
-    sy += zz(varint())
-    const h = varint()
-    const edges = h - (h % 2) + 4
-    let x = sx,
-      y = sy,
-      prev = -1
-    const ring: Point[] = [ll(x, y)]
-    for (let e = 0; e < edges; e++) {
-      const d = (bytes[p + (e >> 2)] >> ((e & 3) * 2)) & 3
-      if (e && d !== prev) ring.push(ll(x, y))
-      if (d === 1 || d === 3) {
-        const row = d === 1 ? y : y - 1
-        const xs = rows.get(row)
-        if (xs) xs.push(x)
-        else rows.set(row, [x])
-      }
-      if (d === 0) x++
-      else if (d === 1) y++
-      else if (d === 2) x--
-      else y--
-      prev = d
-    }
-    p += Math.ceil(edges / 4)
-    ring.push(ring[0])
-    rings.push(ring)
-  }
-  return rings
-}
-
-// date uncertainty of every event of a year (FEQ1, see atlas/event-quality/README.txt)
-const loadQuality = annualFile(async (year) => {
-  const buf = await binary('event-quality/' + year + '.bin')
-  const v = new DataView(buf)
-  if (String.fromCharCode(v.getUint8(0), v.getUint8(1), v.getUint8(2), v.getUint8(3)) !== 'FEQ1') throw Error('Unknown date-quality format')
-  const n = v.getUint32(4, true)
-  if (buf.byteLength < 8 + 7 * n) throw Error('Truncated date-quality file')
-  return { n, v: new DataView(buf, 8) }
-})
-function qualityAt(v: DataView, n: number, i: number): Entry['dateQA'] {
-  const median = v.getUint8(i)
-  if (median === 255) return null
-  const p95 = v.getUint8(n + i),
-    max = v.getUint8(2 * n + i),
-    relabeled = v.getUint16(3 * n + 2 * i, true),
-    shortened = v.getUint16(5 * n + 2 * i, true)
-  return { median: median / 2, p95, max, relabeled: relabeled === 65535 ? 0 : relabeled, shortened: shortened === 65535 ? 0 : shortened }
-}
-
-// Both storage layouts feed exactly the same geometry, date and thermal decoders.
-// Copy the day bytes so one open record never retains an entire file or block.
-function completeEvent(row: Entry, shape: Uint8Array, days?: Uint8Array, signals?: Uint8Array, quality?: Entry['dateQA']) {
-  const rows = new Map<number, number[]>()
-  const native = shapeAt(shape, rows)
-  const rings = native ?? row.rings
-  if (!rings?.length) return row
-  row.rings = rings
-  row.steps = 1
-  row.notes = 'Satellite-derived event. MODIS 500 m burned cells as mapped, holes and separate parts included. Country estimated from a representative point.'
-  if (quality !== undefined) row.dateQA = quality
-  if (days?.length) {
-    const xy = native ? scanCells(rows) : seamCells(rings, row.lon)
-    if (xy.length === days.length * 2) row.chronicle = { xy, d: days.slice() }
-  }
-  if (signals) {
-    // Kept when empty: no detection inside the perimeter, unlike a missing file.
-    row.signals = []
-    const dv = new DataView(signals.buffer, signals.byteOffset, signals.byteLength)
-    for (let o = 0; o < signals.length; o += 10) {
-      const frp = dv.getUint16(o + 8, true)
-      row.signals.push([signals[o], signals[o + 1], dv.getUint16(o + 2, true), dv.getUint16(o + 4, true), dv.getUint16(o + 6, true), frp === 65535 ? null : frp])
-    }
-  }
-  return row
-}
-
 // Deep links need one record, not the globe's spatial index. Each authenticated
 // block includes the same European sequence links as load('effis').
 async function lookupScar(key: string): Promise<Entry | undefined> {
@@ -1007,22 +779,7 @@ async function record(id: string, year?: number): Promise<Entry | undefined> {
     const i = data.ids.indexOf(key)
     if (i < 0) return
     const row = worldEntry(i, data)
-    try {
-      const [s, days, signals, qa] = await Promise.all([
-        loadShapes(y),
-        loadDays(y).catch(() => undefined),
-        loadSignals(y).catch(() => undefined),
-        loadQuality(y).catch(() => undefined),
-      ])
-      const n = data.ids.length
-      if (s.offsets.length !== n) throw Error('Perimeter file does not match the register')
-      const slice = (file?: Annual) => file?.offsets.length === n + 1
-        ? file.bytes.subarray(file.offsets[i], file.offsets[i + 1]) : undefined
-      return completeEvent(row, s.bytes.subarray(s.offsets[i], s.offsets[i + 1]),
-        slice(days), slice(signals), qa?.n === n ? qualityAt(qa.v, n, i) : undefined)
-    } catch {
-      return row // Retain the simplified outline or point if the geometry file failed.
-    }
+    return annualEvent(row,y,i,data.ids.length)
   }
   // Canonical regional IDs resolve directly from their shard, even when
   // the research catalogue is absent or the explorer hasn't been opened.
@@ -1031,13 +788,7 @@ async function record(id: string, year?: number): Promise<Entry | undefined> {
     if (study) return study
   }
   // On-demand direct ID lookup in the 9 expanded registers (works even when expanded layer is OFF)
-  try {
-    return await expandedStore.getRecord(id)
-  } catch (e) {
-    // Absence of the optional expanded dataset (HTTP 404) should resolve cleanly as not found.
-    if (/HTTP 404/.test(String((e as Error)?.message ?? e))) return undefined
-    throw e
-  }
+  return expandedStore.getRecord(id)
 }
 
 self.onmessage = async (ev: MessageEvent<Request & { base?: string }>) => {

@@ -110,7 +110,7 @@ class LruCache<K, V> {
 const textDecoder = new TextDecoder()
 
 async function fetchJsonMaybeGz<T>(url: string, signal?: AbortSignal): Promise<T> {
-  const r = await fetch(url, { signal })
+  const r = await fetch(url, { signal:signal ?? AbortSignal.timeout(15000) })
   if (!r.ok) throw new Error('Could not load ' + url + ' (HTTP ' + r.status + ')')
   const raw = await unzip(await r.arrayBuffer())
   return JSON.parse(textDecoder.decode(raw)) as T
@@ -316,7 +316,14 @@ export class ExpandedStore {
     if (cached) return cached
     let pending = this.correctionPending.get(key)
     if (!pending) {
-      pending = fetchJsonMaybeGz<Corrections>(this.correctionRoot + key + '.json.gz', signal)
+      pending = fetch(this.correctionRoot + key + '.json.gz', {signal:signal ?? AbortSignal.timeout(12000)})
+        .then(async response=>{
+          if(!response.ok) throw Error('Missing corrected geometry')
+          const bytes=await response.arrayBuffer()
+          const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes),0,8)
+          if(Array.from(digest,b=>b.toString(16).padStart(2,'0')).join('')!==key) throw Error('Damaged geometry group')
+          return JSON.parse(textDecoder.decode(await unzip(bytes))) as Corrections
+        })
         .then((group) => {
           this.corrections.set(key, group)
           return group
@@ -372,7 +379,7 @@ export class ExpandedStore {
     } catch (err) {
       if (signal?.aborted) throw err
       safe[14] = null
-      return recordTupleToEntry(key, safe, manifest)
+      return { ...recordTupleToEntry(key, safe, manifest), issues:['outline'] }
     }
   }
 

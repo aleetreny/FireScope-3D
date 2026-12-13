@@ -23,9 +23,9 @@ Registro de ejecución local, iniciado el 13 de diciembre de 2026. Ampliación d
 
 | Clave | Síntoma y ejemplo | Causa y alcance a comprobar | Corrección y prueba |
 |---|---|---|---|
-| R1 | au-v4-20253 se convierte en punto al cortar correcciones | La excepción elimina geometría sin conservar evidencia del contorno esperado. Alcance potencial de 46.242 | Pendiente |
-| R2 | 21391187 de 2025 aparece como perímetro en la selección y pierde sus 12 días ante un fallo anual | Estado inferido del número de geometrías, lectura conjunta de activos independientes. 10.607.050 con varios días | Pendiente |
-| R3 | Losse pierde cuatro detecciones sin aviso | El cargador opcional confunde error y ausencia de perfil. 109.675 registros EFFIS | Pendiente |
+| R1 | au-v4-20253 se convierte en punto al cortar correcciones | La excepción elimina geometría sin conservar evidencia del contorno esperado. Alcance potencial de 46.242 | Prueba superada, véase el detalle |
+| R2 | 21391187 de 2025 aparece como perímetro en la selección y pierde sus 12 días ante un fallo anual | Estado inferido del número de geometrías, lectura conjunta de activos independientes. 10.607.050 con varios días | Prueba superada, véase el detalle |
+| R3 | Losse pierde cuatro detecciones sin aviso | El cargador opcional confunde error y ausencia de perfil. 109.675 registros EFFIS | Prueba superada, véase el detalle |
 | R4 | Cambio entre effis-288821 y effis-19922, terreno incompleto | Comprobar que el estado de servicio no se hereda entre encuadres | Pendiente |
 
 ## Mediciones iniciales
@@ -45,3 +45,11 @@ Registro de ejecución local, iniciado el 13 de diciembre de 2026. Ampliación d
 Datos por visita en `reference/perf.json`, capturas de control en `reference/*.jpg`. Para cartografía con proveedores, conservar también las rondas reales anteriores en `data/cache/map-rounds`. Ver [mapa del sistema](ARQUITECTURA_ATLAS.md).
 
 La primera medición omitía el archivo separado de posiciones de FIRMS. Tras incorporar su espejo se repitió la tanda completa. La tabla corresponde a esa segunda tanda. En la referencia fallan 8 de 14 ensayos de recuperación, incluidos búsqueda y selección. El bloqueo del índice rápido por sí solo sí conserva los doce días. Evidencia en `reference/recovery.json`.
+
+### Primera corrección y contraste de edición
+
+- R1. Los grupos de correcciones se validan por digest. Un fallo retira el contorno descartado, conserva la expectativa y permite reintentar. El reintento se comprueba también desde selección.
+- R2. El trabajador consulta por separado malla, fechas, observaciones e incertidumbre. La selección, la búsqueda por identificador y la ficha distinguen días únicos de geometrías. Un contorno generalizado conserva contexto al fallar la malla sin intentar emparejar celdas con él.
+- R3. Un perfil incompleto por red es recuperable. La prueba exige las cuatro detecciones, las tres dudosas, cobertura ausente y cero observado en casos independientes.
+- Chrome local en la compilación intermedia. Pasan 14/14 en qa/recovery.mjs y 14/14 en qa/interrupt.mjs con peticiones en vuelo, errores y respuestas tardías. Los segundos cubren también imágenes de La Carolina, análisis portugués y observaciones GOFER. Resultados locales en r2 y logs/race3.
+- Verificación de datos independiente del navegador en curso. qa/global-edition.mjs y pipeline.validation.world contrastaron los 12.567.011 registros, sus 424.565.217 celdas y totales de 143.384.347 detecciones. pipeline.validation.dossiers leyó los 90.027 grupos completos, 805.785 claves locales contando alias y 88.506 vínculos. Se mantuvieron las 86.126 relaciones candidatas como tales. Los validadores no escriben en la edición.

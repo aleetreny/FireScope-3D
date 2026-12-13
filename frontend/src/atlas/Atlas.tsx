@@ -1,3 +1,4 @@
+import { capabilities, recordLabel } from './capabilities'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Icon, Logo } from '../components/Icon'
 import { useLayout } from '../lib/layout'
@@ -201,6 +202,8 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
       }, 30)
   }, [engine, go, q])
 
+  const [attempt,retry] = useState(0)
+  const retryRecord = useCallback(()=>retry(n=>n+1),[])
   // the opened record
   const [row, setRow] = useState<{ id: string; entry?: Entry; error?: string }>()
   useEffect(() => {
@@ -212,12 +215,12 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
     setRow({ id: caseId })
     corpus
       .openCase(caseId, caseYear)
-      .then((entry) => alive && setRow(entry ? { id: caseId, entry } : { id: caseId, error: 'This record is absent from the atlas.' }))
+      .then((entry) => alive && setRow(entry ? { id: caseId, entry:attempt ? {...entry} : entry } : { id: caseId, error: 'This record is absent from the atlas.' }))
       .catch((e) => alive && setRow({ id: caseId, error: e.message }))
     return () => {
       alive = false
     }
-  }, [caseId, caseYear])
+  }, [caseId, caseYear, attempt])
   useEffect(() => {
     document.title = (row?.entry ? row.entry.name + ' · ' : '') + 'Fireline Atlas · Wildfire history in 3D'
   }, [row])
@@ -238,7 +241,7 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
   const selected = row?.id === caseId ? row : undefined
   const entry = selected?.entry
   const inCase = !!caseId
-  const unlocated = inCase && entry && (!Number.isFinite(entry.lat) || !Number.isFinite(entry.lon))
+  const unlocated = inCase && entry && capabilities(entry).mode==='unlocated'
   const separateClock = inCase && q.get('tool') === 'twoClocks'
   useEffect(()=>{
     if (engine && !unlocated) engine.map.resize()
@@ -308,7 +311,7 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
             {engine && ready && !inCase && <World engine={engine} q={q} go={go} open={open} ready={ready} />}
             {engine && ready && inCase && !unlocated && (
               <Suspense fallback={null}>
-                 {separateClock ? <Credits phone={phone} /> : <CaseView slot="stage" engine={engine} q={q} />}
+                 {separateClock ? <Credits phone={phone} /> : <CaseView slot="stage" retry={retryRecord} engine={engine} q={q} />}
               </Suspense>
             )}
             {engine && !inCase && <MapControls engine={engine} base={base} setBase={setBase} />}
@@ -554,7 +557,7 @@ function Search({ go, open, phone, scope, lang }: { go: Go; open: (p: Pick) => v
               <span>
                 <b>{r.name}</b>
                 <small>
-                  {!Number.isFinite(r.lon) || !Number.isFinite(r.lat) ? 'Record only' : r.incident ? '3D reconstruction' : r.collection === 'gofer' ? 'Hourly reconstruction' : r.steps > 1 ? r.steps + ' dated maps' : r.steps || r.collection === 'world' ? 'Perimeter' : 'Location'} · {r.incident ? '' : r.collection === 'world' ? 'GlobFire · ' : r.source ? r.source.split(' · ')[0] + ' · ' : ''}{r.country ? country(r.country) + ' · ' : ''}
+                  {recordLabel(r,lang==='pt'||lang==='es'?lang:'en',true)} · {r.incident ? '' : r.collection === 'world' ? 'GlobFire · ' : r.source ? r.source.split(' · ')[0] + ' · ' : ''}{r.country ? country(r.country) + ' · ' : ''}
                   {r.start.slice(0, 4) || 'Undated'}
                 </small>
               </span>

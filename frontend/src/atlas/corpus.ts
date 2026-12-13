@@ -1,5 +1,6 @@
 // Main-thread client of the corpus worker: one shared worker, promise-based requests,
 // and a tiny event bus for loading progress.
+import type { RecordEvidence } from '../contracts/atlasV2'
 import { assetUrl } from '../lib/edition'
 import type { Collection, Entry } from './data'
 
@@ -15,7 +16,7 @@ export interface CorpusFilter {
 }
 /** [lon, lat, count, ha, clusterId (-1 for a record), ref (-1 for a cluster), name, date] */
 export type Packed = [number, number, number, number, number, number, string, string?]
-export interface ListRow {
+export interface ListRow extends RecordEvidence {
   ref: number
   layer: LayerId
   id: string
@@ -161,7 +162,7 @@ function record(key: string, year?: number) {
     if (lastRecord?.job === job) lastRecord = undefined
   }
   job.then((row) => {
-    if (!row || (row.collection === 'expanded' && !row.rings) ||
+    if (!row || row.issues?.length || (row.collection === 'expanded' && !row.rings) ||
         (row.collection === 'world' && (!year || !row.chronicle || !row.signals || row.dateQA === undefined))) forget()
   }, forget)
   return job

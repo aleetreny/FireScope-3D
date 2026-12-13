@@ -1,3 +1,4 @@
+import { capabilities,recordLabel } from './capabilities'
 // The record, the most informative observation and its limits, in the same panel.
 // All marks are calculated from observations already loaded by the case.
 import { useMemo } from 'react'
@@ -31,12 +32,8 @@ export function CaseBrief({series,locale,firms,passes,paired,thermal,onMap,onMin
   const short = steps.length > 1 && series.times.at(-1)! - series.times[0] < 3600000
   const focus=useMemo(()=>highlight(series),[series])
   const fmt=(v:number,d=0)=>number(locale,v,d)
-  const count=fmt(steps.length)
-  const title = !steps.length ? t('Solo ubicación','Location only','Apenas localização')
-    : steps.length===1 ? t('Un perímetro','One perimeter','Um perímetro')
-    : unit==='day' ? count+t(' días MODIS',' MODIS burn days',' dias MODIS')
-    : unit==='hour' ? count+t(' mapas horarios',' hourly maps',' mapas horários')
-    : count+(dated?t(' mapas fechados',' dated maps',' mapas datados'):t(' mapas',' maps',' mapas'))
+  const partial=capabilities(entry).incomplete
+  const title=!partial && steps.length===1 ? t('Un perímetro','One perimeter','Um perímetro') : recordLabel(entry,locale)
   const context:string[]=[]
   if (entry.collection==='effis' && firms!==undefined) {
     if (firms===null) context.push(t('Sin cobertura FIRMS completa.', 'Incomplete FIRMS coverage.', 'Cobertura FIRMS incompleta.'))
@@ -54,7 +51,9 @@ export function CaseBrief({series,locale,firms,passes,paired,thermal,onMap,onMin
   } else if (thermal) context.push(fmt(thermal)+t(' detecciones FIRMS',' FIRMS detections',' deteções FIRMS'))
   if (paired && !onScene) context.push(t('Imágenes antes y después','Before and after imagery','Imagens antes e depois'))
   const prec=entry.temporalGranularity
-  const limits = !steps.length
+  const limits = partial
+    ? t('Faltan datos para mostrar la cartografía completa.', 'The full mapping could not be loaded.', 'Faltam dados para apresentar a cartografia completa.')
+    : !steps.length
     ? t('El archivo solo indica una ubicación. Se desconoce el contorno.', 'The archive gives a location without a usable outline.', 'O arquivo indica um local sem perímetro utilizável.')
     : prec==='year' ? t('Solo se conoce el año. No se puede reconstruir el avance diario.', 'Only the year is known. Daily spread is unknown.', 'Só se conhece o ano. A progressão diária é desconhecida.')
     : prec==='unknown' ? t('El archivo no aporta una fecha verificable.', 'No verifiable date in this record.', 'Sem data verificável neste registo.')
