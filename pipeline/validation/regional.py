@@ -38,6 +38,12 @@ def positions(name):
 
 assert not sys.flags.optimize
 ids = {s["id"]: positions(s["id"]) for s in manifest["sources"]}
+# A link to a map in the archive must resolve to that exact public record.
+archive = json.loads((staged / "atlas/v2/two-clocks/index.json").read_text())
+products = [p["product"] for a in archive["areas"] for p in a["products"]]
+assert len(set(products)) == len(products)
+assert set(products) == ids["cems"].keys()
+print(len(products), "Copernicus archive IDs match the GIS and regional catalogue")
 stats = {k: collections.Counter() for k in ids}
 errors = []
 with subprocess.Popen(

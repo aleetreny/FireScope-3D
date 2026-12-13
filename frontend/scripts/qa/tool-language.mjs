@@ -74,9 +74,21 @@ try {
           assert.equal(await article.locator('svg,.fa-jump').count(),0)
           await body.locator('.fa-examples button').filter({hasText:'FRP'}).first().click()
           await article.locator('h3').filter({hasText:/FRP.*210[.,]36 MW/}).waitFor()
+          const inPanel = el => {
+            const bounds=el.getBoundingClientRect(), panel=el.closest('.scroll').getBoundingClientRect()
+            return bounds.top>=panel.top-1 && bounds.bottom<=Math.min(innerHeight,panel.bottom)+1
+          }
+          assert(await article.locator('h3').evaluate(inPanel), 'Answer should be visible after choosing a question')
           assert.equal(await article.locator('svg,.fa-jump,pre:visible').count(),0)
           await article.locator('summary').click()
           await article.locator('pre').waitFor()
+          await body.locator('.fa-ask > button').click()
+          const input=body.locator('.fa-ask input')
+          assert(await input.evaluate(el=>el === document.activeElement))
+          await input.fill('¿Por qué ocurrió?')
+          await input.press('Enter')
+          await body.locator('.fa-ask [aria-live] p').nth(1).waitFor()
+          assert(await body.locator('.fa-ask [aria-live] p').nth(1).evaluate(inPanel),'Explain a missing answer in view')
         }
         if (tool === 'proTools' && id === 'effis-14935') {
           assert.equal(await body.locator('.ft-block h3 small:visible').first().innerText(), '2018-02-26')

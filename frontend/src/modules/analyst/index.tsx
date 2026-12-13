@@ -1,4 +1,4 @@
-import { memo, useState } from 'react'
+import { memo, useLayoutEffect, useRef, useState } from 'react'
 import type { CaseToolsProps } from '../../contracts/atlasV2'
 import { answer, format, words, type Finding } from './engine'
 import './style.css'
@@ -28,8 +28,23 @@ const Panel = memo(
       t('¿Cuánto desnivel?', 'Elevation range?', 'Qual o desnível?'),
     ].filter((q) => answer(props, q))
     const [draft, edit] = useState(''),
-      [asked, ask] = useState('')
-    const q = asked || suggestions[0]
+      [request, submit] = useState<{ question: string }>()
+    const input = useRef<HTMLInputElement>(null)
+    const response = useRef<HTMLDivElement>(null)
+    const ask = (question: string) => submit({ question })
+    // A map sheet can be shorter than the list of questions. Reveal the
+    // response on explicit requests only, never on load or timeline changes.
+    useLayoutEffect(() => {
+      const target = response.current
+      if (!request || !target) return
+      const panel = target.closest('.scroll')?.getBoundingClientRect()
+      const bounds = target.getBoundingClientRect()
+      if (bounds.top < (panel?.top ?? 0) || bounds.bottom > (panel?.bottom ?? innerHeight)) {
+        target.focus({ preventScroll: true })
+        target.scrollIntoView({ block: 'start' })
+      }
+    }, [request])
+    const q = request?.question || suggestions[0]
     const finding = q ? answer(props, q) : null
     return (
       <section className="fa-ask" lang={l}>
@@ -48,6 +63,7 @@ const Panel = memo(
           }}
         >
           <input
+            ref={input}
             type="text"
             value={draft}
             maxLength={200}
@@ -94,7 +110,7 @@ const Panel = memo(
             ))}
           </div>
         </details>
-        <div aria-live="polite">
+        <div aria-live="polite" ref={response} tabIndex={-1}>
           {q && <p>{q}</p>}
           {finding ? (
             <Evidence key={q} item={finding} props={props} />
@@ -108,6 +124,13 @@ const Panel = memo(
             </p>
           )}
         </div>
+        {request && (
+          <button onClick={() => {
+            input.current?.focus({ preventScroll: true })
+            input.current?.select()
+            input.current?.scrollIntoView({ block: 'start' })
+          }}>{t('Otra pregunta', 'Ask another question', 'Outra pergunta')}</button>
+        )}
       </section>
     )
   },
