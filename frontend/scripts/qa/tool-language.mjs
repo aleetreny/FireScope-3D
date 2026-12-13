@@ -1,9 +1,39 @@
-// Open every tool from an actual record. Exercise changing language without
+// Distinguish record tools from standalone atlas views. Exercise changing language without
 // losing the record or tool and returning to the same keyboard target.
-import { launch, session, link, site, out } from './mirror.mjs'
+import { launch, session, link, site, out, staged } from './mirror.mjs'
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 
+// A zero-height MapLibre host may still have a canvas and a loaded product.
+// Check layout and pixels after composition, including the standalone route.
+async function drawn(page) {
+  await page.waitForFunction(()=>{
+    const el=document.querySelector('.fa-map')
+    const c=el?.querySelector('canvas.maplibregl-canvas')
+    return el && c && el.clientHeight>100 && Math.abs(el.clientHeight-el.parentElement.clientHeight)<2 &&
+      Math.abs(c.clientHeight-el.clientHeight)<2 && Math.abs(c.clientWidth-el.clientWidth)<2
+  })
+  const map=page.locator('.fa-map')
+  const deadline=Date.now()+9000
+  do {
+    const png=await map.screenshot()
+    const reds=await page.evaluate(async src=>{
+      const img=new Image()
+      img.src=src
+      await img.decode()
+      const ctx=document.createElement('canvas').getContext('2d')
+      ctx.canvas.width=img.width
+      ctx.canvas.height=img.height
+      ctx.drawImage(img,0,0)
+      const data=ctx.getImageData(0,0,img.width,img.height).data
+      let hits=0
+      for(let i=0;i<data.length;i+=4)if(data[i]>230 && data[i+1]<110 && data[i+2]<80)hits++
+      return hits
+    },'data:image/png;base64,'+png.toString('base64'))
+    if(reds>50)return
+  } while(Date.now()<deadline)
+  assert.fail('Ourense comparison missing from the rendered map at '+page.url())
+}
 const browser = await launch()
 const checks = []
 try {
@@ -13,14 +43,16 @@ try {
     [768, 'pt-081'],
     [1440, 'ourense'],
   ]) {
-    const { page, errors } = await session(browser, { width, height: 840, tiles: true })
+    const { page, errors, requests } = await session(browser, { width, height: 840, tiles: true })
     await page.goto(site + link(id, year, 'es'))
     await page.locator('.fa-banner').waitFor()
     if (width < 600) await page.locator('.fa-details,.fa-ptabs button:nth-child(3)').first().click()
     const shelf = page.locator('.fa-shelf')
     await shelf.waitFor()
     const ids = await shelf.locator('button[data-id]').evaluateAll((list) => list.map((el) => el.dataset.id))
-    assert.equal(new Set(ids).size, 8)
+    const expected=['dossier','analyst','twin3d','compare','proTools']
+    if(id==='ourense') expected.splice(1,0,'twoClocks')
+    assert.deepEqual(ids,expected)
     for (const tool of ids) {
       const from = shelf.locator('[data-id="' + tool + '"]')
       await from.click()
@@ -42,11 +74,9 @@ try {
         if (tool === 'twoClocks') {
           const context = body.locator('[data-coverage]')
           await context.waitFor()
-          assert.equal(await context.getAttribute('data-coverage'), id === 'ourense' ? 'linked' : 'catalogue')
-          if (id === 'effis-14935')
-            await body
-              .getByRole('button', { name: { es: 'Ir al primer mapa', en: 'Go to first map', pt: 'Ir ao primeiro mapa' }[lang] })
-              .waitFor()
+          if (lang==='es') await drawn(page)
+          assert.equal(await context.getAttribute('data-coverage'), 'linked')
+          assert.equal(await body.locator('option[value*=AOI]:not([value^="EMSR837_"])').count(),0)
         }
         const result = await body.evaluate((el) => {
           const check = [
@@ -74,11 +104,64 @@ try {
       await from.waitFor()
       await page.waitForFunction((id) => document.activeElement?.getAttribute('data-id') === id, tool, { timeout: 4000 })
     }
+    for (const [tool,ready] of [['vision','.fv-switch'],['lab','.pl-growth-audit'],['twoClocks','.tc-v2 [data-coverage=catalogue]']]) {
+      const requestStart=requests.length
+      const legacy = tool==='twoClocks' ? 'effis-14935' : id
+      await page.goto(site + link(legacy, year, 'es')+'&tool='+tool+'&step=2&tab=analysis&country=FR')
+      const body=page.locator('.library[data-library='+tool+']')
+      await body.locator(ready).first().waitFor()
+      assert.equal(await page.locator('.fa-case-title,.fa-tool-bar,.fa-shelf').count(),0)
+      if(tool==='vision') {
+        assert.equal(await body.locator('video,.fv-score,[aria-pressed=true]').count(),0)
+        assert.equal(await body.locator('input[type=file]').count(),1)
+        assert(!requests.slice(requestStart).some(r=>/pinhao|evo-|[.]onnx|[.]mp4/.test(JSON.stringify(r))))
+      }
+      if(tool==='twoClocks') {
+        const zones=body.locator('.tc-v2 label select')
+        assert.equal(await zones.locator('option[value^=EMSR]').count(),152)
+        assert.equal(await zones.inputValue(),'')
+        assert.equal(await body.locator('.tc-key').count(),0)
+        await zones.selectOption('EMSR837-AOI01')
+        await body.locator('.tc-v2 select[title^=EMSR837]').waitFor()
+        await body.locator('.tc-key').first().waitFor()
+        await page.waitForURL(/aoi=EMSR837-AOI01/)
+        await drawn(page)
+      }
+      for (const lang of ['es','pt','en']) {
+        await body.locator('header select').selectOption(lang)
+        await page.locator('.library[lang='+lang+']').waitFor()
+        const params=new URL(page.url()).searchParams
+        assert.equal(params.get('lang'),lang)
+        for (const key of ['case','step','tab','pick']) assert(!params.has(key),key)
+        const back=new URL(await body.locator('.fa-backbtn').getAttribute('href'),page.url()).searchParams
+        assert.equal(back.get('lang'),lang)
+        assert.equal(back.get('country'),'FR')
+        assert(!back.has('tool'))
+        const overflow=await body.evaluate(el=>[document.documentElement,el,el.querySelector('main'),el.querySelector('.library-panel')]
+          .filter(n=>n && n.scrollWidth>n.clientWidth+2).map(n=>[n.className,n.scrollWidth-n.clientWidth]))
+        checks.push({width,id:null,tool,lang,overflow})
+        if(lang==='es') await page.screenshot({path:out+'/global-'+width+'-'+tool+'.jpg',quality:87})
+      }
+      if(tool==='vision' && width===1440) {
+        await body.locator('input[type=file]').setInputFiles(staged+'/incidents/pinhao-2019-03-01/media/drone_replay_01.mp4')
+        await body.getByRole('button',{name:'Live overlay'}).click()
+        await page.waitForFunction(()=>document.querySelector('.fv-live video')?.readyState>=2)
+        assert.match(await body.locator('.fv-live video').getAttribute('src'),/^blob:/)
+        await body.getByRole('button',{name:'Close the video file'}).click()
+        assert.equal(await body.locator('video').count(),0)
+      }
+      if(tool==='twoClocks' && width===1440) {
+        await page.goto(site+'?case=EMSR837_AOI01_DEL_MONIT01_v1&tool=twoClocks&lang=es')
+        await page.locator('.tc-v2 [data-coverage=linked]').waitFor()
+        assert.equal(await page.locator('.tc-v2 select[title]').inputValue(),'EMSR837_AOI01_DEL_MONIT01_v1')
+        assert.equal(await page.locator('.tc-v2 label select').count(),0)
+      }
+    }
     assert.deepEqual(errors, [])
     console.log('ok', width, id)
     await page.context().close()
   }
-  assert.equal(checks.length, 96)
+  assert.equal(checks.length, 99)
   assert.equal(checks.filter((c) => c.overflow.length).length, 0)
 } finally {
   writeFileSync(out + '/tool-language.json', JSON.stringify(checks, null, 2))

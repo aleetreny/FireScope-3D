@@ -17,7 +17,6 @@ type Props = {
   onMap: (step:number, delivered:boolean) => void
   onMinute: () => void
   onScene?: (side:'surface'|'after') => void
-  onFile: () => void
 }
 function stamp(ms: number, locale: Locale, day = false, precise = false) {
   return new Date(ms).toLocaleString(locale, {
@@ -26,7 +25,7 @@ function stamp(ms: number, locale: Locale, day = false, precise = false) {
   }) + (day ? '' : ' UTC')
 }
 
-export function CaseBrief({series,locale,firms,passes,paired,thermal,onMap,onMinute,onScene,onFile}:Props) {
+export function CaseBrief({series,locale,firms,passes,paired,thermal,onMap,onMinute,onScene}:Props) {
   const t=translate(locale)
   const {entry,steps,unit,dated}=series
   const short = steps.length > 1 && series.times.at(-1)! - series.times[0] < 3600000
@@ -68,7 +67,7 @@ export function CaseBrief({series,locale,firms,passes,paired,thermal,onMap,onMin
     : series.delivered ? t('Los mapas pueden llegar en un orden distinto al de las capturas.', 'Maps can arrive out of capture order.', 'Os mapas podem chegar fora de ordem.')
     : t('Parte del cambio puede deberse a que el siguiente mapa cubre otra zona.', 'Part of the change may come from differences in map coverage.', 'Parte da variação pode dever-se à cobertura de cada mapa.')
   const label=focus?.kind==='day' ? t('Día con más celdas de terreno quemado','Most cells dated to one day','Dia com mais células datadas')
-    : focus?.kind==='delivery' ? t('Mayor espera entre captura y publicación','Longest delivery delay','Maior atraso na entrega')
+    : focus?.kind==='delivery' ? t('Mayor espera entre la foto y la entrega del mapa','Longest delivery delay','Maior intervalo entre a imagem e a entrega do mapa')
     : focus?.kind==='change' ? t('Mayor aumento de área entre dos mapas','Largest mapped net increase','Maior aumento de área entre dois mapas')
     : passes ? passes.size===1 ? t('Detecciones en un solo minuto','Detections in a single minute','Deteções num único minuto')
       : t('Minuto con más detecciones','Most detections in one minute','Minuto com mais deteções') : undefined
@@ -114,10 +113,6 @@ export function CaseBrief({series,locale,firms,passes,paired,thermal,onMap,onMin
         <button onClick={()=>onScene('surface')}>{t('Ver antes','View before','Ver antes')}</button>
         <button onClick={()=>onScene('after')}>{t('Ver después','View after','Ver depois')}</button>
       </>}
-      {!focus && !passes && !onScene && <button onClick={onFile}>{t('Consultar expediente','Read case file','Consultar dossiê')} →</button>}
     </div>
-    {(focus || passes || onScene) && <button className="ev-file" onClick={onFile}>
-      {t('Leer el expediente científico','Read the scientific record','Ler o dossiê científico')} <span aria-hidden>→</span>
-    </button>}
   </section>
 }

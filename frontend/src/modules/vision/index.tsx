@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CaseToolsProps, Locale } from '../../contracts/atlasV2'
+import { LocalFeed } from '../../components/LocalFeed'
 import './style.css'
 
 const words = (l: Locale) => (es: string, en: string, pt: string) => (l === 'es' ? es : l === 'pt' ? pt : en)
@@ -29,16 +30,17 @@ interface Report {
 type Mode = 'burn' | 'smoke'
 type Source = 'pinhao' | 'evo' | File
 
-export default function Vision({ locale: l, assetUrl }: CaseToolsProps) {
+export default function Vision({ locale: l, assetUrl }: Pick<CaseToolsProps, 'locale' | 'assetUrl'>) {
   const t = words(l)
-  const [source, select] = useState<Source>('pinhao'),
+  const [source, select] = useState<Source>(),
     [mode, setMode] = useState<Mode>('burn')
+  const [live, setLive] = useState(false)
   const [example, pick] = useState(0),
     [version, reset] = useState(0)
   const [retryReport, reloadReport] = useState(0)
   const [report, setReport] = useState<Report | null>(),
     reportUrl = assetUrl(base + 'evaluation.json')
-  const local = typeof source !== 'string',
+  const local = !!source && typeof source !== 'string',
     evo = source === 'evo'
   useEffect(() => {
     const ctrl = new AbortController()
@@ -64,15 +66,35 @@ export default function Vision({ locale: l, assetUrl }: CaseToolsProps) {
     <section className="fa-vision" lang={l}>
       <p>
         {t(
-          'Un modelo marca el suelo quemado o el humo en imágenes de dron. Son ejemplos de referencia, no imágenes de este incendio. También puedes probar un vídeo tuyo.',
-          'A model marks burned ground or smoke in drone footage. These are reference examples, not footage of this fire. You can also try a video of your own.',
-          'Um modelo marca o solo queimado ou o fumo em imagens de drone. São exemplos de referência, não imagens deste incêndio. Também pode experimentar um vídeo seu.',
+          'Elige un vídeo de dron para buscar humo o suelo quemado. El archivo se analiza en tu dispositivo. También puedes probar con uno de los dos ejemplos.',
+          'Choose drone footage to look for smoke or burned ground. Your file stays on this device. You can also try one of the two examples.',
+          'Escolha um vídeo de drone para procurar fumo ou solo queimado. O ficheiro fica neste dispositivo. Também pode usar um dos dois exemplos.',
         )}
       </p>
       <div className="fv-switch">
+        <label className={!source || local ? 'fv-active' : ''}>
+          {t('Elegir vídeo', 'Choose video', 'Escolher vídeo')}
+          <input
+            type="file"
+            accept="video/*"
+            onChange={(e) => {
+              const f = e.target.files?.[0]
+              if (f) {
+                setLive(false)
+                select(f)
+                reset((v) => v + 1)
+              }
+              e.target.value = ''
+            }}
+          />
+        </label>
+      </div>
+      <div className="fv-switch">
+        <strong>{t('Ejemplos', 'Examples', 'Exemplos')}</strong>
         <button
           aria-pressed={source === 'pinhao'}
           onClick={() => {
+            setLive(false)
             select('pinhao')
             setMode('burn')
           }}
@@ -83,28 +105,19 @@ export default function Vision({ locale: l, assetUrl }: CaseToolsProps) {
           aria-pressed={evo}
           disabled={!report}
           onClick={() => {
+            setLive(false)
             select('evo')
             setMode('smoke')
           }}
         >
           Evo
         </button>
-        <label className={local ? 'fv-active' : ''}>
-          {t('Tu vídeo', 'Your video', 'O seu vídeo')}
-          <input
-            type="file"
-            accept="video/*"
-            onChange={(e) => {
-              const f = e.target.files?.[0]
-              if (f) {
-                select(f)
-                reset((v) => v + 1)
-              }
-              e.target.value = ''
-            }}
-          />
-        </label>
+
       </div>
+      {!source && <p>{t('En Pinhão puedes comparar el suelo quemado con un dibujo hecho a mano. En Evo puedes comprobar dónde se equivocó el modelo al identificar humo.',
+        'In Pinhão, compare burned ground with a hand-drawn outline. In Evo, check where the smoke model made mistakes.',
+        'Em Pinhão, compare a área ardida com um contorno desenhado à mão. Em Evo, veja onde falhou o modelo de deteção de fumo.')}</p>}
+      {source && <>
       {local && (
         <p>
           {t(
@@ -117,11 +130,14 @@ export default function Vision({ locale: l, assetUrl }: CaseToolsProps) {
       {local ? (
         <>
           <div className="fv-switch">
-            <button aria-pressed={mode === 'burn'} onClick={() => setMode('burn')}>
+            <button aria-pressed={!live && mode === 'burn'} onClick={() => {setLive(false); setMode('burn')}}>
               {burn}
             </button>
-            <button aria-pressed={mode === 'smoke'} disabled={!report} onClick={() => setMode('smoke')}>
+            <button aria-pressed={!live && mode === 'smoke'} disabled={!report} onClick={() => {setLive(false);setMode('smoke')}}>
               {smoke}
+            </button>
+            <button aria-pressed={live} onClick={()=>setLive(true)}>
+              {t('Ver en directo', 'Live overlay', 'Ver em direto')}
             </button>
           </div>
           <p className="fv-warn">
@@ -144,7 +160,7 @@ export default function Vision({ locale: l, assetUrl }: CaseToolsProps) {
           ))}
         </select>
       )}
-      {mode === 'burn' || report ? (
+      {local && live ? <LiveFile file={source} locale={l} close={()=>{setLive(false);select(undefined)}}/> : mode === 'burn' || report ? (
         <Player
           key={[version, mode, evo, example, local].join()}
           {...{ input, evo, l, model, mode }}
@@ -152,8 +168,9 @@ export default function Vision({ locale: l, assetUrl }: CaseToolsProps) {
           retry={() => reset((v) => v + 1)}
         />
       ) : null}
+      </>}
       {report ? (
-        <Metrics {...{ report, l, mode }} />
+        source && !live && <Metrics {...{ report, l, mode }} />
       ) : report === null ? (
         <button onClick={() => reloadReport((v) => v + 1)}>
           {t('Sin resultados de las pruebas. Reintentar', 'Test results unavailable. Retry', 'Sem resultados dos testes. Tentar novamente')}
@@ -179,6 +196,16 @@ export default function Vision({ locale: l, assetUrl }: CaseToolsProps) {
       </details>
     </section>
   )
+}
+
+function LiveFile({file, locale, close}:{file:File;locale:Locale;close:()=>void}) {
+  const [url, setUrl] = useState<string>()
+  useEffect(()=>{
+    const objectUrl = URL.createObjectURL(file)
+    setUrl(objectUrl)
+    return ()=>URL.revokeObjectURL(objectUrl)
+  },[file])
+  return <div className="fv-live">{url && <LocalFeed url={url} name={file.name} locale={locale} close={close}/>}</div>
 }
 
 interface Frame {

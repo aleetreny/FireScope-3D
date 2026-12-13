@@ -67,11 +67,16 @@ try {
   await audit('hourly', link('gofer-2020-zogg', undefined, 'en'), '.charts svg[role=img]', '--panel', '.fa-tool-bar')
   for (const id of ['dossier', 'analyst', 'vision', 'proTools', 'lab', 'twin3d', 'compare', 'twoClocks']) {
     if (!wants(id)) continue
+    if (id==='vision' || id==='lab') {
+      await audit(id, '?lang=es&tool='+id, id==='vision'?'.fa-vision':'.pl-growth-audit','--panel','.fa-top')
+      continue
+    }
     const href = link('ourense') + '&tool=' + id
     if (await page.evaluate(() => !!window.__atlas?.map)) await move(page, href)
     else await page.goto(site + href)
     await audit(id, null, '.fa-tool-body[data-tool=' + id + '] > :not([role=status]):visible', '--panel', '.fa-tool-bar')
   }
+  await audit('archive', '?lang=es&tool=twoClocks', '.tc-v2 [data-coverage=catalogue]', '--panel', '.fa-top')
   await audit('unlocated', link('1999_AZ-PHD-Y760_SHIRTTAIL'), '.fd-unlocated .fd[data-rich=true]', '--panel', '.fa-top')
   await audit('methods', 'methods.html', '.mh', '--bg', 'body')
   await audit('larouco', '?incident=larouco-2025-08&t=280000&nointro', '.topbar', '--panel', '.topbar')

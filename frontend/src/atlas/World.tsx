@@ -1,3 +1,4 @@
+import { atlasTools, atlasTitles, atlasQuery } from './toolScope'
 import { recordNote } from './coverLabels'
 import { translate,number,hectares } from '../i18n/field'
 import { perimeterKm } from './map/geo'
@@ -475,7 +476,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
       <li>{t('Los puntos rojos se reproducen en 3D.','Red points open 3D replays.','Os pontos vermelhos têm reprodução 3D.')}</li></ol>
       <small>{t('Archivo histórico sin alertas ni predicciones en tiempo real.','Historical archive without live alerts or forecasts.','Arquivo histórico sem alertas nem previsões em tempo real.')}</small>
     </header>
-    const key=<>{layersPanel}<Guide locale={locale}/>{!selection && <Bench go={go} locale={locale}/>}</>
+    const key=<>{layersPanel}<Guide locale={locale}/>{!selection && <Bench q={q} locale={locale}/>}</>
     const credits=<footer className="plate-attribution"><strong>{t('Mapa base','Basemap','Mapa base')}</strong> <Credits phone={false} locale={locale}/></footer>
     const listing=<>{filters}{index}</>
     const tablet=layout==='tablet'
@@ -526,22 +527,14 @@ function Guide({locale}:{locale:Locale}){
  <div><i/>{t('El registro que tienes abierto.','The selected record.','O registo selecionado.')}</div>
  </section>
 }
-function Bench({ go,locale }: { go: Go;locale:Locale }) {
+function Bench({ q,locale }: { q: URLSearchParams;locale:Locale }) {
   const t=translate(locale)
-  const tools=[
-   ['twoClocks',t('Cuándo se publicó cada mapa','When each map was published','Quando se publicou cada mapa'),'Copernicus'],
-   ['compare',t('Incendios similares','Similar fires','Incêndios semelhantes'),t('Por forma','By shape','Pela forma')],
-   ['lab',t('Evaluación de modelos','Model evaluation','Avaliação de modelos'),t('Resultados','Scores','Resultados')]
-  ]
+  const titles=atlasTitles(locale)
   return <nav className="fa-bench" aria-label={t('Análisis','Research tools','Análise')}>
-    <h2 className="plate-heading">{t('Herramientas de análisis','Analysis tools','Ferramentas de análise')}<small>Ourense 2025 · Copernicus EMSR837</small></h2>
-    <div className="fa-bench-g ruled-list">{tools.map(([tool,label,note])=>
-      <a key={tool} href={'?case=ourense&tool='+tool+'&lang='+locale} onClick={event=>{
-       if(event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return
-       event.preventDefault()
-       go({case:'ourense',tool,pick:undefined,gy:undefined})
-      }}>{label}<small>{note}</small></a>)}</div>
-   </nav>
+    <h2 className="plate-heading">{t('Herramientas del atlas','Atlas tools','Ferramentas do atlas')}</h2>
+    <div className="fa-bench-g ruled-list">{atlasTools.map(tool=>
+      <a key={tool} href={'?' + atlasQuery(tool,q)}>{titles[tool]}</a>)}</div>
+  </nav>
 }
 
 function Row({ r, onOpen, engine, locale }: { locale: Locale; r: ListRow; onOpen: (r: ListRow) => void; engine: Engine }) {

@@ -1,5 +1,5 @@
 import type { Engine } from '../../atlas/map/engine'
-import type { Product } from './clock'
+import type { Area, Product } from './clock'
 import { paint } from './clock'
 
 // A pre-existing final perimeter, imagery, particles or thermal points can give
@@ -72,4 +72,34 @@ export function show(engine: Engine, image: HTMLImageElement, item: Product, del
     throw e
   }
   return clear
+}
+
+// The archive starts with the locations in this edition. Do not select an
+// unrelated product merely because it is first in the list or close by.
+export function showIndex(engine: Engine, areas: Area[], choose:(id:string)=>void) {
+  const {map}=engine
+  const id='copernicus-zones'
+  map.addSource(id,{type:'geojson',data:{type:'FeatureCollection',features:areas.map(a=>({
+    type:'Feature',properties:{zone:a.id},geometry:{type:'Point',coordinates:[a.lon,a.lat]},
+  }))}})
+  map.addLayer({id,source:id,type:'circle',paint:{
+    'circle-radius':6,'circle-color':'#ae3518','circle-stroke-width':1.5,'circle-stroke-color':'#fffaf0',
+  }})
+  const click=(e:import('maplibre-gl').MapLayerMouseEvent)=>{
+    const zone=e.features?.[0]?.properties.zone
+    if (typeof zone==='string') choose(zone)
+  }
+  const enter=()=>{map.getCanvas().style.cursor='pointer'}
+  const leave=()=>{map.getCanvas().style.cursor=''}
+  map.on('click',id,click)
+  map.on('mouseenter',id,enter)
+  map.on('mouseleave',id,leave)
+  return ()=>{
+    map.off('click',id,click)
+    map.off('mouseenter',id,enter)
+    map.off('mouseleave',id,leave)
+    leave()
+    if(map.getLayer(id))map.removeLayer(id)
+    if(map.getSource(id))map.removeSource(id)
+  }
 }

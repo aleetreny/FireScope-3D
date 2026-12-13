@@ -4,33 +4,30 @@ import type { CaseToolsProps, Locale, ToolId } from '../contracts/atlasV2'
 import { translate } from '../i18n/field'
 import { assetUrl } from '../lib/edition'
 import { useDossier } from '../modules/dossier/record'
+import { recordTools, type RecordTool } from './toolScope'
 import './tools.css'
 
-const labels: Record<ToolId, [string, string, string]> = {
-  dossier: ['Case file', 'Expediente', 'Dossiê'],
-  twoClocks: ['Copernicus timeline', 'Secuencia Copernicus', 'Cronologia Copernicus'],
-  compare: ['Find similar fires', 'Incendios similares', 'Incêndios semelhantes'],
-  twin3d: ['Terrain & layers', 'Relieve y capas', 'Terreno e camadas'],
+const labels: Record<RecordTool, [string, string, string]> = {
+  dossier: ['Read the case file', 'Consultar el expediente', 'Consultar o dossiê'],
+  twoClocks: ['When did maps arrive?', '¿Cuándo llegó el mapa?', 'Quando chegou o mapa?'],
+  compare: ['Find similar fires', 'Buscar fuegos similares', 'Procurar fogos parecidos'],
+  twin3d: ['Measure a slope', 'Medir una pendiente', 'Medir um declive'],
   analyst: ['Ask about this fire', 'Preguntar por este fuego', 'Perguntar pelo incêndio'],
-  proTools: ['Field notes & exports', 'Notas y exportación', 'Notas e exportação'],
-  vision: ['Analyze a video', 'Analizar un vídeo', 'Analisar um vídeo'],
-  lab: ['Prediction lab', 'Evaluar predicciones', 'Avaliar previsões'],
+  proTools: ['Take notes or export', 'Anotar o descargar', 'Anotar ou descarregar'],
 }
-const subject: Record<ToolId, [string, string, string]> = {
+const subject: Record<RecordTool, [string, string, string]> = {
   dossier: ['Sources', 'Fuentes', 'Fontes'],
-  twoClocks: ['Delivery', 'Entregas', 'Entregas'],
+  twoClocks: ['Copernicus', 'Copernicus', 'Copernicus'],
   compare: ['Compare', 'Comparar', 'Comparar'],
-  twin3d: ['Measure', 'Medir', 'Medir'],
-  analyst: ['Data', 'Datos', 'Dados'],
+  twin3d: ['Profile', 'Perfil', 'Perfil'],
+  analyst: ['Figures', 'Cifras', 'Valores'],
   proTools: ['GIS · PDF', 'SIG · PDF', 'SIG · PDF'],
-  vision: ['On device', 'Local', 'Local'],
-  lab: ['Tests', 'Pruebas', 'Testes'],
 }
 const dictionary = {
-  en: ['Research tools', 'Return to details', 'Loading…', 'This tool could not load.', 'Reload', 'Language'],
-  es: ['Herramientas', 'Volver a la ficha', 'Cargando…', 'No se pudo cargar la herramienta.', 'Recargar', 'Idioma'],
+  en: ['Explore this fire', 'Return to details', 'Loading…', 'This tool could not load.', 'Reload', 'Language'],
+  es: ['Explora este incendio', 'Volver a la ficha', 'Cargando…', 'No se pudo cargar la herramienta.', 'Recargar', 'Idioma'],
   pt: [
-    'Ferramentas',
+    'Explore este incêndio',
     'Voltar aos detalhes',
     'A carregar…',
     'Não foi possível carregar a ferramenta.',
@@ -38,17 +35,17 @@ const dictionary = {
     'Idioma',
   ],
 }
-const modules = import.meta.glob<{ default: ComponentType<CaseToolsProps> }>('../modules/*/index.tsx')
-const available = new Map(
-  (Object.keys(labels) as ToolId[]).flatMap((id) => {
+const modules = import.meta.glob<{ default: ComponentType<CaseToolsProps> }>(['../modules/*/index.tsx', '!../modules/{lab,vision}/index.tsx'])
+const available = new Map<ToolId, ComponentType<CaseToolsProps>>(
+  (Object.keys(labels) as RecordTool[]).flatMap((id) => {
     const load = modules['../modules/' + id + '/index.tsx']
     return load ? [[id, lazy(load)] as const] : []
   }),
 )
 
 export function toolFrom(q?: URLSearchParams) {
-  const id = q?.get('tool') as ToolId
-  return available.has(id) ? id : undefined
+  const id = q?.get('tool') as RecordTool
+  return recordTools(q?.get('case') ?? '').includes(id) && available.has(id) ? id : undefined
 }
 
 export function localeFrom(q?: URLSearchParams): Locale {
@@ -56,9 +53,10 @@ export function localeFrom(q?: URLSearchParams): Locale {
   return lang === 'pt' || lang === 'es' ? lang : 'en'
 }
 
-type Nav = Pick<CaseToolsProps, 'go' | 'locale'> & { tool?: ToolId; choose: (tool?: ToolId) => void }
+type Nav = Pick<CaseToolsProps, 'go' | 'locale'> & { id: string; tool?: ToolId; choose: (tool?: ToolId) => void }
 
-export function ToolBar({ tool, locale, go, choose }: Nav) {
+export function ToolBar({ id, tool, locale, go, choose }: Nav) {
+  const tools = recordTools(id)
   const idx = locale === 'es' ? 1 : locale === 'pt' ? 2 : 0
   const copy = dictionary[locale]
   const language = (
@@ -72,11 +70,11 @@ export function ToolBar({ tool, locale, go, choose }: Nav) {
     return (
       <div className="fa-tool-bar shelf" lang={locale}>
         <span className="fa-shelf-h">
-          {copy[0]} · {available.size}
+          {copy[0]}
         </span>
         {language}
         <div className="fa-shelf ruled-list" role="group" aria-label={copy[0]}>
-          {[...available.keys()].map((id) => (
+          {tools.map((id) => (
             <button key={id} data-id={id} type="button" title={labels[id][idx]} aria-label={labels[id][idx]} onClick={() => choose(id)}>
               <span>{labels[id][idx]}</span>
               <small aria-hidden="true" data-note={subject[id][idx]} />
@@ -93,7 +91,7 @@ export function ToolBar({ tool, locale, go, choose }: Nav) {
       </button>
       <select value={tool} aria-label={copy[0]} onChange={(e) => choose((e.target.value || undefined) as ToolId | undefined)}>
         <option value="">{copy[1]}</option>
-        {[...available.keys()].map((id) => (
+        {tools.map((id) => (
           <option key={id} value={id}>
             {labels[id][idx]}
           </option>
@@ -104,7 +102,7 @@ export function ToolBar({ tool, locale, go, choose }: Nav) {
   )
 }
 
-class ToolBoundary extends Component<{ children: ReactNode; locale: Locale }, { failed: boolean }> {
+export class ToolBoundary extends Component<{ children: ReactNode; locale: Locale }, { failed: boolean }> {
   state = { failed: false }
   static getDerivedStateFromError() {
     return { failed: true }

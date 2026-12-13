@@ -1,5 +1,6 @@
 import init from 'sql.js'
-import wasm from 'sql.js/dist/sql-wasm-browser.wasm?url'
+import wasm from 'fireline-sql?url'
+import { unpackRuntime } from '../../lib/packedRuntime'
 import { geojsonToWkb, parquetWriteBuffer, type ColumnSource } from 'hyparquet-writer'
 import type { RecordFeature } from './records'
 
@@ -29,7 +30,7 @@ function parquet(features: RecordFeature[]) {
 }
 
 async function packageData(features: RecordFeature[]) {
-  const SQL = await init({ locateFile: () => wasm })
+  const SQL = await init({ wasmBinary: new Uint8Array(await unpackRuntime(wasm, __SQL_SHA256__)) })
   const db = new SQL.Database()
   try {
     db.run(`PRAGMA application_id=0x47504B47;

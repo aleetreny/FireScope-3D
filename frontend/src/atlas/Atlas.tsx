@@ -394,12 +394,6 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
         {!entry&&<select className="plate-lang" aria-label={t('Idioma','Language','Idioma')} value={locale} onChange={e=>go({lang:e.target.value},true)}>
          <option value="en">EN</option><option value="es">ES</option><option value="pt">PT</option>
         </select>}
-          {entry && !phone && !unlocated && !separateClock && (
-            <button className="tb-menu fa-feature" onClick={() => go({tool: 'vision'}, true)} title={t('Analiza tu vídeo en este dispositivo, sin subirlo','Analyze your own footage here, without uploading it','Analise o vídeo neste dispositivo, sem o enviar')}>
-              <Icon name="video" />
-              {t('Analizar vídeo local','Analyze local video','Analisar vídeo local')}
-            </button>
-          )}
           <button className="tb-menu" onClick={share} aria-label={t('Compartir esta vista','Share this view','Partilhar esta vista')}>
             <Icon name="share" /> {phone ? '' : copied || t('Compartir','Share','Partilhar')}
           </button>

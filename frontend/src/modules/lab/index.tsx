@@ -214,13 +214,13 @@ function Published({ horizons, f, url }: { horizons: Horizon[]; f: Text; url: st
   </>
 }
 
-export default function Lab({ assetUrl, locale, go, entry }: CaseToolsProps) {
+export default function Lab({ assetUrl, locale, go, entry }: Pick<CaseToolsProps,'assetUrl'|'locale'|'go'> & Partial<Pick<CaseToolsProps,'entry'>>) {
   const f = format(locale)
   const { t } = f
   const url = assetUrl('atlas/v2/lab/benchmark.json')
   const [result, setResult] = useState<{ url: string; report?: Report }>()
   const [attempt, setAttempt] = useState(0)
-  const [source, setSource] = useState<Source>(entry.collection === 'gofer' ? 'gofer' : 'modis')
+  const [source, setSource] = useState<Source>(entry?.collection === 'gofer' ? 'gofer' : 'modis')
   useEffect(() => {
     const request = new AbortController()
     fetch(url, { signal: request.signal })
@@ -241,7 +241,7 @@ export default function Lab({ assetUrl, locale, go, entry }: CaseToolsProps) {
       </div>
       {source === 'cems'
         ? <Published f={f} horizons={report.cems} url={assetUrl('atlas/lab/benchmark.json')} />
-        : <Experiment key={source + entry.id} f={f} report={report} source={source} go={go} active={entry.id} />}
+        : <Experiment key={source + (entry?.id ?? '')} f={f} report={report} source={source} go={go} active={entry?.id ?? ''} />}
       <a href={assetUrl('atlas/v2/lab/evidence.json')} download>{t('evidence')}</a>
     </> : result?.url === url ? <div role="alert">{t('error')} <button onClick={() => {
       setResult(undefined)

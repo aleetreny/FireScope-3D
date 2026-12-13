@@ -42,8 +42,6 @@ export const T = {
   gtNone: L('Not provided by the current data source', 'La fuente de datos actual no la incluye', 'A fonte de dados atual não a inclui'),
   scenario: L('Large-fire simulation (not a forecast)', 'Simulación de gran incendio (no es una previsión)', 'Simulação de grande incêndio (não é uma previsão)'),
   ask: L('Ask the incident analyst', 'Preguntar al analista del incendio', 'Perguntar ao analista do incêndio'),
-  video: L('Analyse a video from this device…', 'Analizar un vídeo de este dispositivo…', 'Analisar um vídeo deste dispositivo…'),
-  videoHint: L('Plays a video file from this device with live analysis. It is not uploaded', 'Reproduce un vídeo de este dispositivo con análisis en directo. No se sube', 'Reproduz um vídeo deste dispositivo com análise em direto. Não é enviado'),
   on: L('on', 'sí', 'ligado'),
   off: L('off', 'no', 'desligado'),
   copied: L('Link copied — it opens this exact view', 'Enlace copiado: abre esta misma vista', 'Ligação copiada: abre esta mesma vista'),

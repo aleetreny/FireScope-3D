@@ -129,3 +129,8 @@
     min-height: 44px;
   }
 }
+
+.tc-v2 .tc-reading { padding-block:8px; border-block:1px solid var(--line); }
+.tc-zones button { display:flex; width:100%; text-align:left; align-items:center; justify-content:space-between; gap:8px; border-width:1px 0 0; padding:6px 0; }
+.tc-zones small { display:block; color:var(--muted); font-size:11px; }
+.tc-zones button span:last-child { white-space:nowrap; }

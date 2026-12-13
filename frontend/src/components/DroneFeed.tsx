@@ -9,38 +9,15 @@ import { unitState, unitsFor } from '../sim/ops';
 import { useSimCtx } from '../sim/useSim';
 import { sceneRef } from '../scene/SceneView';
 import { LiveOverlay } from './LiveOverlay';
-import { pickVideoFile } from '../ai/localVideo';
-
-/** Drag the camera window inside the map pane (by its bar), keep it inside on resize, and leave full view with Esc. */
-function useFeedWindow() {
-  const [full, setFull] = useState(false);
-  const [pos, setPos] = useState<{ x: number; y: number } | null>(null);   // top-left offset inside the map pane
-  const box = useRef<HTMLDivElement>(null);
-  const startDrag = (e: React.PointerEvent) => {
-    if (full || (e.target as HTMLElement).closest('button')) return;
-    const el = box.current!, map = el.parentElement!.getBoundingClientRect(), r = el.getBoundingClientRect();
-    const dx = e.clientX - r.left, dy = e.clientY - r.top;
-    const move = (ev: PointerEvent) => setPos({ x: Math.min(map.width - r.width - 10, Math.max(10, ev.clientX - map.left - dx)), y: Math.min(map.height - r.height - 10, Math.max(10, ev.clientY - map.top - dy)) });
-    const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
-    window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
-  };
-  useEffect(() => {   // keep inside the map pane when the window resizes
-    const fix = () => setPos((p) => { const el = box.current; if (!p || !el) return p; const m = el.parentElement!.getBoundingClientRect(); return { x: Math.min(p.x, Math.max(10, m.width - el.offsetWidth - 10)), y: Math.min(p.y, Math.max(10, m.height - el.offsetHeight - 10)) }; });
-    window.addEventListener('resize', fix); return () => window.removeEventListener('resize', fix);
-  }, []);
-  useEffect(() => {
-    if (!full) return;
-    const k = (e: KeyboardEvent) => { if (e.key === 'Escape' && !useStore.getState().presenting) { e.stopPropagation(); setFull(false); } };
-    window.addEventListener('keydown', k, true); return () => window.removeEventListener('keydown', k, true);
-  }, [full]);
-  const style: React.CSSProperties | undefined = !full && pos ? { left: pos.x, top: pos.y, right: 'auto' } : undefined;
-  return { full, setFull, box, startDrag, style, barStyle: { cursor: full ? 'default' : 'move' } as React.CSSProperties };
-}
+import { LocalFeed, useFeedWindow } from './LocalFeed';
 
 /** Drone camera window. The <video> follows the global timeline (the timeline is the master clock). */
 export function DroneFeed() {
   const sel = useStore((s) => s.selectedUnitId), hasReal = useStore((s) => s.sources.length > 0), local = useStore((s) => s.localVideo);
-  if (local) return <LocalFeed key={local.url} url={local.url} name={local.name} />;
+  if (local) return <LocalFeed key={local.url} url={local.url} name={local.name} close={() => {
+    URL.revokeObjectURL(local.url);
+    useStore.getState().set({ localVideo: null, feedOpen: false });
+  }} />;
   // no published footage (regional fire): the camera opens on the simulated drone circling the front
   const sim = sel?.startsWith('FT-') ? sel : hasReal ? null : 'FT-02';
   return sim ? <SimFeed key={sim} id={sim} /> : <RealFeed />;
@@ -198,7 +175,6 @@ function RealFeed() {
         {sensor === 'IR' && <button className="feed-pal" onClick={() => setPalette(palette === 'ironbow' ? 'whitehot' : 'ironbow')}>{palette === 'ironbow' ? 'Ironbow' : 'White-hot'}</button>}
         <span className="replay">RECORDED</span>
         <button className={'feed-ai' + (live ? ' on' : '')} onClick={() => { setLive(!live); if (sensor === 'IR') setSensor('EO'); }} aria-pressed={live} title="Analyse the video live in your browser: burned ground (learned model), flames and smoke (colour rules)"><span className="l-long">Live AI</span><span className="l-short">AI</span></button>
-        <button className="feed-open" onClick={pickVideoFile} title="Analyse a video file from this device (it is not uploaded)" aria-label="Analyse a video file from this device"><Icon name="video" size={13} /></button>
         <span className="sp" />
         <span className="feed-time">{fmtVideo(vs)} / {fmtVideo(src.duration_seconds)}</span>
         <button className="feed-z" onClick={() => setZoom(Math.max(1, +(zoom - 0.5).toFixed(1)))} title="Zoom out" aria-label="Zoom out">−</button>
@@ -206,39 +182,6 @@ function RealFeed() {
         <button className="feed-z" onClick={() => setZoom(Math.min(4, +(zoom + 0.5).toFixed(1)))} title="Zoom in" aria-label="Zoom in">+</button>
         <button onClick={() => setFull(!full)} title={full ? 'Exit full view (Esc)' : 'Full camera view'} aria-label="Full camera view"><Icon name="full" size={13} /></button>
         <button onClick={() => set({ feedOpen: false })} title="Close" aria-label="Close camera view"><Icon name="x" size={13} /></button>
-      </div>
-    </div>
-  );
-}
-
-/** A video file from this device, analysed live. It never leaves the browser (an object URL). */
-function LocalFeed({ url, name }: { url: string; name: string }) {
-  const set = useStore((s) => s.set);
-  const v = useRef<HTMLVideoElement>(null);
-  const { full, setFull, box, startDrag, style, barStyle } = useFeedWindow();
-  const [live, setLive] = useState(true);
-  const [err, setErr] = useState<string | null>(null);
-  const [aspect, setAspect] = useState(16 / 9);
-  const close = () => { URL.revokeObjectURL(url); set({ localVideo: null, feedOpen: false }); };
-  return (
-    <div ref={box} className={'feed local' + (full ? ' full' : '')} style={style}>
-      {/* the box takes the file's own shape, so the analysis overlay lines up with the picture */}
-      <div className="vid" style={full ? undefined : { aspectRatio: String(aspect) }}>
-        <video ref={v} src={url} muted playsInline autoPlay loop controls onLoadedMetadata={(e) => { const el = e.currentTarget; if (el.videoWidth && el.videoHeight) setAspect(Math.min(2.4, Math.max(0.5, el.videoWidth / el.videoHeight))); }} onError={() => setErr('This browser cannot play that file')} />
-        {err && <div style={{ position: 'absolute', inset: 0, display: 'grid', placeItems: 'center', color: '#bbb', fontSize: 12 }}>{err}</div>}
-        <LiveOverlay video={v} on={live} />
-        <div className="hud">
-          <div className="tl"><div className="rec">LOCAL FILE</div><div className="feed-file">{name}</div></div>
-          <div className="tr"><div style={{ color: '#9fe6a0' }}>NOT UPLOADED</div><div>analysed in this browser</div></div>
-        </div>
-      </div>
-      <div className="feed-bar" onPointerDown={startDrag} style={barStyle}>
-        <b>FILE</b><span className="feed-name">{name}</span>
-        <button className={'feed-ai' + (live ? ' on' : '')} onClick={() => setLive(!live)} aria-pressed={live} title="Live analysis on this file. The model was trained on one prescribed-burn flight: on other footage, a rough guide only"><span className="l-long">Live AI</span><span className="l-short">AI</span></button>
-        <button className="feed-open" onClick={pickVideoFile} title="Open another video file" aria-label="Open another video file"><Icon name="video" size={13} /></button>
-        <span className="sp" />
-        <button onClick={() => setFull(!full)} title={full ? 'Exit full view (Esc)' : 'Full camera view'} aria-label="Full camera view"><Icon name="full" size={13} /></button>
-        <button onClick={close} title="Close the file" aria-label="Close the video file"><Icon name="x" size={13} /></button>
       </div>
     </div>
   );

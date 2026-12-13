@@ -6,23 +6,27 @@ import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { gzipSync } from 'node:zlib'
 
-// Package one portable runtime across all three inference workers and both static hosts.
-// The uncompressed module on its own exceeds the Cloudflare Pages object limit.
-const runtime = createRequire(import.meta.url).resolve('onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm')
-const binary = readFileSync(runtime)
-const digest = createHash('sha256').update(binary).digest('hex')
-const compressed = join(dirname(runtime), '../../.cache/fireline/gzip9', digest, 'runtime.wasm.bin')
-if (!existsSync(compressed)) {
-  mkdirSync(dirname(compressed), { recursive: true })
-  writeFileSync(compressed, gzipSync(binary, { level: 9 }))
+// Ship the two large runtimes compressed. Their workers verify the original
+// bytes on demand, independently of HTTP transfer encoding.
+function packRuntime(id: string, name: string) {
+  const file = createRequire(import.meta.url).resolve(id)
+  const binary = readFileSync(file)
+  const digest = createHash('sha256').update(binary).digest('hex')
+  const path = join(dirname(file), '../../.cache/fireline/gzip9', digest, name)
+  if (!existsSync(path)) {
+    mkdirSync(dirname(path), { recursive: true })
+    writeFileSync(path, gzipSync(binary, { level: 9 }))
+  }
+  return { path, digest }
 }
-
+const ort = packRuntime('onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm', 'runtime.wasm.bin')
+const sql = packRuntime('sql.js/dist/sql-wasm-browser.wasm', 'sql-wasm.bin')
 
 // Relative base ('./'): the site works under any path, e.g. GitHub Pages /<repo>/. VITE_BASE overrides it.
 export default defineConfig({
   base: process.env.VITE_BASE ?? './',
-  resolve: { alias: [{ find: /^fireline-ort(?=\?url$)/, replacement: compressed }] },
-  define: { __ORT_SHA256__: JSON.stringify(digest), __BUILD__: JSON.stringify(process.env.GITHUB_SHA || Date.now().toString(36)) },   // versions the service-worker cache
+  resolve: { alias: [{ find: /^fireline-ort(?=\?url$)/, replacement: ort.path }, { find: /^fireline-sql(?=\?url$)/, replacement: sql.path }] },
+  define: { __ORT_SHA256__: JSON.stringify(ort.digest), __SQL_SHA256__: JSON.stringify(sql.digest), __BUILD__: JSON.stringify(process.env.GITHUB_SHA || Date.now().toString(36)) },   // versions the service-worker cache
   plugins: [react()],
   // ORT's unused default URL would make Vite emit the uncompressed runtime
   // again. All workers supply wasmBinary and pin the matching module URL.

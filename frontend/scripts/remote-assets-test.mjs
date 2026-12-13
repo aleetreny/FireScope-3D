@@ -916,6 +916,7 @@ try {
     assert.ok(ptState.surface && ptState.land && ptState.dnbr, 'PT lab raster layers processed via fetch+createImageBitmap cross-origin')
     assert.match(ptState.orthoTiles || '', /cartografia\.dgterritorio\.gov\.pt/, 'PT DGT orthophoto source configured')
     await page.getByRole('tab', { name: 'Evidence' }).click()
+    await page.locator('.fa-compare-start').click()
     await page.locator('.fa-sim button', { hasText: 'Compare' }).first().click()
     await page.waitForURL(/against=/)
     await page.locator('.fa-cmp-pill').waitFor()

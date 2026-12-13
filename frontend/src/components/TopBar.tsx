@@ -6,7 +6,6 @@ import { sceneRef } from '../scene/SceneView';
 import { SIM_UNITS } from '../sim/ops';
 import { fmtDate, fmtSpan } from '../lib/format';
 import { useDismiss } from '../lib/ui';
-import { pickVideoFile } from '../ai/localVideo';
 import { Icon, Logo } from './Icon';
 import { useLayout } from '../lib/layout';
 import { L, T, atlasHref, recordHref, replayKind, tr } from './replayText';
@@ -89,7 +88,6 @@ export function TopBar() {
               </>
             )}
             <button role="menuitem" onClick={() => { set({ panel: 'analysis', mode: 'incident', drawer: true }); close(); }}>{T.ask}</button>
-            <button role="menuitem" onClick={() => { pickVideoFile(); close(); }} title={T.videoHint}>{T.video}</button>
           </div>
         )}
         <button className="tb-menu" onClick={share} title={T.shareView}><Icon name="share" size={13} /><span className="lbl">{T.share}</span></button>

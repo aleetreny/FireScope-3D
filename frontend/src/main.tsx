@@ -4,6 +4,8 @@ import './index.css';
 import { lazy, Suspense } from 'react';
 import { corpus, primeCase } from './atlas/corpus';
 
+import { atlasTool, atlasQuery } from './atlas/toolScope'
+
 const params = new URLSearchParams(location.search);
 if (params.get('case') === 'larouco-2025-08' && params.get('tool') === 'twoClocks' && !params.has('incident')) {
   params.set('case', 'ourense')
@@ -16,6 +18,13 @@ const replay = params.has('incident') || (!alias && ['nointro','tour','mode','t'
 // Let the record, the case controls and WebGL start in parallel on a deep link.
 // The globe and the standalone replays don't fetch any case assets here.
 const App = lazy(async () => {
+  const global = !params.has('incident') && atlasTool(params)
+  if (global) {
+    const clean = atlasQuery(global, params)
+    if (params.toString() !== clean.toString()) history.replaceState(null, '', '?' + clean + location.hash)
+    const {default: Library} = await import('./atlas/Library')
+    return {default: () => <Library tool={global} />}
+  }
   if (replay) return import('./App')
   if (!alias) return import('./atlas/Atlas')
   const year = params.get('atlas') === 'world' && Number(params.get('year')) || Number(params.get('gy')) || undefined

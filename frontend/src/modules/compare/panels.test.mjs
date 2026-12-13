@@ -42,7 +42,7 @@ map.on('error',e=>console.error(String(e.error)))
 map.on('load',()=>{
   window.display=(mode,locale='es',clockMs=Date.parse('2025-08-21T23:59:59Z'))=>{
     const View=mode==='clock'?Clocks:Compare
-    root.render(mode? <View {...{engine,entry,steps,locale,clockMs,assetUrl:path=>'/'+path,go:q=>window.lastGo=q,seek:i=>window.lastSeek=i}}/>:null)
+    root.render(mode? <View {...{engine,entry:mode==='clock'?undefined:entry,steps,locale,clockMs,assetUrl:path=>'/'+path,go:q=>window.lastGo=q,seek:i=>window.lastSeek=i}}/>:null)
   }
   window.display('clock')
 })

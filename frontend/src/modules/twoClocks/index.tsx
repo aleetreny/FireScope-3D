@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
 import { ATLAS_VERSION, CHANGE_CLASSES, type CaseToolsProps, type Clock } from '../../contracts/atlasV2'
 import { colors, isoInstant, parseInstant, stamp, timeline, type Area } from './clock'
-import { isolate, show } from './overlay'
+import { isolate, show, showIndex } from './overlay'
+import { linkedArea as areaFor } from '../../atlas/toolScope'
 import './style.css'
 
 const path = 'atlas/v2/two-clocks/'
@@ -12,10 +13,11 @@ const fmt = (s: string) =>
     .replace('T', ' ')
 const iso = (t: number) => new Date(t).toISOString()
 
-export default function TwoClocks(props: CaseToolsProps) {
-  return <Viewer key={props.entry.id} {...props} />
+type ClockProps = Pick<CaseToolsProps,'engine'|'go'|'assetUrl'|'locale'> & Partial<Pick<CaseToolsProps,'entry'|'clockMs'>>
+export default function TwoClocks(props: ClockProps) {
+  return <Viewer key={props.entry?.id} {...props} />
 }
-function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: CaseToolsProps) {
+function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: ClockProps) {
   const t = (es: string, en: string, pt: string) => ({ es, en, pt })[locale]
   const [areas, setAreas] = useState<Area[]>([])
   const [retry, setRetry] = useState(0)
@@ -29,8 +31,6 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
   const [error, setError] = useState(false)
   const [cells, setCells] = useState(false)
   const url = assetUrl(path + 'index.json')
-  const caseTime = Number.isFinite(clockMs) ? clockMs : Date.parse(entry.end)
-  const at = manual ?? (Number.isFinite(caseTime) ? caseTime : 0)
   useLayoutEffect(() => isolate(engine), [engine])
   useLayoutEffect(() => {
     const m = engine.map
@@ -50,7 +50,7 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
       })
       .then((data) => {
         if (data.schema !== ATLAS_VERSION || !data.areas?.length) throw Error()
-        if (!ctrl.signal.aborted) setAreas(data.areas)
+        if (!ctrl.signal.aborted) setAreas((data.areas as Area[]).slice().sort((a,b)=>a.name.localeCompare(b.name,'en')))
       })
       .catch(() => {
         if (!ctrl.signal.aborted) setFail(true)
@@ -58,21 +58,30 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
     return () => ctrl.abort()
   }, [url, retry])
 
-  const sorted = useMemo(() => {
-    const rad = Math.PI / 180
-    const distance = (a: Area) =>
-      Math.sin(((a.lat - entry.lat) * rad) / 2) ** 2 +
-      Math.cos(entry.lat * rad) * Math.cos(a.lat * rad) * Math.sin(((a.lon - entry.lon) * rad) / 2) ** 2
-    return [...areas].sort((a, b) => distance(a) - distance(b))
-  }, [entry.lat, entry.lon, areas])
-  const linkedArea = entry.id === 'ourense' || entry.id === 'larouco-2025-08' ? 'EMSR837-AOI01' : undefined
-  const area =
-    areas.find((a) => a.id === selected) ??
-    areas.find((a) => a.id === linkedArea) ?? sorted[0]
+  const linkedArea = entry && areaFor(entry.id)
+  const area = entry
+    ? areas.find(a=>a.id===linkedArea && (!entry.id.startsWith('EMSR') || a.products.some(p=>p.product===entry.id)))
+    : areas.find(a=>a.id===selected)
+  const selectZone = useCallback((id:string)=>{
+    setManual(null)
+    setFocus(null)
+    setSelected(id)
+  },[])
+  useLayoutEffect(()=>{
+    if (entry || selected || !areas.length) return
+    engine.map.jumpTo({center:[16,34],zoom:1.4,pitch:0,bearing:0})
+    return showIndex(engine,areas,selectZone)
+  },[entry,selected,areas,engine,selectZone])
+  const product = area?.products.find(p=>p.product===entry?.id)
+  const follow = product ? stamp(product,mode)
+    : clockMs != null && Number.isFinite(clockMs) ? clockMs
+    : area ? Math.max(...area.products.map(p=>stamp(p,mode))) : 0
+  const at = manual ?? follow
   const { current, prior, seen, next, back } = timeline(area ?? { id: '', name: '', lat: 0, lon: 0, products: [] }, mode, at)
   useEffect(()=>{
-    if (area && navigate) navigate({aoi:area.id,axis:mode,cutoff:manual==null?undefined:isoInstant(manual)},true)
-  },[area,mode,manual,navigate])
+    if (!selected && !entry && navigate) navigate({aoi:undefined,axis:undefined,cutoff:undefined},true)
+    else if (area && navigate) navigate({aoi:area.id,axis:mode,cutoff:manual==null?undefined:isoInstant(manual)},true)
+  },[area,mode,manual,navigate,entry,selected])
   const delta = !!prior && !!current?.changes
   const imageUrl = current ? assetUrl(path + current.raster) : ''
   const activeFocus = delta || focus === 1 || focus === 2 ? focus : null
@@ -98,13 +107,38 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
     }
   }, [engine, raster, imageUrl, current, delta, activeFocus])
   useEffect(() => {
-    if (current) engine.flyToBox(current.box, { duration: 0, extra: 16 })
+    if (current) engine.flyToBox(current.box, { duration: 0, extra: 16, pitch: 0, bearing: 0 })
   }, [engine, current])
   const retryButton = <button onClick={() => setRetry((i) => i + 1)}>{t('Reintentar', 'Retry', 'Tentar novamente')}</button>
+  const countMaps=(n:number)=>n+' '+(n===1 ? t('mapa','map','mapa') : t('mapas','maps','mapas'))
+  const picker = <label>
+    {t('Elige una zona', 'Choose a zone', 'Escolha uma zona')} · Copernicus EMS · {areas.length}
+    <select value={selected} onChange={e=>selectZone(e.target.value)}>
+      <option value="">{t('Todas las zonas','All zones','Todas as zonas')}</option>
+      {areas.map(a=><option key={a.id} value={a.id}>{a.name} · {a.products[0].acquiredEnd.slice(0,4)} · {countMaps(a.products.length)} · {a.id}</option>)}
+    </select>
+  </label>
+  if (!entry && !selected && areas.length) return <section className="tc-v2" lang={locale}>
+    <p data-coverage="catalogue"><b>{t('¿Qué cambió entre dos mapas?', 'What changed between maps?', 'O que mudou entre dois mapas?')}</b>{' '}
+      {t('Pulsa un punto o elige una zona en la lista. Si tiene varios mapas, verás qué áreas se marcaron como quemadas y cuáles se estudiaron por primera vez.',
+         'Click a point or choose a zone below. If it has several maps, you can see what was marked as burned and what was surveyed for the first time.',
+         'Selecione um ponto ou uma zona na lista. Se houver vários mapas, pode ver as áreas marcadas como ardidas e as estudadas pela primeira vez.')}</p>
+    {picker}
+    <p>{t('También puedes medir cuánto tardó en llegar cada mapa tras el paso del satélite.',
+           'You can also check how long each map took to arrive after the satellite pass.',
+           'Também pode ver quanto tempo demorou a chegar cada mapa após a passagem do satélite.')}</p>
+    <div className="tc-zones">{areas.map(a=><button key={a.id} onClick={()=>selectZone(a.id)}>
+      <span>{a.name} · {a.products[0].acquiredEnd.slice(0,4)}<small>{a.id}</small></span>
+      <span>{countMaps(a.products.length)}</span>
+    </button>)}</div>
+  </section>
   if (!area)
     return (
       <div className="tc-v2" role="status">
-        {fail ? (
+        {areas.length > 0 ? <>
+          {t('No hay un mapa vinculado a esta referencia.', 'No map matches this reference.', 'Não há um mapa associado a esta referência.')}
+          {!entry && <button onClick={()=>selectZone('')}>{t('Abrir el archivo','Open archive','Abrir arquivo')}</button>}
+        </> : fail ? (
           <>
             {t('No se pudieron cargar los mapas de Copernicus.', 'The Copernicus maps could not be loaded.', 'Não foi possível carregar os mapas do Copernicus.')} {retryButton}
           </>
@@ -140,34 +174,34 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
   }
   const last = Math.max(...area.products.map((p) => stamp(p, mode)))
   const first = Math.min(...area.products.map((p) => stamp(p, mode)))
+  const minutes = current ? Math.floor((stamp(current,'delivery')-stamp(current,'capture'))/60000) : 0
   const waiting = t('Aún sin mapa para esta hora.', 'No map yet at this time.', 'Ainda sem mapa nesta hora.')
   return (
     <section className="tc-v2" lang={locale} aria-label={t('Dos relojes', 'Two clocks', 'Dois relógios')}>
-      <p data-coverage={area.id === linkedArea ? 'linked' : 'catalogue'}>
-        {area.id === linkedArea
-          ? t('Compara cuándo se captó cada imagen de este incendio y cuándo se entregó el mapa.',
-              'Compare when each image of this fire was captured with when the map was delivered.',
-              'Compare a hora da imagem deste incêndio com a hora de entrega do mapa.')
-          : t('Estás viendo el archivo de Copernicus. Las zonas se ordenan por cercanía y pueden corresponder a otros incendios.',
-              'You are browsing the Copernicus archive. Zones are listed by distance and can show other fires.',
-              'Está a consultar o arquivo Copernicus. As zonas estão ordenadas por proximidade e podem mostrar outros incêndios.')}
+      <p data-coverage={entry ? 'linked' : 'catalogue'}>
+        <b>{t('¿Qué se sabía a cada hora?', 'What was known at the time?', 'O que se sabia a cada hora?')}</b>{' '}
+        {t('Copernicus traza el área quemada a partir de imágenes de satélite. Entre la foto y la entrega del mapa pueden pasar horas.',
+           'Copernicus maps the burned area from satellite images. It can take hours to deliver the map after the image is taken.',
+           'O Copernicus traça a área ardida a partir de imagens de satélite. Podem passar horas entre a imagem e a entrega do mapa.')}
       </p>
-      <label>
-        {t('Zona cartografiada', 'Mapped zone', 'Zona cartografada')} · Copernicus EMS · {areas.length}
-        <select
-          value={area.id}
-          onChange={(e) => {
-            setSelected(e.target.value)
-            go(null)
-          }}
-        >
-          {sorted.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name} · {a.id}
-            </option>
-          ))}
-        </select>
-      </label>
+      {entry ? <p><b>{area.name}</b> · {area.id} · {countMaps(area.products.length)}</p> : picker}
+      {entry && <p>{t('Estos mapas cubren toda la zona. Se comparan solo las entregas de Copernicus preparadas para esta vista.',
+        'These maps cover the whole zone. Only Copernicus deliveries prepared for this view are compared.',
+        'Estes mapas cobrem toda a zona. Comparam-se apenas as entregas do Copernicus preparadas para esta vista.')}</p>}
+      {delta && <p className="tc-reading">
+        <b>{t('En rojo', 'In red', 'A vermelho')} · {number(values[5])} {unit}</b>{' '}
+        {t('de terreno que antes figuraba sin quemar y ahora figura quemado.',
+           'now mapped as burned where the previous map showed unburned ground.',
+           'agora assinalados como ardidos onde o mapa anterior indicava terreno sem arder.')}
+        <br/><b>{t('En amarillo', 'In yellow', 'A amarelo')} · {number(values[2])} {unit}</b>{' '}
+        {t('de terreno ya quemado al ampliar la zona estudiada. No sabemos cuándo ardió.',
+           'already burned when the survey expanded. The maps cannot tell us when.',
+           'já aparecem ardidos ao ampliar a área estudada. Não sabemos quando arderam.')}
+      </p>}
+      <p>{area.products.length>1 ? t('Pulsa «Primero» y avanza con ›. Compara la misma hora en «Captado» y «Entregado».',
+         'Choose First, then step forward with ›. Compare Captured and Delivered at the same time.',
+         'Escolha «Primeiro» e avance com ›. Compare «Captado» e «Entregue» à mesma hora.')
+        : t('Solo hay un mapa. Compara la hora de la foto con la de entrega.', 'One map only. Compare the image and delivery times.', 'Só há um mapa. Compare as horas da imagem e da entrega.')}</p>
       {!current && next && <div role="status">
         <p>{waiting} {t('Primer mapa', 'First map', 'Primeiro mapa')} · {fmt(mode === 'delivery' ? next.delivered : next.acquiredEnd)} UTC</p>
         <button onClick={forward}>{t('Ir al primer mapa', 'Go to first map', 'Ir ao primeiro mapa')}</button>
@@ -178,6 +212,7 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
             key={k}
             aria-pressed={mode === k}
             onClick={() => {
+              if (manual === null && (!entry || product)) setManual(at)
               setMode(k)
               setFocus(null)
             }}
@@ -230,9 +265,9 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
         <button disabled={at === last} onClick={() => go(last)}>
           {t('Último', 'Last', 'Último')}
         </button>
-        <button aria-pressed={manual === null} onClick={() => go(null)}>
-          {t('Seguir la línea de tiempo', 'Follow the timeline', 'Seguir a linha do tempo')}
-        </button>
+        {entry && <button aria-pressed={manual === null} onClick={() => go(null)}>
+          {product ? t('Volver al mapa de la ficha','Return to record map','Voltar ao mapa da ficha') : t('Seguir la línea de tiempo', 'Follow the timeline', 'Seguir a linha do tempo')}
+        </button>}
       </div>
       {!current ? (
         !next && <p role="status">{waiting}</p>
@@ -246,10 +281,12 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
           >
             {seen.map((p) => (
               <option key={p.product} value={p.product}>
-                {fmt(mode === 'delivery' ? p.delivered : p.acquiredEnd)} · {p.product.split('_').slice(2).join('_')}
+                {new Date(stamp(p,mode)).toLocaleString(locale,{timeZone:'UTC',day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23'})} · {p.product.split('_').slice(2).join('_')}
               </option>
             ))}
           </select>
+          {!entry && <a href={'?case='+encodeURIComponent(current.product)+'&lang='+locale}>
+            {t('Abrir la ficha de este mapa', 'Open this map’s record', 'Abrir a ficha deste mapa')} →</a>}
           <div className="tc-lag" aria-live="polite">
             <div>
               {capture}{' '}
@@ -263,11 +300,8 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
               </b>
             </div>
             <strong>
-              +{' '}
-              {((Date.parse(current.delivered) - Date.parse(current.acquiredEnd)) / 3600000).toLocaleString(locale, {
-                maximumFractionDigits: 2,
-              })}{' '}
-              h {t('después', 'later', 'depois')}
+              {minutes<1 ? '< 1 min' : (minutes>=60 ? Math.floor(minutes/60)+' h ' : '')+(minutes%60)+' min'}{' '}
+              {t('después', 'later', 'depois')}
             </strong>
             <div>
               {delivery} <b>{fmt(current.delivered)}</b>
@@ -316,6 +350,9 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
               </b>
             </p>
           )}
+          <p>{t('Pulsa un color para aislarlo en el mapa. Vuelve a pulsar para verlos todos.',
+            'Select a colour to show only that area. Select it again to see all colours.',
+            'Selecione uma cor para isolar essa área. Selecione novamente para ver todas as cores.')}</p>
           {(delta ? [5, 2, 7, 6, 8, 1, 3, 4, 0] : [2, 1]).map((i) => (
             <button
               className="tc-key"
@@ -334,13 +371,13 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
           ))}
           <p>
             {t(
-              'Pulsa una fila para ver solo esa clase en el mapa. «Sin quemar» es terreno evaluado sin área quemada cartografiada.',
-              'Select a row to show only that class on the map. “Not burned” is assessed ground with no mapped burn.',
-              'Selecione uma linha para ver só essa classe no mapa. «Sem ardido» é terreno avaliado sem área ardida cartografada.',
+              '«Sin quemar» es terreno evaluado sin área quemada cartografiada.',
+              '“Not burned” is assessed ground with no mapped burn.',
+              '«Sem ardido» é terreno avaliado sem área ardida cartografada.',
             )}
           </p>
           <div className="tc-head">
-            <button onClick={() => engine.flyToBox(current.box, { duration: 0, extra: 16 })}>
+            <button onClick={() => engine.flyToBox(current.box, { duration: 0, extra: 16, pitch: 0, bearing: 0 })}>
               {t('Centrar el mapa', 'Recenter the map', 'Centrar o mapa')}
             </button>
             <a href={current.source}>{t('Datos de origen', 'Source data', 'Dados de origem')} ↗</a>
@@ -372,9 +409,9 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Case
       )}
       <p>
         {t(
-          'Aquí se oculta el contorno final del incendio. La diferencia entre dos mapas no mide el avance del fuego: también cambian la zona evaluada, los bordes y las revisiones.',
-          'The fire’s final outline is hidden here. The difference between two maps does not measure spread: the assessed area, edges and revisions change too.',
-          'Aqui oculta-se o contorno final do incêndio. A diferença entre dois mapas não mede o avanço do fogo: também mudam a zona avaliada, os limites e as revisões.',
+          'Las cifras cubren toda la zona estudiada y pueden incluir varios focos. Las revisiones y los cambios de cobertura impiden deducir la velocidad del incendio.',
+          'Totals cover the whole surveyed zone and can include several fires. Revisions and coverage changes prevent inferring the speed of spread.',
+          'Os valores abrangem toda a zona estudada e podem incluir vários focos. As revisões e a cobertura variável impedem estimar a velocidade do incêndio.',
         )}
       </p>
       <small>

@@ -4,7 +4,6 @@ import { clearLocalVideo, useStore, type ModeTab, type PanelTab } from '../state
 import { buildUrl } from '../state/url';
 import { sceneRef } from '../scene/SceneView';
 import { useDismiss } from '../lib/ui';
-import { pickVideoFile } from '../ai/localVideo';
 import { Icon, Logo } from './Icon';
 import { TimelineBar, ChartsRow, KeyEvents, AirOpsLog } from './Timeline';
 import { IncidentOverview, LayersSection, NotesSection, WeatherCard } from './RightPanel';
@@ -91,7 +90,6 @@ function PhoneMenu({ close }: { close: () => void }) {
           {item(T.scenario, () => useStore.getState().setLayer('projection', !layers.projection), layers.projection ? T.on : T.off)}
         </>
       )}
-      {item(T.video, pickVideoFile)}
       <div className="pm-h">Fireline Atlas</div>
       {item(T.tour, () => set({ presenting: true }))}
       {item(T.shareView, share)}

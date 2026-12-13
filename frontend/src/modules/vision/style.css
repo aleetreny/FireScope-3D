@@ -56,7 +56,7 @@
   outline: 2px solid var(--orange);
 }
 .fa-vision select,
-.fa-vision canvas {
+.fa-vision > canvas {
   display: block;
   width: 100%;
   margin: 8px 0;
@@ -64,7 +64,7 @@
 .fa-vision video[hidden] {
   display: none;
 }
-.fa-vision canvas {
+.fa-vision > canvas {
   background: var(--ink);
   max-height: 320px;
   object-fit: contain;
@@ -129,3 +129,11 @@
   text-decoration: underline;
   cursor: pointer;
 }
+
+.fv-live { position:relative; min-height:min(55dvh,490px); }
+.fv-live .feed.local:not(.full) { width: min(100%,560px); right:0; top:0; }
+.fv-live .feed.local.full { position:fixed; inset:0; z-index:30; }
+.fv-live .feed .vid { max-height:calc(55dvh - 45px); }
+.fv-live .feed.full .vid { max-height:none; }
+.fv-live .feed.local .feed-bar button { padding:3px 5px; color:white; background:var(--ink); font-size:12px; }
+.fv-live .feed.local .feed-bar button.on { background:var(--card); color:var(--ink); }
