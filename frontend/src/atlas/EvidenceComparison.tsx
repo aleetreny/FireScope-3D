@@ -1,3 +1,4 @@
+import { methodsLink } from '../lib/methods'
 import { useLayoutEffect, useEffect, useState, useRef } from 'react'
 import { translate } from '../i18n/field'
 import type { Locale } from '../contracts/atlasV2'
@@ -74,7 +75,7 @@ export function EvidenceComparison({ entry, locale, go }: Props) {
       <button onClick={() => go({ case: String(event), gy: String(year), reference: entry.id, step: '1', render: 'measured', pick: undefined })}>
         {t('Comparar sobre el mapa','Compare on map','Comparar no mapa')} ↗
       </button>
-      <a href="./methods.html#evidence" target="_blank" rel="noreferrer">{strict ? t('Criterio estricto','Strict criteria','Critério estrito') : t('Criterios','Criteria','Critérios')}</a>
+      <a {...methodsLink('evidence')} target="_blank" rel="noreferrer">{strict ? t('Criterio estricto','Strict criteria','Critério estrito') : t('Criterios','Criteria','Critérios')}</a>
     </div>
     <CrossChecks info={pair[9]} locale={locale}/>
   </section>

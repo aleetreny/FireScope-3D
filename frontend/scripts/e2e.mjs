@@ -103,7 +103,7 @@ for (const [w, h] of [[1874, 1080], [1920, 1080], [1600, 900], [1440, 900], [136
   // compare
   await page.evaluate(() => { const s = window.__store.getState(); s.set({ compare: { on: true, before: s.t0 + 120000 } }); });
   await page.waitForTimeout(300);
-  ok('compare banner shows Δ burned', /Δ burned/.test(await page.locator('.banner').textContent()));
+  ok('compare banner shows burned in between', /burned in between/.test(await page.locator('.banner').textContent()));
   await page.evaluate(() => window.__store.getState().set({ compare: { on: false, before: null } }));
 
   // drones: feed synced to timeline

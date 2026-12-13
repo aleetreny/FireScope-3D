@@ -125,7 +125,7 @@ export function buildUrl(): string {
   const s = useStore.getState(), cur = new URLSearchParams(location.search), q = new URLSearchParams();
   const regional = s.incident?.scale === 'regional';
   const defs = defaultLayers(regional);
-  for (const k of ['incident', 'nointro']) if (cur.has(k)) q.set(k, cur.get(k)!);
+  for (const k of ['incident', 'nointro', 'lang']) if (cur.has(k)) q.set(k, cur.get(k)!);
   q.set('t', String(Math.round((s.time - s.t0) / 100) / 10));
   if (s.mode !== 'incident') q.set('mode', s.mode);
   if (s.panel !== 'layers' && s.mode === 'incident') q.set('panel', PANEL_OUT[s.panel]);

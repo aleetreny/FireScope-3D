@@ -192,15 +192,18 @@
 .in-case .fa-main.case > .fa-left:has(.fa-bottom.single) { grid-template-rows: minmax(0, 1fr) auto; }
 
 /* right panel */
-.fa-right .section-h > span { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0; min-width: 0; }
-.fa-right .layer { cursor: pointer; }
-.fa-right .layer.na { cursor: default; }
-.fa-right .layer.na .sw { opacity: .35; }
-.fa-right .layer > span:nth-child(3) { display: flex; align-items: center; gap: 0; }
-.fa-right .layer .prov { flex: none; }
+.fa :is(.fa-psheet,.fa-right) .section-h { gap: 4px; flex-wrap: wrap; }
+.fa :is(.fa-psheet,.fa-right) .section-h > span { min-width: 0; overflow-wrap:anywhere; }
+.fa :is(.fa-psheet,.fa-right) .section-h > span:first-child { flex:1 1 120px; }
+.fa :is(.fa-psheet,.fa-right) .section-h .prov { flex:none; white-space:nowrap; }
+.fa :is(.fa-right,.fa-psheet) .layer { cursor: pointer; }
+.fa :is(.fa-right,.fa-psheet) .layer.na { cursor: default; }
+.fa :is(.fa-right,.fa-psheet) .layer.na .sw { opacity: .35; }
+.fa :is(.fa-right,.fa-psheet) .layer > span:nth-child(3) { display: flex; align-items: center; gap: 0; }
+.fa :is(.fa-right,.fa-psheet) .layer .prov { flex: none; }
 /* dated layer names (orthophoto year, before/after scene dates) wrap to a second line instead of losing their date */
-.fa-right .layer { height: auto; min-height: 30px; grid-template-columns: 15px 28px minmax(0, 1fr) 56px 34px; }
-.fa-right .layer > span:nth-child(3) { white-space: normal; line-height: 1.2; padding-block: 3px; flex-wrap: wrap; }
+.fa :is(.fa-right,.fa-psheet) .layer { height: auto; min-height: 30px; grid-template-columns: 15px 28px minmax(0, 1fr) 56px 34px; }
+.fa :is(.fa-right,.fa-psheet) .layer > span:nth-child(3) { white-space: normal; line-height: 1.2; padding-block: 3px; flex-wrap: wrap; }
 .fa-base { margin-left: 0; }
 .fa-base button { font-size: 11.5px; padding: 2px 9px; }
 .fa-right .kv { grid-template-columns: 96px minmax(0, 1fr); }
@@ -300,7 +303,7 @@ kbd { font-family: inherit; font-size: 10.5px; padding: 0 4px; border: 1px solid
 .fa-psheet-h button { width: 32px; height: 32px; display: grid; place-items: center; background: var(--card); border: 1px solid var(--line); }
 .fa-psheet > .scroll { padding-bottom:16px; display:flex; flex-direction:column; }
 .fa-psheet .section { background: var(--card); border: 1px solid var(--line-2); }
-.fa-psheet .layer { height: 36px; font-size: 13px; }
+.fa .fa-psheet .layer { min-height: 36px; font-size: 13px; column-gap:6px; }
 .fa-sheet-charts .charts { display: grid; grid-template-columns: 1fr; grid-auto-rows: 168px; border-top: 0; }
 .fa-sheet-charts .chart { border-right: 0; border-bottom: 1px solid var(--line); }
 .fa-psheet .events { border-left: 0; background: transparent; }
@@ -333,7 +336,7 @@ kbd { font-family: inherit; font-size: 10.5px; padding: 0 4px; border: 1px solid
 .fa-effis-dl { display: inline-flex; gap: 6px; }
 .fa-cover { display: grid; gap: 4px; }
 .fa-cover-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) 42px; align-items: center; gap: 8px; font-size: 11.5px; }
-.fa-cover-l { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fa-cover-name { line-height:1.3; overflow-wrap:anywhere; }
 .fa-cover-bar { height: 7px; background: rgba(60, 50, 40, .1); overflow: hidden; }
 .fa-cover-bar i { display: block; height: 100%; background: #7c8f4e; }
 .fa-cover-v { text-align: right; font-variant-numeric: tabular-nums; }
@@ -371,7 +374,9 @@ kbd { font-family: inherit; font-size: 10.5px; padding: 0 4px; border: 1px solid
 
 .fa-top .fa-copy-status {position:absolute;top:calc(100% + 6px);right:8px;padding:7px 12px;background:var(--ink);color:var(--card);font-size:12px;z-index:12;}
 
-.fa-case-access { display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding:0 12px 8px; }
+.fa-case-access { display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding:6px 12px; border-bottom:1px solid var(--line); }
+.fa .fa-case-access .btn-sm { min-height:26px; white-space:normal; }
+.fa.phone .fa-case-access .btn-sm { min-height:34px; }
 .fa-case-access small { flex-basis:100%; color:var(--muted); line-height:1.4; }
 .fa:not(.phone) .fa-case-access .fa-mobile-video { display:none; }
 .fa-mark.label-left .lbl-event { flex-direction:row-reverse; transform:translate(calc(7px - 100%), -7px); }

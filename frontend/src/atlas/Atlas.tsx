@@ -2,6 +2,7 @@ import { capabilities, opensDirectly, recordLabel } from './capabilities'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Icon, Logo } from '../components/Icon'
 import { useLayout } from '../lib/layout'
+import { methodsLink } from '../lib/methods'
 import { useDismiss } from '../lib/ui'
 import { corpus, type LayerId, type ListRow } from './corpus'
 import { country, range, type Box, type Entry } from './data'
@@ -48,13 +49,21 @@ function migrate(raw: URLSearchParams) {
   for (const k of ['cell', 'bin', 'with', 'sort', 'against'].filter((k) => k !== 'against' || !q.has('case'))) q.delete(k)
   return { q, hint }
 }
-function camera(q: URLSearchParams, host:HTMLElement) {
-  const at = (q.get('at') ?? '').split(',').map(Number)
-  if (at.length >= 3 && at.every(Number.isFinite)) return { center: [at[0], at[1]] as [number, number], zoom: at[2], bearing: at[3] ?? 0, pitch: at[4] ?? 0 }
+function parseAt(q: URLSearchParams) {
+  const values = q.get('at')?.split(',')
+  if (!values || values.length < 3 || values.length > 5 || values.some(v => !v.trim())) return
+  const [lon, lat, zoom, bearing = 0, pitch = 0] = values.map(Number)
+  if (![lon,lat,zoom,bearing,pitch].every(Number.isFinite) || Math.abs(lat) > 90 || zoom < 0 || pitch < 0 || pitch > 90) return
+  return { center: [lon, lat] as [number, number], zoom, bearing, pitch }
+}
+function defaultCamera(host: HTMLElement) {
   // the whole globe, as large as the free part of the screen allows
   const {clientHeight:h,clientWidth:w}=host
   const zoom = Math.min(2.4, Math.max(0, Math.log2((Math.min(h * 0.87, w * 0.91) * Math.PI) / 512)))
   return { center: [2, 32] as [number, number], zoom, bearing: 0, pitch: 0 }
+}
+function camera(q: URLSearchParams, host:HTMLElement) {
+  return parseAt(q) ?? defaultCamera(host)
 }
 
 export default function Atlas({ directCase }: { directCase?: typeof import('./Case').default }) {
@@ -75,12 +84,17 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
   const [status, setStatus] = useState<Status>()
   const base: Base = q.get('base') === 'map' ? 'map' : 'satellite'
   const worldCam = useRef<{ center: [number, number]; zoom: number; pitch: number; bearing: number }>(undefined)
+  const navKind = useRef<'init' | 'go' | 'pop' | 'back' | 'brand'>('init')
+  const prevRoute = useRef<{ caseId: string; pick: string }>({ caseId: boot.q.get('case') ?? '', pick: boot.q.get('pick') ?? '' })
+  const suppressAt = useRef(false)
   const caseId = q.get('case') ?? ''
+  const pickId = q.get('pick') ?? ''
   const caseYear = Number(q.get('gy')) || undefined
   const ready = mapReady && (!!caseId || indexReady)
   const animateCase = !!caseId && indexReady
 
   const go: Go = useCallback((changes, replace = false) => {
+    if (navKind.current !== 'back' && navKind.current !== 'brand') navKind.current = 'go'
     const next = new URLSearchParams(location.search)
     if ('tool' in changes && changes.tool !== 'dossier') next.delete('climate')
     if ('tool' in changes || 'case' in changes) next.delete('section')
@@ -101,7 +115,15 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
     setQ(next)
   }, [])
   useEffect(() => {
-    const pop = () => setQ(new URLSearchParams(location.search))
+    const pop = () => {
+      navKind.current = 'pop'
+      const raw = new URLSearchParams(location.search)
+      const m = migrate(raw)
+      if (m.q.toString() !== raw.toString()) history.replaceState(null, '', m.q.toString() ? '?' + m.q : location.pathname + location.hash)
+      if (prevRoute.current.caseId && !m.q.get('case')) suppressAt.current = true
+      if (!prevRoute.current.caseId && prevRoute.current.pick && !m.q.get('pick')) suppressAt.current = true
+      setQ(m.q)
+    }
     window.addEventListener('popstate', pop)
     return () => window.removeEventListener('popstate', pop)
   }, [])
@@ -176,10 +198,12 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
   useEffect(() => {
     if (!engine || !ready || caseId) return
     const save = () => {
+      if (suppressAt.current) return
       const c = engine.map.getCenter(),
         z = engine.map.getZoom(),
         b = engine.map.getBearing(),
         p = engine.map.getPitch()
+      if (!pickId) worldCam.current = { center: [c.lng, c.lat], zoom: z, pitch: p, bearing: b }
       const at = [c.lng.toFixed(4), c.lat.toFixed(4), z.toFixed(2), ...(b || p ? [b.toFixed(0), p.toFixed(0)] : [])].join(',')
       go({ at }, true)
     }
@@ -187,7 +211,7 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
     return () => {
       engine.map.off('moveend', save)
     }
-  }, [engine, ready, caseId, go])
+  }, [engine, ready, caseId, pickId, go])
 
   // first-load hints from old links
   useEffect(() => {
@@ -214,27 +238,66 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
     },
     [go],
   )
-  // remember where the explorer was, to fly back there
+  // Remember the initial world camera once ready in globe mode, before any case/pick zoom.
   useEffect(() => {
-    if (!engine || !ready) return
-    if (caseId) return
+    if (!engine || !ready || caseId || pickId || suppressAt.current || worldCam.current) return
     const m = engine.map
     worldCam.current = { center: m.getCenter().toArray() as [number, number], zoom: m.getZoom(), pitch: m.getPitch(), bearing: m.getBearing() }
-  }, [engine, ready, caseId, q])
+  }, [engine, ready, caseId, pickId])
+
   const back = useCallback(() => {
+    navKind.current = 'back'
+    suppressAt.current = true
     go({ case: undefined, step: undefined, t: undefined, against: undefined, clock: undefined, gy: q.get('gy') ?? undefined })
-    const c = worldCam.current
-    if (engine)
-      setTimeout(() => {
-        if (c && c.zoom < 9) engine.flyTo(c.center, c.zoom, { pitch: c.pitch, bearing: c.bearing, duration: 2200 })
-        else engine.map.easeTo({ pitch: 0, bearing: 0, zoom: Math.min(engine.map.getZoom(), 5.5), duration: 2000 })
-      }, 30)
-  }, [engine, go, q])
+  }, [go, q])
+
+  const resetHome = useCallback(() => {
+    navKind.current = 'brand'
+    suppressAt.current = true
+    go({
+      case: undefined, pick: undefined, q: undefined, year: undefined, gy: undefined,
+      country: undefined, min: undefined, evidence: undefined, sources: undefined,
+      layers: undefined, at: undefined,
+    })
+  }, [go])
+
+  // Restore the globe camera on Atlas Back, brand reset, or browser Back/Forward
+  // out of a case or selection. Cancellable so a fast re-entry never gets hijacked.
+  useEffect(() => {
+    // On direct links the globe index only starts loading when the user leaves
+    // the record. Consume the transition once the globe can actually render.
+    if (!engine || !ready || !host.current) return
+    const prev = prevRoute.current
+    const kind = navKind.current
+    prevRoute.current = { caseId, pick: pickId }
+    navKind.current = 'init'
+    const pop = kind === 'pop'
+    const home = kind === 'brand'
+    const fromRecord = !!prev.caseId || kind === 'back'
+    const fromSelection = !!prev.pick && !pickId
+    const view = parseAt(q)
+    if (caseId || pickId || !(home || fromRecord || (pop && (fromSelection || view)))) {
+      suppressAt.current = false
+      return
+    }
+    // History owns the camera on Back/Forward. The Atlas button goes back to
+    // the last exploration view, never the auto-zoomed selection or 3D case.
+    const target = home ? undefined : pop ? view ?? worldCam.current : worldCam.current ?? view
+    suppressAt.current = true
+    const frame = requestAnimationFrame(() => {
+      if (!host.current) return
+      const next = target ?? defaultCamera(host.current)
+      worldCam.current = next
+      suppressAt.current = false
+      engine.flyTo(next.center, next.zoom, { pitch: next.pitch, bearing: next.bearing, duration: pop ? 900 : 1200 })
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [engine, ready, caseId, pickId, q])
 
   const [attempt,retry] = useState(0)
   const retryRecord = useCallback(()=>retry(n=>n+1),[])
   // the opened record
-  const [row, setRow] = useState<{ id: string; entry?: Entry; error?: string }>()
+  const [row, setRow] = useState<{ id: string; entry?: Entry; error?: string; absent?: boolean }>()
   useEffect(() => {
     if (!caseId) {
       setRow(undefined)
@@ -244,7 +307,7 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
     setRow({ id: caseId })
     corpus
       .openCase(caseId, caseYear)
-      .then((entry) => alive && setRow(entry ? { id: caseId, entry:attempt ? {...entry} : entry } : { id: caseId, error: 'This record is absent from the atlas.' }))
+      .then((entry) => alive && setRow(entry ? { id: caseId, entry:attempt ? {...entry} : entry } : { id: caseId, absent: true }))
       .catch((e) => alive && setRow({ id: caseId, error: e.message }))
     return () => {
       alive = false
@@ -273,18 +336,37 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
     }
     setTimeout(() => copy(''), 2400)
   }
-  const selected = row?.id === caseId ? row : undefined
+  const rawSelected = row?.id === caseId ? row : undefined
+  const selected = rawSelected
+    ? {
+        id: rawSelected.id,
+        entry: rawSelected.entry,
+        error: rawSelected.absent
+          ? t('Esta ficha no existe en el atlas.', 'This record is absent from the atlas.', 'Este registo não existe no atlas.')
+          : rawSelected.error,
+      }
+    : undefined
   const entry = selected?.entry
   const inCase = !!caseId
   const unlocated = inCase && entry && capabilities(entry).mode==='unlocated'
   const separateClock = inCase && q.get('tool') === 'twoClocks'
+  const filterSig = evidenceMask(q) ? ['evidence','layers','sources','year','gy','country','min'].map(k=>q.get(k) ?? '').join('|') : ''
   useEffect(()=>{
     if (engine && !unlocated) engine.map.resize()
   },[engine,unlocated,inCase,layout])
   return (
     <div className={'fa ' + layout + (inCase ? ' in-case' : ' in-world')}>
       <header className="topbar fa-top">
-        <a className="brand" href="./" onClick={(e) => { if (inCase) { e.preventDefault(); back() } }}>
+        <a
+          className="brand"
+          href={locale === 'en' ? './' : './?lang=' + locale}
+          onClick={(e) => {
+            if (e.metaKey || e.ctrlKey || e.altKey || e.shiftKey || e.button !== 0) return
+            e.preventDefault()
+            if (inCase) back()
+            else resetHome()
+          }}
+        >
           <Logo />
           <span>Fireline Atlas</span>
         </a>
@@ -305,8 +387,7 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
             </div>
           </>
         ) : (
-          ready && <Search go={go} open={open} phone={phone} lang={lang}
-            key={evidenceMask(q) ? ['evidence','layers','sources','year','gy','country','min'].map(k=>q.get(k)).join('|') : ''}
+          ready && <Search go={go} open={open} phone={phone} lang={lang} urlQuery={q.get('q') ?? ''} filterSig={filterSig}
             scope={evidenceMask(q) ? parseLayers(q, phone).join(',') : undefined} />
         )}
         <div className="tb-right">
@@ -323,7 +404,7 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
             <Icon name="share" /> {phone ? '' : copied || t('Compartir','Share','Partilhar')}
           </button>
           {phone && copied && <span className="fa-copy-status" role="status">{copied}</span>}
-          <a className="tb-menu" href="./methods.html#atlas" aria-label={t('Métodos y fuentes','Methods and sources','Métodos e fontes')}>
+          <a className="tb-menu" {...methodsLink()} aria-label={t('Métodos y fuentes','Methods and sources','Métodos e fontes')}>
             <Icon name="info" /> {phone ? '' : t('Métodos','Methods','Métodos')}
           </a>
         </div>
@@ -356,11 +437,11 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
             {engine && ready && !inCase && <World engine={engine} q={q} go={go} open={open} ready={ready} />}
             {engine && ready && inCase && !unlocated && (
               <Suspense fallback={null}>
-                 {separateClock ? <Credits phone={phone} /> : <CaseView slot="stage" retry={retryRecord} engine={engine} q={q} />}
+                 {separateClock ? <Credits phone={phone} locale={locale} /> : <CaseView slot="stage" retry={retryRecord} engine={engine} q={q} />}
               </Suspense>
             )}
             {engine && !inCase && <MapControls locale={locale} engine={engine} base={base} setBase={setBase} />}
-            {!inCase && phone && <Credits phone={phone} />}
+            {!inCase && phone && <Credits phone={phone} locale={locale} />}
           </div>
           {inCase && !unlocated && !separateClock && engine && (
             <Suspense fallback={<div className="fa-bottom-load" />}>
@@ -385,18 +466,21 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
 
 function MapControls({ engine, base, setBase,locale }: {locale:Locale; engine: Engine; base: Base; setBase: (b: Base) => void }) {
   const t=translate(locale)
-  const [bearing, setBearing] = useState(0)
-  const [pitch, setPitch] = useState(0)
+  const [bearing, setBearing] = useState(() => engine.map.getBearing())
+  const [pitch, setPitch] = useState(() => engine.map.getPitch())
   useEffect(() => {
     const f = () => {
       setBearing(engine.map.getBearing())
       setPitch(engine.map.getPitch())
     }
+    f()
     engine.map.on('rotate', f)
     engine.map.on('pitch', f)
+    engine.map.on('moveend', f)
     return () => {
       engine.map.off('rotate', f)
       engine.map.off('pitch', f)
+      engine.map.off('moveend', f)
     }
   }, [engine])
   return (
@@ -432,7 +516,8 @@ function MapControls({ engine, base, setBase,locale }: {locale:Locale; engine: E
   )
 }
 
-export function Credits({ phone, extra }: { phone: boolean; extra?: string[] }) {
+export function Credits({ phone, extra, locale = 'en' }: { phone: boolean; extra?: string[]; locale?: Locale }) {
+  const t = translate(locale)
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
   useDismiss(open, () => setOpen(false), ref)
@@ -454,26 +539,26 @@ export function Credits({ phone, extra }: { phone: boolean; extra?: string[] }) 
     <>
       {ortho === 'on' && (
         <span className="fa-pnoa-credit">
-          <a href={PNOA_LINK} target="_blank" rel="noreferrer" title="Latest PNOA coverage: the photo date differs from the fire date">
+          <a href={PNOA_LINK} target="_blank" rel="noreferrer" title={t('Última cobertura PNOA: la fecha de la foto difiere de la del incendio', 'Latest PNOA coverage: the photo date differs from the fire date', 'Última cobertura PNOA: a data da foto difere da do incêndio')}>
             {PNOA_CREDIT}
           </a>
           {' · '}
         </span>
       )}
-      {ATTRIBUTION.map(([t, u, full], i) => (
+      {ATTRIBUTION.map(([label, u, full], i) => (
         <span key={u}>
           {i ? ' · ' : ''}
           <a href={u} target="_blank" rel="noreferrer" title={full}>
-            {t}
+            {label}
           </a>
         </span>
       ))}
-      {extra?.map((t) => <span key={t}> · {t}</span>)}
+      {extra?.map((item) => <span key={item}> · {item}</span>)}
     </>
   )
   return phone ? (
     <div className="fa-credits phone" ref={ref}>
-      <button aria-expanded={open} onClick={() => setOpen(!open)} aria-label="Map credits">
+      <button aria-expanded={open} onClick={() => setOpen(!open)} aria-label={t('Créditos del mapa', 'Map credits', 'Créditos do mapa')}>
         ⓘ
       </button>
       {open && <div className="fa-credits-pop">{text}</div>}
@@ -489,7 +574,7 @@ export function Credits({ phone, extra }: { phone: boolean; extra?: string[] }) 
 }
 
 const TRY = ['Larouco', 'Pinhão', 'Monchique', 'EMSR656']
-function Search({ go, open, phone, scope, lang }: { go: Go; open: (p: Pick) => void; phone: boolean; scope?: string; lang: string | null }) {
+function Search({ go, open, phone, scope, lang, urlQuery, filterSig }: { go: Go; open: (p: Pick) => void; phone: boolean; scope?: string; lang: string | null; urlQuery: string; filterSig: string }) {
   const scoped = scope !== undefined
   const locale=lang==='pt'||lang==='es'?lang:'en'
   const t=translate(locale)
@@ -500,19 +585,41 @@ function Search({ go, open, phone, scope, lang }: { go: Go; open: (p: Pick) => v
     return corpus.on(p => { if (p.state === 'ready') refresh(n => n + 1) })
   }, [scoped])
   const query = useCallback((q: string) => corpus.search(q, scope === undefined ? undefined : scope.split(',').filter(Boolean) as LayerId[]), [scope])
-  const [text, setText] = useState(() => new URLSearchParams(location.search).get('q') ?? '')
+  const [text, setText] = useState(urlQuery)
+  const lastUrlQuery = useRef(urlQuery)
   const [hits, setHits] = useState<ListRow[]>([])
   // the query the shown hits answer: Enter on newer text searches it first instead of taking a stale hit
   const [hitsFor, setHitsFor] = useState('')
   const pending = text.trim() !== hitsFor
-  const [shown, show] = useState(!!text)
+  const [shown, show] = useState(!!urlQuery)
   const [active, setActive] = useState(0)
-  const [expanded, expand] = useState(!phone)
+  const [expanded, expand] = useState(!phone || !!urlQuery)
   const ref = useRef<HTMLDivElement>(null)
-  useDismiss(shown, () => show(false), ref)
+  const inputRef = useRef<HTMLInputElement>(null)
+  const toggleRef = useRef<HTMLButtonElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    expand(!phone)
+    if (phone) show(false)
+  }, [phone])
+  useEffect(() => {
+    if (urlQuery !== lastUrlQuery.current) {
+      lastUrlQuery.current = urlQuery
+      setText(urlQuery)
+      if (urlQuery) {
+        show(true)
+        if (phone) expand(true)
+      }
+    }
+  }, [urlQuery, phone])
+  const collapse = useCallback(() => {
+    show(false)
+    if (phone) expand(false)
+  }, [phone])
+  useDismiss(shown || (phone && expanded), collapse, ref)
   useEffect(() => {
     let live = true
-    const t = setTimeout(() => {
+    const timer = setTimeout(() => {
       if (text.trim().length < 2) {
         setHits([])
         setHitsFor(text.trim())
@@ -527,11 +634,15 @@ function Search({ go, open, phone, scope, lang }: { go: Go; open: (p: Pick) => v
     }, 140)
     return () => {
       live = false
-      clearTimeout(t)
+      clearTimeout(timer)
     }
-  }, [text, query, revision])
+  }, [text, query, revision, filterSig])
+  useEffect(() => {
+    if (!shown || !hits.length) return
+    listRef.current?.querySelector<HTMLElement>('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' })
+  }, [active, shown, hits])
   const choose = (r: ListRow) => {
-    show(false)
+    collapse()
     go({ q: undefined }, true)
     if (opensDirectly(r)) open({ id: r.id, incident: r.incident, steps: r.steps, year: r.year })
     else {
@@ -541,14 +652,21 @@ function Search({ go, open, phone, scope, lang }: { go: Go; open: (p: Pick) => v
   }
   if (!expanded)
     return (
-      <button className="tb-menu" aria-label={t('Buscar incendios','Search fires','Pesquisar incêndios')} onClick={() => expand(true)}>
+      <button
+        ref={toggleRef}
+        className="tb-menu"
+        aria-label={t('Buscar incendios','Search fires','Pesquisar incêndios')}
+        onClick={() => { expand(true); show(true) }}
+      >
         <Icon name="search" />
       </button>
     )
+  const hitsOpen = shown && text.trim().length >= 2
   return (
     <div className="fa-search" ref={ref}>
       <Icon name="search" />
       <input
+        ref={inputRef}
         type="search"
         aria-label={t('Buscar incendios, lugares o códigos','Search fires, places or IDs','Pesquisar incêndios, lugares ou códigos')}
         placeholder={t('Busca un incendio, municipio, provincia o código','Search a fire, place, province or ID','Pesquise um incêndio, local, distrito ou código')}
@@ -560,23 +678,47 @@ function Search({ go, open, phone, scope, lang }: { go: Go; open: (p: Pick) => v
           show(true)
         }}
         onKeyDown={(e) => {
-          if (e.key === 'ArrowDown') setActive(Math.min(hits.length - 1, active + 1))
-          if (e.key === 'ArrowUp') setActive(Math.max(0, active - 1))
-          if (e.key === 'Enter') {
+          if (e.key === 'ArrowDown') {
+            e.preventDefault()
+            show(true)
+            if (hits.length) setActive((i) => (i + 1) % hits.length)
+          } else if (e.key === 'ArrowUp') {
+            e.preventDefault()
+            show(true)
+            if (hits.length) setActive((i) => (i - 1 + hits.length) % hits.length)
+          } else if (e.key === 'Enter') {
             const q = text.trim()
             if (hitsFor === q) {
-              if (hits[active]) choose(hits[active])
-            } else if (q.length >= 2)
+              if (hits[active]) {
+                e.preventDefault()
+                choose(hits[active])
+              }
+            } else if (q.length >= 2) {
+              e.preventDefault()
               query(q).then((r) => {
-                if (r[0] && ref.current?.querySelector('input')?.value.trim() === q) choose(r[0])
+                if (r[0] && inputRef.current?.value.trim() === q) choose(r[0])
               })
-          }
-          if (e.key === 'Escape') {
-            show(false)
-            if (phone) expand(false)
+            }
+          } else if (e.key === 'Escape') {
+            e.preventDefault()
+            collapse()
+            if (phone) requestAnimationFrame(() => toggleRef.current?.focus())
           }
         }}
       />
+      {phone && (
+        <button
+          type="button"
+          className="fa-search-close"
+          aria-label={t('Cerrar búsqueda','Close search','Fechar pesquisa')}
+          onClick={() => {
+            collapse()
+            requestAnimationFrame(() => toggleRef.current?.focus())
+          }}
+        >
+          <Icon name="x" size={13} />
+        </button>
+      )}
       {shown && !text.trim() && (
         <div className="fa-hints">
           <p>{scoped ? hint : t(
@@ -585,21 +727,29 @@ function Search({ go, open, phone, scope, lang }: { go: Go; open: (p: Pick) => v
             'Pesquisa por nome, local ou código oficial. Para GlobFire, usa # e o ID de qualquer ano, por exemplo #7880480.',
           )}</p>
           <div>
-            {!scoped && TRY.map((t) => (
-              <button key={t} type="button" onClick={() => setText(t)}>
-                {t}
+            {!scoped && TRY.map((term) => (
+              <button
+                key={term}
+                type="button"
+                onClick={() => {
+                  setText(term)
+                  show(true)
+                  inputRef.current?.focus()
+                }}
+              >
+                {term}
               </button>
             ))}
           </div>
         </div>
       )}
-      {shown && text.trim().length >= 2 && (
-        <div className="fa-hits" role="listbox" aria-label={t('Resultados de búsqueda','Search results','Resultados da pesquisa')}>
+      {hitsOpen && (
+        <div ref={listRef} className="fa-hits" role="listbox" aria-label={t('Resultados de búsqueda','Search results','Resultados da pesquisa')}>
           {scoped && <p>{hint}</p>}
           {pending && <p role="status">{t('Buscando…', 'Searching…', 'A pesquisar…')}</p>}
           {!pending && !hits.length && <p>{scoped ? t('Sin resultados con estos filtros.', 'No match with these filters.', 'Sem resultados com estes filtros.') : t('Sin coincidencias en los archivos cargados.','No match in the loaded registers yet.','Sem resultados nos arquivos carregados.')}</p>}
           {!pending && hits.map((r, i) => (
-            <button key={r.layer + ':' + r.id} role="option" aria-selected={i === active} className={'fa-hit ' + r.layer} onMouseEnter={() => setActive(i)} onClick={() => choose(r)}>
+            <button key={r.layer + ':' + r.id + ':' + r.ref} role="option" aria-selected={i === active} className={'fa-hit ' + r.layer} onMouseEnter={() => setActive(i)} onClick={() => choose(r)}>
               <i className="fa-dot" />
               <span>
                 <b>{r.name}</b>

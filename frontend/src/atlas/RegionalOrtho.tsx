@@ -43,6 +43,13 @@ export const ORTHO_MINZOOM = 11
 /** Installed right above the PNOA layer of the style, under the land cover, hillshade and all case layers. */
 const BEFORE = 'land-grass'
 
+function periodLabel(region:OrthoRegion,locale:Locale) {
+  const t=translate(locale)
+  if (region.key==='fr') return t('según departamento, 2021–2025',region.period,'por departamento, 2021–2025')
+  if (region.key==='us') return t('último ciclo NAIP (servicio actualizado en 2024)',region.period,'último ciclo NAIP (serviço atualizado em 2024)')
+  return region.period
+}
+
 export const ORTHO_REGIONS: OrthoRegion[] = [
   {
     key: 'pt',
@@ -237,7 +244,7 @@ export function RegionalOrtho({ engine, entry, base, locale = 'en' }: { engine: 
         {(status === 'limited' || status === 'failed') && <button type="button" onClick={() => regional ? retry.current?.() : engine.retryPhoto(spanish ? 'pnoa' : 'sat')}>{t('Reintentar','Retry','Tentar novamente')}</button>}
       </span>}
       {credit && (
-        <a className="fa-rortho-credit" href={region.link} target="_blank" rel="noreferrer" title={`${region.product} · ${region.gsd} · ${region.period}. Geographic reference: not an image of the fire.`}>
+        <a className="fa-rortho-credit" href={region.link} target="_blank" rel="noreferrer" title={`${region.product} · ${region.gsd} · ${periodLabel(region,locale)}. ${t('Referencia geográfica. La fecha puede ser distinta a la del incendio.','Geographic reference. The date may differ from the fire.','Referência geográfica. A data pode diferir da do incêndio.')}`}>
           <span className="full">{region.credit}</span>
           <span className="short">{region.phone}</span>
         </a>
@@ -261,10 +268,11 @@ export function RegionalOrthoControl({ entry,locale='en' }: { entry: Entry;local
   if (!region) return null
   const available = s.base === 'satellite'
   const on = s.on && available
-  const note =
-    `${region.product}, ${region.provider}. ${region.gsd} per pixel, ${region.period}; ${region.licence}. ` +
-    `Shown from zoom ${ORTHO_MINZOOM}. A geographic reference: its date is not the date of the fire. ` +
-    'If the provider does not answer, the current basemap stays.'
+  const note = `${region.product}, ${region.provider} · ${region.gsd}/px · ${periodLabel(region,locale)} · ${region.licence}. ` +
+    t('Desde el zoom ', 'From zoom ', 'A partir do zoom ') + ORTHO_MINZOOM +
+    t('. La imagen puede tener otra fecha. Si falla, se conserva el mapa base.',
+      '. The photo may have a different date. The basemap stays if the photo is unavailable.',
+      '. A fotografia pode ser de outra data. Se falhar, mantém-se o mapa base.')
   const hint = available ? statuses[s.status] : t('solo satélite','satellite only','só satélite')
   return (
     <div className="fa-rortho">
@@ -278,7 +286,7 @@ export function RegionalOrthoControl({ entry,locale='en' }: { entry: Entry;local
           min={0}
           max={1}
           step={0.05}
-          value={s.opacity}
+          value={s.opacity} aria-valuetext={Math.round(s.opacity * 100)+'%'}
           disabled={!on}
           aria-label={t('Opacidad de la ortofoto','Orthophoto opacity','Opacidade da ortofoto')}
           onChange={(e) => patch({ opacity: Number(e.target.value) })}
@@ -288,7 +296,7 @@ export function RegionalOrthoControl({ entry,locale='en' }: { entry: Entry;local
       <p className={'fa-rortho-meta' + (s.status === 'failed' && on ? ' bad' : '')}>
         <span className="tag">{t('Referencia','Reference','Referência')}</span>
         <span className="src">
-          {region.gsd} · {region.period} ·{' '}
+          {region.gsd} · {periodLabel(region,locale)} ·{' '}
           <a href={region.link} target="_blank" rel="noreferrer">
             {region.licence}
           </a>

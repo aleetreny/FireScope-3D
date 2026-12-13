@@ -1,3 +1,4 @@
+import { L, tr } from './replayText';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useStore, qt } from '../state/store';
@@ -12,6 +13,23 @@ import { MiniChart, type Pt } from './MiniChart';
 import { SIM_UNITS, opsTotals, unitState } from '../sim/ops';
 import { useSimCtx } from '../sim/useSim';
 import { useMemo } from 'react';
+
+// Only the display labels change. CSV names and columns retain the stable series keys.
+const chartLabels: Record<string, string> = {
+  'Water / Retardant': L('Water / Retardant', 'Agua y retardante', 'Água e retardante'),
+  'Fire Line Built': L('Fire Line Built', 'Línea de defensa', 'Faixa de contenção'),
+  'Personnel Assigned': L('Personnel Assigned', 'Personal asignado', 'Pessoal afeto'),
+  'Area Reached in 6 h': L('Area Reached in 6 h', 'Área en 6 h', 'Área em 6 h'),
+  'Active Fire Area': L('Active Fire Area', 'Área activa', 'Área ativa'),
+  'Burned Area': L('Burned Area', 'Área quemada', 'Área ardida'),
+  'Expansion Rate': L('Expansion Rate', 'Ritmo de avance', 'Ritmo de avanço'),
+  'Fire Power': L('Fire Power', 'Potencia radiativa', 'Potência radiativa'),
+  'Burned in View': L('Burned in View', 'Área quemada visible', 'Área ardida visível'),
+  'Flame Hotspots': L('Flame Hotspots', 'Focos de llama', 'Focos de chama'),
+  'Rate of Spread': L('Rate of Spread', 'Velocidad del frente', 'Velocidade da frente'),
+  'Area Growth': L('Area Growth', 'Aumento de área', 'Aumento da área'),
+};
+const chartTitle = (key: string) => chartLabels[key] ?? key;
 
 export function eventIcon(t: EventType, sev: AnalysisEvent['severity'], size = 12) {
   const c = sev === 'alert' ? '#d2402a' : sev === 'watch' ? '#ea7a2c' : '#8b8379';
@@ -113,12 +131,12 @@ export function TimelineBar({ compact = false }: { compact?: boolean }) {
   const ticks: { t: number; label: string; day?: string }[] = [];
   const [trackW, setTrackW] = useState(700);
   useEffect(() => { const el = track.current; if (!el) return; const ro = new ResizeObserver(() => setTrackW(el.clientWidth)); ro.observe(el); return () => ro.disconnect(); }, []);
-  const maxTicks = Math.max(3, Math.floor(trackW / 58));
+  const maxTicks = Math.max(1, Math.floor(trackW / 56));
   // keep the time bubble inside the track; fade the header labels it would cover
   const BW = 124;
   const bubbleX = (t: number) => Math.min(trackW - BW / 2, Math.max(BW / 2, (pct(t) / 100) * trackW));
   const curX = (pct(time) / 100) * trackW;
-  const hideRange = curX > trackW - 300, hideSub = curX < 260;
+  const hideRange = curX > trackW - 300, hideSub = curX < 380;
   const mergeBubbles = compare.on && compare.before != null && Math.abs(bubbleX(time) - bubbleX(compare.before)) < BW + 8;
   const stepEvent = (dir: 1 | -1) => {
     const e = dir > 0 ? events.find((x) => Date.parse(x.timestamp) > time + 1000) : [...events].reverse().find((x) => Date.parse(x.timestamp) < time - 1000);
@@ -135,39 +153,39 @@ export function TimelineBar({ compact = false }: { compact?: boolean }) {
   }
   for (const c of clusters) c.items.sort((a, b) => SEV[a.severity] - SEV[b.severity] || Date.parse(a.timestamp) - Date.parse(b.timestamp));
   const H = 3600000, D = 24 * H;
-  const stepMs = [30000, 60000, 120000, 300000, 600000, 1800000, H, 3 * H, 6 * H, 12 * H, D, 2 * D].find((st) => span / st <= maxTicks) ?? 2 * D;
+  const stepMs = [30000, 60000, 120000, 300000, 600000, 1800000, H, 3 * H, 6 * H, 12 * H, D, 2 * D, 4 * D, 7 * D, 14 * D].find((st) => span / st <= maxTicks) ?? Math.ceil(span / maxTicks / D) * D;
   // ticks of a day or more are labelled with the date; finer ones with the clock (and the date at midnight)
   for (let t = Math.ceil(w0 / stepMs) * stepMs; t <= w1; t += stepMs) ticks.push({ t, label: stepMs >= D || (stepMs >= 3 * H && t % D === 0) ? fmtDay(t) : fmtClock(t, false) });
   if (ticks.length) ticks[0].day = fmtDay(w0);
   const zoomed = !!win;
   const nightBands = incident && isMultiDay() ? nights(t0, t1, incident.center[0], incident.center[1]).filter((n) => n.x1 > w0 && n.x0 < w1) : [];
   const zoomBtns = (
-    <span className="tl-zoom" role="group" aria-label="Time zoom">
-      <button onClick={() => zoomAround(time >= w0 && time <= w1 ? time : (w0 + w1) / 2, 1.6)} disabled={!zoomed} title="Zoom out (or scroll on the track)" aria-label="Zoom out the timeline">−</button>
-      <button onClick={() => zoomAround(time >= w0 && time <= w1 ? time : (w0 + w1) / 2, 1 / 1.6)} title="Zoom in around the cursor (or scroll / pinch on the track)" aria-label="Zoom in the timeline">+</button>
-      <button className={'fit' + (zoomed ? ' on' : '')} onClick={resetWin} disabled={!zoomed} title={regional ? 'Show the whole fire' : 'Show the whole recording'} aria-label={regional ? 'Show the whole fire' : 'Show the whole recording'}><Icon name="full" size={10} /></button>
+    <span className="tl-zoom" role="group" aria-label={L('Time zoom', 'Escala temporal', 'Escala temporal')}>
+      <button onClick={() => zoomAround(time >= w0 && time <= w1 ? time : (w0 + w1) / 2, 1.6)} disabled={!zoomed} title={L('Zoom out (or scroll on the track)', 'Alejar con la rueda del ratón', 'Afastar com a roda do rato')} aria-label={L('Zoom out the timeline', 'Ver más tiempo', 'Ver mais tempo')}>−</button>
+      <button onClick={() => zoomAround(time >= w0 && time <= w1 ? time : (w0 + w1) / 2, 1 / 1.6)} title={L('Zoom in around the cursor (or scroll / pinch on the track)', 'Acercar en el instante seleccionado', 'Aproximar no instante escolhido')} aria-label={L('Zoom in the timeline', 'Ver menos tiempo', 'Ver menos tempo')}>+</button>
+      <button className={'fit' + (zoomed ? ' on' : '')} onClick={resetWin} disabled={!zoomed} title={regional ? L('Show the whole fire', 'Ver el incendio completo', 'Ver o incêndio completo') : L('Show the whole recording', 'Ver toda la grabación', 'Ver toda a gravação')} aria-label={regional ? L('Show the whole fire', 'Ver el incendio completo', 'Ver o incêndio completo') : L('Show the whole recording', 'Ver toda la grabación', 'Ver toda a gravação')}><Icon name="full" size={10} /></button>
     </span>
   );
 
   return (
-        <div className={'tl-top' + (compact ? ' compact' : '')}>
-          {!compact && <div className="tl-head"><span>Timeline <span className="muted" style={{ fontWeight: 400, fontSize: 11.5, marginLeft: 6, transition: 'opacity .25s', opacity: hideSub ? 0 : 1 }}>{regional ? 'UTC · reconstructed from satellites' : 'UTC · drone replay'}</span></span><span className="range" style={{ transition: 'opacity .25s', opacity: hideRange ? 0 : 1 }}>{t0 ? (zoomed ? `${fmtWhen(w0)} – ${fmtWhen(w1)}` : isMultiDay() ? `${fmtDay(t0)} – ${fmtDay(t1)}, ${new Date(t1).getUTCFullYear()}` : `${fmtDayClock(t0)} – ${fmtClock(t1)}`) : ''}</span></div>}
+        <div {...tr} className={'tl-top' + (compact ? ' compact' : '')}>
+          {!compact && <div className="tl-head"><span>{L('Timeline','Cronología','Cronologia')} <span className="muted" style={{ fontWeight: 400, fontSize: 11.5, marginLeft: 6, transition: 'opacity .25s', opacity: hideSub ? 0 : 1 }}>{regional ? L('UTC · rebuilt from satellite passes', 'UTC · reconstrucción por satélite', 'UTC · reconstrução por satélite') : L('UTC · drone recording', 'UTC · vídeo de dron', 'UTC · vídeo de drone')} · {L('drag it or press ▶','arrastra o pulsa ▶','arraste ou prima ▶')}</span></span><span className="range" style={{ transition: 'opacity .25s', opacity: hideRange ? 0 : 1 }}>{t0 ? (zoomed ? `${fmtWhen(w0)} – ${fmtWhen(w1)}` : isMultiDay() ? `${fmtDay(t0)} – ${fmtDay(t1)}, ${new Date(t1).getUTCFullYear()}` : `${fmtDayClock(t0)} – ${fmtClock(t1)}`) : ''}</span></div>}
           <div className={'tl-row' + (compact ? '' : ' zoomable')}>
             <div className="tl-ctrl">
-              <button onClick={() => { if (time >= t1 - 500) setTime(t0); set({ playing: true }); }} className={playing ? 'on' : ''} title="Play (Space)" aria-label="Play"><Icon name="play" size={12} /></button>
-              <button onClick={() => set({ playing: false })} className={!playing ? 'on' : ''} title="Pause (Space)" aria-label="Pause"><Icon name="pause" size={12} /></button>
-              <button onClick={() => stepEvent(-1)} title="Previous event ([)" aria-label="Previous event" disabled={!events.some((e) => Date.parse(e.timestamp) < time - 1000)}><Icon name="prev" size={12} /></button>
-              <button onClick={() => stepEvent(1)} title="Next event (])" aria-label="Next event" disabled={!events.some((e) => Date.parse(e.timestamp) > time + 1000)}><Icon name="step" size={12} /></button>
+              <button onClick={() => { if (time >= t1 - 500) setTime(t0); set({ playing: true }); }} className={playing ? 'on' : ''} title={L('Play (Space)', 'Reproducir (espacio)', 'Reproduzir (espaço)')} aria-label={L('Play', 'Reproducir', 'Reproduzir')}><Icon name="play" size={12} /></button>
+              <button onClick={() => set({ playing: false })} className={!playing ? 'on' : ''} title={L('Pause (Space)', 'Pausar (espacio)', 'Pausar (espaço)')} aria-label={L('Pause', 'Pausar', 'Pausar')}><Icon name="pause" size={12} /></button>
+              <button onClick={() => stepEvent(-1)} title={L('Previous event ([)', 'Evento anterior ([)', 'Evento anterior ([)')} aria-label={L('Previous event', 'Evento anterior', 'Evento anterior')} disabled={!events.some((e) => Date.parse(e.timestamp) < time - 1000)}><Icon name="prev" size={12} /></button>
+              <button onClick={() => stepEvent(1)} title={L('Next event (])', 'Evento siguiente (])', 'Evento seguinte (])')} aria-label={L('Next event', 'Evento siguiente', 'Evento seguinte')} disabled={!events.some((e) => Date.parse(e.timestamp) > time + 1000)}><Icon name="step" size={12} /></button>
               <div style={{ position: 'relative' }} ref={speedRef}>
-                <button className="speed" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setSpeedAt({ left: r.left, bottom: innerHeight - r.top + 4 }); setSpeedOpen(!speedOpen); }} aria-haspopup="menu" aria-expanded={speedOpen} title="Playback speed">{speedLabel(speed)} <Icon name="chev" size={10} /></button>
+                <button className="speed" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setSpeedAt({ left: r.left, bottom: innerHeight - r.top + 4 }); setSpeedOpen(!speedOpen); }} aria-haspopup="menu" aria-expanded={speedOpen} title={L('Playback speed', 'Velocidad de reproducción', 'Velocidade de reprodução')}>{speedLabel(speed)} <Icon name="chev" size={10} /></button>
                 {speedOpen && <div className="menu-pop fixed" role="menu" style={{ ...speedAt, top: 'auto', minWidth: 70 }}>{SPEEDS.map((s) => <button key={s} role="menuitemradio" aria-checked={s === speed} onClick={() => { set({ speed: s }); setSpeedOpen(false); }}>{speedLabel(s)}</button>)}</div>}
               </div>
-              {compact && zoomed && <button className="tl-fit" onClick={resetWin} title={regional ? 'Show the whole fire' : 'Show the whole recording'} aria-label="Show the whole timeline"><Icon name="full" size={12} /></button>}
+              {compact && zoomed && <button className="tl-fit" onClick={resetWin} title={regional ? L('Show the whole fire', 'Ver el incendio completo', 'Ver o incêndio completo') : L('Show the whole recording', 'Ver toda la grabación', 'Ver toda a gravação')} aria-label={L('Show the whole timeline', 'Ver todo el periodo', 'Ver todo o período')}><Icon name="full" size={12} /></button>}
             </div>
-            <div className="track" ref={track} role="slider" tabIndex={0} aria-label="Timeline position" aria-valuemin={0} aria-valuemax={Math.round((t1 - t0) / 1000)} aria-valuenow={Math.round((time - t0) / 1000)} aria-valuetext={`${fmtNow(time)} UTC`}
+            <div className="track" ref={track} role="slider" tabIndex={0} aria-label={L('Timeline position', 'Instante de la reproducción', 'Instante da reprodução')} aria-valuemin={0} aria-valuemax={Math.round((t1 - t0) / 1000)} aria-valuenow={Math.round((time - t0) / 1000)} aria-valuetext={`${fmtNow(time)} UTC`}
               onKeyDown={(e) => { const step = e.shiftKey ? stepL : stepS; if (e.key === 'ArrowRight' || e.key === 'ArrowUp') { e.preventDefault(); e.stopPropagation(); setTime(time + step); } if (e.key === 'ArrowLeft' || e.key === 'ArrowDown') { e.preventDefault(); e.stopPropagation(); setTime(time - step); } }}
               onPointerDown={(e) => { setTime(atX(e.clientX)); set({ playing: false }); setDrag('time'); }}>
-              {nightBands.map((n) => <div key={n.x0} className="tl-night" style={{ left: `${Math.max(0, pct(n.x0))}%`, width: `${Math.min(100, pct(n.x1)) - Math.max(0, pct(n.x0))}%` }} title="Night (sun below −6°)" />)}
+              {nightBands.map((n) => <div key={n.x0} className="tl-night" style={{ left: `${Math.max(0, pct(n.x0))}%`, width: `${Math.min(100, pct(n.x1)) - Math.max(0, pct(n.x0))}%` }} title="Night (sun more than 6° below the horizon)" />)}
               <div className="rail"><div className="fill" style={{ width: `${Math.min(100, Math.max(0, pct(time)))}%` }} /></div>
               {clusters.map((c) => {
                 const lead = c.items.find((e) => e.event_id === selectedEventId) ?? c.items[0];
@@ -182,7 +200,7 @@ export function TimelineBar({ compact = false }: { compact?: boolean }) {
               })}
               {compare.on && compare.before != null && (
                 <>
-                  {!mergeBubbles && <div className="bubble before" style={{ left: bubbleX(compare.before) }}>Before {isMultiDay() ? fmtWhen(compare.before) : fmtClock(compare.before)}</div>}
+                  {!mergeBubbles && <div className="bubble before" style={{ left: bubbleX(compare.before) }}>{L('Before','Antes','Antes')} {isMultiDay() ? fmtWhen(compare.before) : fmtClock(compare.before)}</div>}
                   <div className="handle before" style={{ left: `${pct(compare.before)}%` }} onPointerDown={(e) => { e.stopPropagation(); setDrag('before'); }} title="Drag to change the 'before' time" />
                 </>
               )}
@@ -276,17 +294,17 @@ export function ChartsRow() {
   return (
         <div className="charts">
           {charts.map((c) => (
-            <div className="chart" key={c.title}>
-              <div className="chart-h" title={'hint' in c ? (c.hint as string) : undefined}><span>{c.title} <small>({c.unit})</small>{c.prov && <span className={'prov ' + c.prov}>{c.prov === 'demo_parameter' ? 'sim' : c.prov}</span>}</span>
-                <button className="chart-dl" title="Download CSV" aria-label={`Download ${c.title} as CSV`} onClick={() => downloadCsv(`${c.title.toLowerCase().replace(/\W+/g, '-')}.csv`, ['time_utc', `${c.title} (${c.unit})`], c.pts.map((p) => [new Date(p.x).toISOString(), p.y]))}><Icon name="download" size={12} /></button></div>
-              <MiniChart pts={c.pts} pts2={'pts2' in c ? (c.pts2 as Pt[] | null) : null} cursor={time} color={c.color} kind={c.kind} xTicks={xLab()} domain={[t0, t1]} bands={nightB} label={`${c.title} over the recording`} />
+            <div {...tr} className="chart" key={c.title}>
+              <div className="chart-h" title={'hint' in c ? (c.hint as string) : undefined}><span>{chartTitle(c.title)} <small>({c.unit})</small>{c.prov && <span className={'prov ' + c.prov}>{c.prov === 'demo_parameter' ? 'sim' : c.prov}</span>}</span>
+                <button className="chart-dl" title={L('Download CSV', 'Descargar CSV', 'Descarregar CSV')} aria-label={`${L('Download', 'Descargar', 'Descarregar')} ${chartTitle(c.title)} ${L('as CSV','en CSV','em CSV')}`} onClick={() => downloadCsv(`${c.title.toLowerCase().replace(/\W+/g, '-')}.csv`, ['time_utc', `${c.title} (${c.unit})`], c.pts.map((p) => [new Date(p.x).toISOString(), p.y]))}><Icon name="download" size={12} /></button></div>
+              <MiniChart pts={c.pts} pts2={'pts2' in c ? (c.pts2 as Pt[] | null) : null} cursor={time} color={c.color} kind={c.kind} xTicks={xLab()} domain={[t0, t1]} bands={nightB} label={`${chartTitle(c.title)} ${L('over the recording', 'a lo largo del tiempo', 'ao longo do tempo')}`} />
             </div>
           ))}
           {mode !== 'drones' && mode !== 'resources' && profile.length > 1 && (
-            <div className="chart">
+            <div {...tr} className="chart">
               <div className="chart-h" title="Elevation along the planned burn cell's long axis, through the observed fire. Shaded: inside the cell · red: burned in the drone's view · dot: drone.">
-                <span>Terrain Profile <small>(along the burn cell)</small><span className="prov external">DEM</span></span>
-                <button className="chart-dl" title="Download CSV" aria-label="Download the terrain profile as CSV" onClick={() => downloadCsv('terrain-profile.csv', ['distance_m', 'elevation_m', 'inside_cell', 'burned_in_view'], profile.map((p) => [Math.round(p.d), +p.elev.toFixed(1), p.inCell ? 1 : 0, p.burned ? 1 : 0]))}><Icon name="download" size={12} /></button></div>
+                <span>{L('Terrain Profile', 'Perfil del terreno','Perfil do terreno')} <small>({L('along the burn cell','a lo largo de la parcela','ao longo da parcela')})</small><span className="prov external">DEM</span></span>
+                <button className="chart-dl" title={L('Download CSV', 'Descargar CSV', 'Descarregar CSV')} aria-label={L('Download the terrain profile as CSV', 'Descargar el perfil del terreno en CSV', 'Descarregar o perfil do terreno em CSV')} onClick={() => downloadCsv('terrain-profile.csv', ['distance_m', 'elevation_m', 'inside_cell', 'burned_in_view'], profile.map((p) => [Math.round(p.d), +p.elev.toFixed(1), p.inCell ? 1 : 0, p.burned ? 1 : 0]))}><Icon name="download" size={12} /></button></div>
               <MiniChart pts={profilePts} cursor={profile.fireD ?? null} color="#5f7a4c" fill="#7f9a68" kind="area" zero={false}
                 bands={[...spans(profile, (p) => p.inCell, 'rgba(120,110,95,.13)'), ...spans(profile, (p) => p.burned, 'rgba(201,80,58,.45)')]}
                 marks={profile.droneD != null ? [{ x: profile.droneD, label: 'UAV-01', color: '#d2402a' }] : []}
@@ -304,7 +322,7 @@ export function AirOpsLog() {
   const drops = opsTotals(time, ctx).drops.slice().reverse();
   return (
     <div className="events">
-      <div className="events-h"><span>Air Ops Log <span className="badge" style={{ marginLeft: 4 }}>{drops.length}</span></span><span className="sim-tag">SIM</span></div>
+      <div className="events-h" {...tr}><span>Air Ops Log <span className="badge" style={{ marginLeft: 4 }}>{drops.length}</span></span><span className="sim-tag">SIM</span></div>
       <div className="scroll">
         {drops.map((d, i) => (
           <button type="button" key={i} className="ev" onClick={() => { set({ selectedUnitId: d.unitId, follow: null, playing: false }); setTime(d.t); }}>
@@ -324,8 +342,8 @@ export function KeyEvents() {
   const list = mode === 'drones' ? events.filter((e) => e.severity !== 'info') : events;
   return (
     <div className="events">
-      <div className="events-h">{mode === 'drones' ? <span>Detections <span className="badge" style={{ marginLeft: 4 }}>{list.length}</span></span> : 'Key Events'}
-        <button className="btn-sm" onClick={() => set({ panel: 'evidence', mode: 'incident' })}><Icon name="search" size={11} /> Find</button>
+      <div className="events-h" {...tr}>{mode === 'drones' ? <span>{L('Detections','Detecciones','Deteções')} <span className="badge" style={{ marginLeft: 4 }}>{list.length}</span></span> : L('Key Events', 'Eventos destacados', 'Eventos principais')}
+        <button className="btn-sm" onClick={() => set({ panel: 'evidence', mode: 'incident' })} title={L('Search events and footage, and confirm or dismiss each event', 'Busca imágenes y eventos y revisa cada caso', 'Procure imagens e eventos e reveja cada caso')}><Icon name="search" size={11} /> {L('Search','Buscar','Pesquisar')}</button>
       </div>
       <div className="scroll">
         {list.map((e) => (

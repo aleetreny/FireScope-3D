@@ -35,21 +35,23 @@ export function CaseBrief({series,locale,firms,passes,paired,thermal,onMap,onMin
   const partial=capabilities(entry).incomplete
   const title=!partial && steps.length===1 ? t('Un perímetro','One perimeter','Um perímetro') : recordLabel(entry,locale)
   const context:string[]=[]
+  const heatCount=(count:number)=>count===1
+    ? t('1 detección FIRMS de calor','1 FIRMS heat detection','1 deteção FIRMS de calor')
+    : fmt(count)+t(' detecciones FIRMS de calor',' FIRMS heat detections',' deteções FIRMS de calor')
   if (entry.collection==='effis' && firms!==undefined) {
     const status=firmsEvidence(firms).status
-    if (status==="absent" || firms===null) context.push(t('Sin cobertura FIRMS completa.', 'Incomplete FIRMS coverage.', 'Cobertura FIRMS incompleta.'))
-    else if (status==="zero") context.push(t('FIRMS sin detecciones en la ventana.', 'No FIRMS detections in the window.', 'Sem deteções FIRMS na janela.'))
+    if (status==="absent" || firms===null) context.push(t('Sin cobertura FIRMS completa. Faltan datos para saber si hubo detecciones de calor.', 'Incomplete FIRMS coverage. We cannot tell if heat was detected.', 'Cobertura FIRMS incompleta. Faltam dados para saber se houve deteções de calor.'))
+    else if (status==="zero") context.push(t('FIRMS sin detecciones en la ventana estudiada. El satélite pudo no captar el calor.', 'No FIRMS detections in the period checked. The satellite may have missed heat.', 'Sem deteções FIRMS neste período. O satélite pode não ter captado o calor.'))
     else {
-      const n=fmt(firms.reduce((sum,row)=>sum+row[1],0))
-      context.push(n+t(' detecciones FIRMS',' FIRMS detections',' deteções FIRMS'))
+      context.push(heatCount(firms.reduce((sum,row)=>sum+row[1],0)))
       if (passes?.low) context.push(fmt(passes.low)+t(' de confianza baja',' low confidence',' de baixa confiança'))
       if (passes?.shared) context.push(fmt(passes.shared)+t(' compartidas',' shared',' partilhadas'))
     }
   } else if (entry.collection==='world' && entry.signals!==undefined) {
     const n=entry.signals.reduce((sum,row)=>sum+row[4],0)
-    context.push(n ? fmt(n)+t(' detecciones FIRMS',' FIRMS detections',' deteções FIRMS')
-      : t('Sin detecciones FIRMS en la ventana','No FIRMS detections in the window','Sem deteções FIRMS na janela'))
-  } else if (thermal) context.push(fmt(thermal)+t(' detecciones FIRMS',' FIRMS detections',' deteções FIRMS'))
+    context.push(n ? heatCount(n)
+      : t('Sin detecciones FIRMS en este periodo','No FIRMS detections in the window','Sem deteções FIRMS neste período'))
+  } else if (thermal) context.push(heatCount(thermal))
   if (paired && !onScene) context.push(t('Imágenes antes y después','Before and after imagery','Imagens antes e depois'))
   const prec=entry.temporalGranularity
   const limits = partial
@@ -58,19 +60,19 @@ export function CaseBrief({series,locale,firms,passes,paired,thermal,onMap,onMin
     ? t('El archivo solo indica una ubicación. Se desconoce el contorno.', 'The archive gives a location without a usable outline.', 'O arquivo indica um local sem perímetro utilizável.')
     : prec==='year' ? t('Solo se conoce el año. No se puede reconstruir el avance diario.', 'Only the year is known. Daily spread is unknown.', 'Só se conhece o ano. A progressão diária é desconhecida.')
     : prec==='unknown' ? t('El archivo no aporta una fecha verificable.', 'No verifiable date in this record.', 'Sem data verificável neste registo.')
-    : !dated && firms?.length ? t('La asociación es incierta. Los puntos no trazan el frente.', 'Attribution is uncertain. The points do not trace a fire front.', 'A associação é incerta. Os pontos não traçam a frente.')
-    : !dated ? t('La huella final no indica cómo avanzó el fuego.', 'A final footprint cannot show how the fire spread.', 'O perímetro final não indica como o fogo avançou.')
+    : !dated && firms?.length ? t('El calor puede tener otro origen. Los puntos no indican por dónde avanzó el fuego.', 'Attribution is uncertain. The points do not trace a fire front.', 'O calor pode ter outra origem. Os pontos não indicam por onde o fogo avançou.')
+    : !dated ? t('El contorno final no indica cómo avanzó el fuego.', 'A final footprint cannot show how the fire spread.', 'O perímetro final não indica como o fogo avançou.')
     : unit==='day' ? entry.dateQA ? t('Incertidumbre mediana de fecha','Median date uncertainty','Incerteza mediana da data')+' ±'+fmt(entry.dateQA.median)+t(' días.', ' days.', ' dias.')
       : t('Fecha estimada por MODIS, sin hora.', 'MODIS estimates the day only.', 'Data estimada pelo MODIS, sem hora.')
     : unit==='hour' ? t('Reconstrucción horaria GOFER.', 'Hourly GOFER reconstruction.', 'Reconstrução horária GOFER.')
-    : series.delivered ? t('La entrega puede alterar el orden de los mapas.', 'Maps can arrive out of capture order.', 'Os mapas podem chegar fora de ordem.')
-    : t('El cambio incluye diferencias de cartografía.', 'Change includes differences in mapping.', 'A variação inclui diferenças de cartografia.')
-  const label=focus?.kind==='day' ? t('Día con más celdas fechadas','Most cells dated to one day','Dia com mais células datadas')
-    : focus?.kind==='delivery' ? t('Mayor demora de entrega','Longest delivery delay','Maior atraso na entrega')
-    : focus?.kind==='change' ? t('Mayor aumento neto cartografiado','Largest mapped net increase','Maior aumento líquido cartografado')
-    : passes ? passes.size===1 ? t('Único minuto observado','One observed minute','Único minuto observado')
+    : series.delivered ? t('Los mapas pueden llegar en un orden distinto al de las capturas.', 'Maps can arrive out of capture order.', 'Os mapas podem chegar fora de ordem.')
+    : t('Parte del cambio puede deberse a que el siguiente mapa cubre otra zona.', 'Part of the change may come from differences in map coverage.', 'Parte da variação pode dever-se à cobertura de cada mapa.')
+  const label=focus?.kind==='day' ? t('Día con más celdas de terreno quemado','Most cells dated to one day','Dia com mais células datadas')
+    : focus?.kind==='delivery' ? t('Mayor espera entre captura y publicación','Longest delivery delay','Maior atraso na entrega')
+    : focus?.kind==='change' ? t('Mayor aumento de área entre dos mapas','Largest mapped net increase','Maior aumento de área entre dois mapas')
+    : passes ? passes.size===1 ? t('Detecciones en un solo minuto','Detections in a single minute','Deteções num único minuto')
       : t('Minuto con más detecciones','Most detections in one minute','Minuto com mais deteções') : undefined
-  return <section lang={locale} className="ev-summary" data-focus={focus?.kind ?? (passes?'passes':onScene?'scenes':steps.length?'outline':'point')}>
+  return <section lang={locale} className="ev-summary" aria-label={t('Qué sabemos de este incendio','What we know about this fire','O que sabemos sobre este incêndio')} data-focus={focus?.kind ?? (passes?'passes':onScene?'scenes':steps.length?'outline':'point')}>
     <div className="ev-heading">
       <b>{title}</b>
       {/^https?:\/\//.test(entry.url) && <a href={entry.url} target="_blank" rel="noreferrer" title={entry.source}>
@@ -79,7 +81,7 @@ export function CaseBrief({series,locale,firms,passes,paired,thermal,onMap,onMin
     </div>
     {label && <div className="ev-key">{label}</div>}
     {focus?.kind==='day' && <>
-      <div className="ev-finding"><strong>{fmt(focus.count)} / {fmt(focus.total)}</strong> ({fmt(focus.count*100/focus.total,1)} %) · {stamp(focus.at,locale,true)}</div>
+      <div className="ev-finding"><strong>{fmt(focus.count)} {t('de','of','de')} {fmt(focus.total)}</strong> ({fmt(focus.count*100/focus.total,1)} %) · {stamp(focus.at,locale,true)}</div>
       <div className="ev-share" aria-hidden="true">
         <i style={{flex:focus.count}}/><i style={{flex:focus.dated-focus.count}}/><i style={{flex:focus.total-focus.dated}}/>
       </div>
@@ -94,7 +96,7 @@ export function CaseBrief({series,locale,firms,passes,paired,thermal,onMap,onMin
       <div>{stamp(focus.from,locale,false,short)} → {stamp(focus.at,locale,false,short)}</div>
     </div>}
     {passes && <div className="ev-finding">
-      <strong>{fmt(passes.count)} / {fmt(passes.total)}</strong> · {stamp(Date.parse(passes.time),locale)}
+      <strong>{fmt(passes.count)} {t('de','of','de')} {fmt(passes.total)}</strong> · {stamp(Date.parse(passes.time),locale)}
       {passes.prior && <div>{t('Antes del primer mapa EFFIS','Before the first EFFIS map','Antes do primeiro mapa EFFIS')}</div>}
     </div>}
     {context.length>0 && <div className="ev-caption">{context.join(' · ')}</div>}

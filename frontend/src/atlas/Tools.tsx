@@ -11,31 +11,31 @@ const labels: Record<ToolId, [string, string, string]> = {
   twoClocks: ['Copernicus timeline', 'Secuencia Copernicus', 'Cronologia Copernicus'],
   compare: ['Find similar fires', 'Incendios similares', 'Incêndios semelhantes'],
   twin3d: ['Terrain & layers', 'Relieve y capas', 'Terreno e camadas'],
-  analyst: ['Ask the analyst', 'Consultar al analista', 'Consultar o analista'],
+  analyst: ['Ask about this fire', 'Preguntar por este fuego', 'Perguntar pelo incêndio'],
   proTools: ['Field notes & exports', 'Notas y exportación', 'Notas e exportação'],
-  vision: ['Drone vision', 'Visión con drones', 'Visão com drones'],
-  lab: ['Prediction lab', 'Laboratorio de predicción', 'Laboratório de previsão'],
+  vision: ['Analyze a video', 'Analizar un vídeo', 'Analisar um vídeo'],
+  lab: ['Prediction lab', 'Evaluar predicciones', 'Avaliar previsões'],
 }
 const subject: Record<ToolId, [string, string, string]> = {
   dossier: ['Sources', 'Fuentes', 'Fontes'],
   twoClocks: ['Delivery', 'Entregas', 'Entregas'],
-  compare: ['Shape', 'Forma', 'Forma'],
-  twin3d: ['3D', '3D', '3D'],
-  analyst: ['Queries', 'Consultas', 'Consultas'],
+  compare: ['Compare', 'Comparar', 'Comparar'],
+  twin3d: ['Measure', 'Medir', 'Medir'],
+  analyst: ['Data', 'Datos', 'Dados'],
   proTools: ['GIS · PDF', 'SIG · PDF', 'SIG · PDF'],
-  vision: ['Video', 'Vídeo', 'Vídeo'],
+  vision: ['On device', 'Local', 'Local'],
   lab: ['Tests', 'Pruebas', 'Testes'],
 }
 const dictionary = {
-  en: ['Research tools', 'Return to details', 'Loading…', 'This tool could not load.', 'Reload', 'Tool language'],
-  es: ['Herramientas', 'Volver a la ficha', 'Cargando…', 'No se pudo cargar la herramienta.', 'Recargar', 'Idioma de las herramientas'],
+  en: ['Research tools', 'Return to details', 'Loading…', 'This tool could not load.', 'Reload', 'Language'],
+  es: ['Herramientas', 'Volver a la ficha', 'Cargando…', 'No se pudo cargar la herramienta.', 'Recargar', 'Idioma'],
   pt: [
     'Ferramentas',
     'Voltar aos detalhes',
     'A carregar…',
     'Não foi possível carregar a ferramenta.',
     'Recarregar',
-    'Idioma das ferramentas',
+    'Idioma',
   ],
 }
 const modules = import.meta.glob<{ default: ComponentType<CaseToolsProps> }>('../modules/*/index.tsx')
@@ -77,7 +77,7 @@ export function ToolBar({ tool, locale, go, choose }: Nav) {
         {language}
         <div className="fa-shelf ruled-list" role="group" aria-label={copy[0]}>
           {[...available.keys()].map((id) => (
-            <button key={id} type="button" title={labels[id][idx]} aria-label={labels[id][idx]} onClick={() => choose(id)}>
+            <button key={id} data-id={id} type="button" title={labels[id][idx]} aria-label={labels[id][idx]} onClick={() => choose(id)}>
               <span>{labels[id][idx]}</span>
               <small aria-hidden="true" data-note={subject[id][idx]} />
             </button>

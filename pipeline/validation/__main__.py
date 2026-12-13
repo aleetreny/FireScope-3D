@@ -138,6 +138,8 @@ def screen():
     qa(
         "layout",
         "interaction",
+        "navigation",
+        "clarity",
         "access",
         "context",
         "offline-cover",
@@ -153,7 +155,7 @@ def screen():
 
 
 def journeys():
-    qa("specialist", "service-worker")
+    qa("specialist", "replay-language", "service-worker")
     with tempfile.TemporaryDirectory(dir=out) as temp:
         for parent in (bundle, data):
             for target in parent.iterdir():

@@ -525,7 +525,7 @@ async function test(width, height, lang, example) {
     await p.waitForFunction(()=>window.__atlas.map.getLayer('case-zones') && !window.__atlas.map.isMoving())
     await checkViewport()
     await shot('stack')
-    await p.getByRole('button',{name:'Frame the fire',exact:true}).click()
+    await p.getByRole('button',{name:lang==='es'?'Centrar incendio':lang==='pt'?'Centrar incêndio':'Frame the fire',exact:true}).click()
     await p.waitForFunction(()=>!window.__atlas.map.isMoving())
     await checkClearance(p)
     await p.locator('.ev-reference summary').click()

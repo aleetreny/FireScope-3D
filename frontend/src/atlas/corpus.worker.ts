@@ -882,6 +882,11 @@ self.onmessage = async (ev: MessageEvent<Request & { base?: string }>) => {
       post({ type: 'reply', id: m.id, value: await readStudies() })
     }
   } catch (e) {
-    post({ type: 'reply', id: m.id, error: String((e as Error)?.message ?? e) })
+    // A filter can rebuild a cluster index after the click, before this request.
+    // Only the stale reference is recoverable. Preserve real index/worker failures.
+    const message = String((e as Error)?.message ?? e)
+    if ((m.type === 'expand' || m.type === 'leaves') && message === 'No cluster with the specified id.') {
+      post({ type: 'reply', id: m.id, value: null })
+    } else post({ type: 'reply', id: m.id, error: message })
   }
 }

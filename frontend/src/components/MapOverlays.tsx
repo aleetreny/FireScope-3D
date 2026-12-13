@@ -9,6 +9,7 @@ import { fmtClock, fmtArea, fmtWhen } from '../lib/format';
 const SEVERITY = ['', 'Unburned', 'Low', 'Moderate-low', 'Moderate-high', 'High'];
 import { Icon } from './Icon';
 import { getLayout, useLayout } from '../lib/layout';
+import { L, T, atlasHref, tr } from './replayText';
 
 function niceScale(mpp: number) {
   const target = mpp * 90;
@@ -83,15 +84,15 @@ export function MapOverlays() {
     <>
       <div className={'loading' + (loaded && !loadMsg ? ' done' : '')}>
         <div style={{ textAlign: 'center' }}>
-          {loadError ? <div className="err">Failed to load: {loadError} <button onClick={()=>location.reload()}>Reload replay</button></div> : <><div className="sp" /><div>{loadMsg || 'Loading'}…</div></>}
+          {loadError ? <div className="err" role="alert" {...tr}>{L('This replay failed to load', 'No se pudo cargar este reproductor', 'Não foi possível carregar este reprodutor')} <small lang="en">({loadError})</small><br /><button onClick={()=>location.reload()}>{L('Try again', 'Reintentar', 'Tentar de novo')}</button> · <a href={atlasHref}>{L('Back to the atlas', 'Volver al atlas', 'Voltar ao atlas')}</a></div> : <><div className="sp" /><div role="status">{loadMsg || L('Loading the replay', 'Cargando el reproductor', 'A carregar o reprodutor')}…</div>{T.enOnly && <p {...tr}>{T.enOnly}</p>}</>}
         </div>
       </div>
 
-      {missing.length>0 && <div className="map-degraded" role="status">
-        <span>Unavailable · {missing.join(' · ')}</span>
-        <button disabled={retrying} onClick={async()=>{setRetrying(true);try{await sceneRef.current?.retryLayers()}finally{setRetrying(false)}}}>{retrying?'Retrying…':'Retry'}</button>
+      {missing.length>0 && <div className="map-degraded" role="status" {...tr}>
+        <span>{L('Could not load','No se pudo cargar','Falha ao carregar')} · {missing.join(' · ')}. {L('The rest of the replay works.', 'El resto de la reproducción sigue disponible.', 'O resto da reprodução continua disponível.')}</span>
+        <button disabled={retrying} onClick={async()=>{setRetrying(true);try{await sceneRef.current?.retryLayers()}finally{setRetrying(false)}}}>{retrying ? L('Trying again…','Reintentando…','A tentar…') : L('Try again','Reintentar','Tentar de novo')}</button>
       </div>}
-      <div className="compass" role="button" tabIndex={0} aria-label="Reset north" onClick={() => sceneRef.current?.resetNorth()} onKeyDown={(e) => { if (e.key === 'Enter') sceneRef.current?.resetNorth(); }} title="Reset north">
+      <div className="compass" role="button" tabIndex={0} aria-label={L('Turn the map to face north','Orientar el mapa hacia el norte','Orientar o mapa para norte')} onClick={() => sceneRef.current?.resetNorth()} onKeyDown={(e) => { if (e.key === 'Enter') sceneRef.current?.resetNorth(); }} title="Turn the map to face north">
         <svg width="36" height="36" viewBox="0 0 36 36" style={{ transform: `rotate(${cam.azimuth}deg)` }}>
           <path d="M18 9l4.5 14L18 20l-4.5 3z" fill="#fff" />
           <path d="M18 9v11l-4.5 3z" fill="#d8d2c8" />
@@ -99,26 +100,26 @@ export function MapOverlays() {
         </svg>
       </div>
 
-      <div className={'banner' + (feedOpen ? ' left' : '')}>
+      <div {...tr} className={'banner' + (feedOpen ? ' left' : '')}>
         {compare.on && compare.before != null && (
-          <span className="pill"><Icon name="compare" size={12} /> BEFORE {regional ? fmtWhen(compare.before) : fmtClock(compare.before)} ┆ CURRENT {regional ? fmtWhen(time) : fmtClock(time)} · Δ burned <b>{delta != null && delta >= 0 ? '+' : ''}{da.v} {da.u}</b></span>
+          <span className="pill"><Icon name="compare" size={12} /> {L("BEFORE","ANTES","ANTES")} {regional ? fmtWhen(compare.before) : fmtClock(compare.before)} → {L("NOW","AHORA","AGORA")} {regional ? fmtWhen(time) : fmtClock(time)} · {L('burned in between','área quemada en ese intervalo','área ardida no intervalo')} <b>{delta != null && delta >= 0 ? '+' : ''}{da.v} {da.u}</b></span>
         )}
         {layers.projection && regional && incident?.scenario && (
           <span className="pill exp" title={`${incident.scenario.method}. Calibrated only on the ${incident.scenario.calibrated_on.image_time.slice(0, 10)} EMS perimeter, then run freely. IoU against the later perimeters: ${incident.scenario.perimeters.map((r) => r.iou.toFixed(2)).join(', ')}.`}>
-            SPREAD SCENARIO (HINDCAST) · IoU {incident.scenario.perimeters.find((r) => r.perimeter === 'DEL_MONIT02')?.iou.toFixed(2) ?? incident.scenario.final_iou.toFixed(2)} vs what burned · NOT WHAT HAPPENED
+            {L('SIMULATION, NOT WHAT HAPPENED · overlap with what burned', 'SIMULACIÓN · coincidencia con el área quemada','SIMULAÇÃO · coincidência com a área ardida')} · IoU {incident.scenario.perimeters.find((r) => r.perimeter === 'DEL_MONIT02')?.iou.toFixed(2) ?? incident.scenario.final_iou.toFixed(2)}
           </span>
         )}
         {layers.satellite && regional && satPass && (
           <span className="pill sat" title={`Copernicus Sentinel-2 L2A true colour, ${satPass.products.join(' + ')} (${satPass.cloud_cover_pct}% cloud). The latest pass before the timeline cursor.`}>
-            <Icon name="layers" size={12} /> SENTINEL-2 · {visiblePass!==satIdx?(missing.some(m=>m.startsWith('Sentinel-2'))?'Unavailable · ':'Loading · '):''}{fmtWhen(Date.parse(satPass.time))} UTC{nowM - Date.parse(satPass.time) > 3 * 3600e3 ? ` · ${fmtAgo(nowM - Date.parse(satPass.time))} before the cursor` : ''}
+            <Icon name="layers" size={12} /> SATELLITE PHOTO (SENTINEL-2) · {visiblePass!==satIdx?(missing.some(m=>m.startsWith('Sentinel-2'))?'Unavailable · ':'Loading · '):''}{fmtWhen(Date.parse(satPass.time))} UTC{nowM - Date.parse(satPass.time) > 3 * 3600e3 ? ` · ${fmtAgo(nowM - Date.parse(satPass.time))} before the cursor` : ''}
           </span>
         )}
         {layers.satellite && regional && firstSatPass && (
           <span className="pill sat" title={`No Sentinel-2 pass before the timeline cursor; the first available pass is ${fmtWhen(Date.parse(firstSatPass.time))} UTC (${firstSatPass.cloud_cover_pct}% cloud).`}>
-            <Icon name="layers" size={12} /> SENTINEL-2 · no pass yet · first pass {fmtWhen(Date.parse(firstSatPass.time))} UTC
+            <Icon name="layers" size={12} /> SATELLITE PHOTO (SENTINEL-2) · no pass yet · first pass {fmtWhen(Date.parse(firstSatPass.time))} UTC
           </span>
         )}
-        {layers.projection && !regional && <span className="pill exp" title={`Illustrative wind- and slope-driven spread on the real terrain. The 15-minute timeline replays the scenario as a ×${Math.round(scenario.lapse)} time-lapse.`}>SIMULATED FIRE SCENARIO · T+{Math.floor(scenario.hours)}h{String(Math.floor((scenario.hours % 1) * 60)).padStart(2, '0')} · {Math.round(scenario.ha).toLocaleString('en-US')} ha · ×{Math.round(scenario.lapse).toLocaleString('en-US')} time-lapse · NOT A FORECAST</span>}
+        {layers.projection && !regional && <span className="pill exp" title={`Illustrative wind- and slope-driven spread on the real terrain. The 15-minute timeline replays the scenario as a ×${Math.round(scenario.lapse)} time-lapse.`}>{L('SIMULATION, NOT A FORECAST','SIMULACIÓN SIN VALOR PREDICTIVO','SIMULAÇÃO SEM VALOR PREDITIVO')} · T+{Math.floor(scenario.hours)}h{String(Math.floor((scenario.hours % 1) * 60)).padStart(2, '0')} · {Math.round(scenario.ha).toLocaleString('en-US')} ha · ×{Math.round(scenario.lapse).toLocaleString('en-US')} time-lapse</span>}
       </div>
 
       {hover && !presenting && (
@@ -142,7 +143,7 @@ export function MapOverlays() {
         </div>
         <div className="ctlgrp zoom">
           <button onClick={() => sceneRef.current?.zoomBy(1.4)} title="Zoom out" aria-label="Zoom out">−</button>
-          <button style={{ minWidth: 44, justifyContent: 'center' }} onClick={() => sceneRef.current?.flyHome()} title="Reset view (H)">{cam.zoom >= 1 ? cam.zoom.toFixed(1) : cam.zoom.toFixed(2)}×</button>
+          <button style={{ minWidth: 44, justifyContent: 'center' }} onClick={() => sceneRef.current?.flyHome()} title="Zoom level. Click to reset the view (H)">{cam.zoom >= 1 ? cam.zoom.toFixed(1) : cam.zoom.toFixed(2)}×</button>
           <button onClick={() => sceneRef.current?.zoomBy(1 / 1.4)} title="Zoom in" aria-label="Zoom in">+</button>
         </div>
         <div className="ctlgrp fs">

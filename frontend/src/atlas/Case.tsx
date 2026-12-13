@@ -1,5 +1,7 @@
+import { recordNote } from './coverLabels'
+import { methodsLink } from '../lib/methods'
 import { Charts,Events } from './caseSeries'
-import { pad2, day, hm, stamp, shortSeries, droneFrames, seconds, when2, utc, unitName, mapNumber, extentWord, areaOf, dmy, num, duration, dayWindow, seriesRange, tickHours, weatherAt, interval } from './caseFormat'
+import { isMidnight, published, day, hm, stamp, shortSeries, droneFrames, seconds, when2, utc, unitName, mapNumber, extentWord, dmy, num, duration, dayWindow, seriesRange, tickHours, weatherAt, interval } from './caseFormat'
 import { useFootprintLocator } from './map/useFootprintLocator'
 import { capabilities, recordLabel } from './capabilities'
 import { LoadNotice } from './LoadNotice'
@@ -17,16 +19,15 @@ import { nearDateLineGap } from './map/mosaic'
 import { isoInstant, parseInstant } from '../modules/twoClocks/clock'
 import { loadGeometry, assemble, thermalPoints, peakPower, activeTimes, onAxis, stepAt, type Data } from './caseData'
 import { corpus } from './corpus'
-import { dailySeries, EDITION_URL, METHODS_URL, workedCase } from './daily'
+import { PanelLanguage, usePanelText } from './panelText'
+import { Section, Detections, EffisCard, DailySeries, DateQuality, AboutTab } from './RecordFacts'
 import {
   caseExtras,
   area,
   benchmark,
   country,
   dataUrl,
-  EFFIS_COVER,
   effisSceneUrl,
-  firmsSats,
   getStudy,
   goferThermal,
   goferUrl,
@@ -40,8 +41,6 @@ import {
   type Analysis,
   type Benchmark,
   type Box,
-  type DateQA,
-  type EffisProfile,
   type EffisScene,
   type Entry,
   type Point,
@@ -91,7 +90,6 @@ interface State {
   playing: boolean
   speed: number
   delivery: boolean
-  tab: Tab
   layers: Record<LayerKey, Layer>
   exaggeration: number
   orbit: boolean
@@ -141,7 +139,6 @@ const fresh = (): State => ({
   playing: false,
   speed: 1,
   delivery: false,
-  tab: 'layers',
   layers: structuredClone(LAYERS0),
   exaggeration: 1.6,
   orbit: false,
@@ -225,7 +222,7 @@ export default function CaseView(p: Props) {
   if (p.slot === 'controller') return <Controller {...p} />
   if (p.slot === 'stage') return <Stage retry={p.retry} engine={p.engine} locale={localeFrom(p.q)} reference={p.q?.get('reference')} contrast={p.q?.get('contrast')} />
   if (p.slot === 'bottom') return <Bottom engine={p.engine} locale={localeFrom(p.q)} />
-  return <Panel engine={p.engine} q={p.q} />
+  return <PanelLanguage.Provider value={localeFrom(p.q)}><Panel engine={p.engine} q={p.q} /></PanelLanguage.Provider>
 }
 
 // ================================================================ controller: data, engine, clock
@@ -253,7 +250,7 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
     const c = new AbortController()
     const urls: string[] = []
     const initial = new URLSearchParams(location.search)
-    useCase.setState({ ...fresh(), base: base ?? 'satellite', setBase, go, back, tab: (['layers', 'analysis', 'evidence', 'about'].includes(initial.get('tab') ?? '') ? initial.get('tab') : 'layers') as Tab }, true)
+    useCase.setState({ ...fresh(), base: base ?? 'satellite', setBase, go, back, sheet: currentLayout() === 'phone' && initial.has('tab') && !toolFrom(initial) ? recordTab(initial, entry) : null }, true)
     if (initial.get('fx') === '1') setLayer('fx', { on: true })
     else if (initial.get('render') === 'measured' || initial.get('fx') === '0') set({ fxPreference:false })
     ;(async () => {
@@ -854,11 +851,11 @@ function Stage({ engine, locale, reference, contrast, retry }: { retry?:()=>void
   if (error)
     return (
       <div className="fa-case-error" role="alert">
-        <b>This record could not be opened</b>
+        <b>{t('No se ha podido abrir la ficha', 'This record could not be opened', 'Não foi possível abrir a ficha')}</b>
         <p>{error}</p>
         {retry && <button className="btn-dark" onClick={retry}>{t('Reintentar','Retry','Tentar novamente')}</button>}
         <button className="btn-dark" onClick={() => (back ? back() : go?.({ case: undefined }))}>
-          ← Back to the atlas
+          ← {t('Volver al atlas', 'Back to the atlas', 'Voltar ao atlas')}
         </button>
       </div>
     )
@@ -885,7 +882,7 @@ function Stage({ engine, locale, reference, contrast, retry }: { retry?:()=>void
           <span className="fa-spin" /> {t('Abriendo la ficha…','Opening the record…','A abrir o registo…')}
         </div>
       )}
-      <Compass engine={engine} />
+      <Compass engine={engine} locale={locale} />
       {data && (
         <div className="banner fa-banner" data-record={data.entry.id} data-mode={capabilities(data.entry).mode}>
           {locator && <span data-locator="scale" className="pill">{t('Ubicación · perímetro menor de 8 píxeles','Location · footprint under 8 pixels','Localização · perímetro inferior a 8 píxeis')}</span>}
@@ -921,10 +918,10 @@ function Stage({ engine, locale, reference, contrast, retry }: { retry?:()=>void
         </div>
       )}
       {data && phone && fxOn && data.steps.length > 0 && (
-        <div className={'fa-fx-note' + (phone ? ' compact' : '') + (sceneShown ? ' below-scene' : '')} role="note" title={FX_NOTE(data)}>
+        <div className={'fa-fx-note' + (phone ? ' compact' : '') + (sceneShown ? ' below-scene' : '')} role="note" title={fireExplanation(data,locale)}>
           <Icon name="flame" size={11} />
           <span><b>{t('Fuego ilustrado','Fire illustration','Fogo ilustrado')}</b></span>
-          <button aria-label="Turn off the illustrated fire" onClick={() => setLayer('fx', { on: false })}>
+          <button aria-label={t('Desactivar el fuego ilustrado','Turn off the illustrated fire','Desativar o fogo ilustrado')} onClick={() => setLayer('fx', { on: false })}>
             <Icon name="x" size={11} />
           </button>
         </div>
@@ -935,7 +932,7 @@ function Stage({ engine, locale, reference, contrast, retry }: { retry?:()=>void
           <span>
             Equal scale: <b>{compare.entry.name}</b> · {haShort(compare.ha,locale)}
           </span>
-          <button aria-label="Remove comparison" onClick={() => go?.({ against: undefined }, true)}>
+          <button aria-label={t('Quitar comparación','Remove comparison','Remover comparação')} onClick={() => go?.({ against: undefined }, true)}>
             <Icon name="x" size={11} />
           </button>
         </div>
@@ -953,7 +950,8 @@ function Stage({ engine, locale, reference, contrast, retry }: { retry?:()=>void
   )
 }
 
-function Compass({ engine }: { engine: Engine }) {
+function Compass({ engine, locale }: { engine: Engine; locale:Locale }) {
+  const t=translate(locale)
   const [bearing, setBearing] = useState(engine.map.getBearing())
   useEffect(() => {
     const f = () => setBearing(engine.map.getBearing())
@@ -963,7 +961,7 @@ function Compass({ engine }: { engine: Engine }) {
     }
   }, [engine])
   return (
-    <button className="compass fa-compass" onClick={() => engine.resetNorth()} aria-label="Reset north" title="Reset north">
+    <button className="compass fa-compass" onClick={() => engine.resetNorth()} aria-label={t('Orientar al norte','Reset north','Orientar para norte')} title={t('Orientar al norte','Reset north','Orientar para norte')}>
       <svg width="20" height="20" viewBox="0 0 20 20" style={{ transform: `rotate(${-bearing}deg)` }}>
         <path d="M10 2l3.4 9.5L10 9.8l-3.4 1.7z" fill="#fff" />
         <path d="M10 18l-3.4-9.5L10 10.2l3.4-1.7z" fill="rgba(255,255,255,.4)" />
@@ -995,10 +993,10 @@ function Legend({ data, locale }: { data: Data; locale: Locale }) {
     <div className="fa-legend" role="group" aria-label={t('Leyenda','Legend','Legenda')}>
       {fx ? (
         <>
-          <div className="fa-fx-note fa-legend-h" role="note" title={FX_NOTE(data)}>
+          <div className="fa-fx-note fa-legend-h" role="note" title={fireExplanation(data,locale)}>
             <Icon name="flame" size={12} />
             <b>{t('Fuego ilustrado','Fire illustration','Fogo ilustrado')}</b>
-            <button aria-label="Turn off the illustrated fire" onClick={() => setLayer('fx', { on: false })}>
+            <button aria-label={t('Desactivar el fuego ilustrado','Turn off the illustrated fire','Desativar o fogo ilustrado')} onClick={() => setLayer('fx', { on: false })}>
               <Icon name="x" size={11} />
             </button>
           </div>
@@ -1163,7 +1161,7 @@ function CaseControls({ engine, phone, locale }: { engine: Engine; phone: boolea
           <Icon name="drone" size={15} /> <span className="flight-full">{flight}</span><span className="flight-short">{t('Vuelo', 'Fly', 'Voo')}</span>
         </button>
       </div>}
-      <div className="ctlgrp" role="group" aria-label="View">
+      <div className="ctlgrp" role="group" aria-label={t('Vista','View','Vista')}>
         <button className={pitch < 5 ? 'on' : ''} aria-pressed={pitch < 5} onClick={() => engine.map.easeTo({ pitch: 0, duration: 900 })}>
           2D
         </button>
@@ -1171,14 +1169,14 @@ function CaseControls({ engine, phone, locale }: { engine: Engine; phone: boolea
           3D
         </button>
       </div>
-      <div className="ctlgrp zoom" role="group" aria-label="Zoom and relief">
-        <button onClick={() => engine.zoomBy(-1)} aria-label="Zoom out">
+      <div className="ctlgrp zoom" role="group" aria-label={t('Zoom y relieve','Zoom and relief','Zoom e relevo')}>
+        <button onClick={() => engine.zoomBy(-1)} aria-label={t('Alejar','Zoom out','Afastar')}>
           −
         </button>
         <button
           className="fa-ex"
-          title="Vertical exaggeration of the terrain"
-          aria-label={'Relief ' + ex + '×'}
+          title={t('Escala vertical del relieve','Vertical exaggeration of the terrain','Escala vertical do relevo')}
+          aria-label={t('Relieve ','Relief ','Relevo ') + (terrainOn ? num(ex,1,locale) + '×' : t('plano','flat','plano'))}
           onClick={() => {
             if (!terrainOn) setLayer('terrain', { on: true })
             set({ exaggeration: exs[(exs.indexOf(ex) + 1) % exs.length] ?? 1.6 })
@@ -1186,29 +1184,29 @@ function CaseControls({ engine, phone, locale }: { engine: Engine; phone: boolea
         >
           {terrainOn ? num(ex,1,locale) + '×' : t('plano','flat','plano')}
         </button>
-        <button onClick={() => engine.zoomBy(1)} aria-label="Zoom in">
+        <button onClick={() => engine.zoomBy(1)} aria-label={t('Acercar','Zoom in','Aproximar')}>
           +
         </button>
       </div>
       {!!data?.steps.length && (
-        <div className="ctlgrp" role="group" aria-label="Rendering">
-          <button className={'fa-fx-btn' + (fx ? ' on' : '')} aria-pressed={fx} onClick={() => setLayer('fx', { on: !fx })} title={'Illustrated fire: ' + FX_NOTE(data)} aria-label={t('Fuego ilustrado','Illustrated fire','Fogo ilustrado')}>
+        <div className="ctlgrp" role="group" aria-label={t('Representación','Rendering','Representação')}>
+          <button className={'fa-fx-btn' + (fx ? ' on' : '')} aria-pressed={fx} onClick={() => setLayer('fx', { on: !fx })} title={fireExplanation(data,locale)} aria-label={t('Fuego ilustrado','Illustrated fire','Fogo ilustrado')}>
             {t('Fuego','Fire','Fogo')} <span className="fa-fx-state" aria-hidden="true" data-state={fx?t('sí','on','sim'):t('no','off','não')} />
           </button>
         </div>
       )}
       <div className="ctlgrp">
-        <button disabled={reduceMotion} className={orbit ? 'on' : ''} aria-pressed={orbit} onClick={() => set({ orbit: !orbit })} title={reduceMotion ? 'Orbit unavailable with reduced motion' : 'Orbit slowly around the fire'} aria-label="Orbit">
+        <button disabled={reduceMotion} className={orbit ? 'on' : ''} aria-pressed={orbit} onClick={() => set({ orbit: !orbit })} title={reduceMotion ? t('Giro desactivado por movimiento reducido','Orbit unavailable with reduced motion','Rotação desativada por movimento reduzido') : t('Girar despacio alrededor del incendio','Orbit slowly around the fire','Rodar devagar em torno do incêndio')} aria-label={t('Girar alrededor del incendio','Orbit','Rodar em torno do incêndio')}>
           <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4">
             <ellipse cx="8" cy="8" rx="6.5" ry="3.2" />
             <path d="M12.6 5.2l1.4 0.4-.5 1.4" />
           </svg>
         </button>
-        <button onClick={frame} title="Frame the whole fire" aria-label="Frame the fire">
+        <button onClick={frame} title={t('Encuadrar todo el incendio','Frame the whole fire','Enquadrar todo o incêndio')} aria-label={t('Centrar incendio','Frame the fire','Centrar incêndio')}>
           <Icon name="target" size={14} />
         </button>
         {!phone && (
-          <button className="fs" onClick={full} title="Full screen" aria-label="Full screen">
+          <button className="fs" onClick={full} title={t('Pantalla completa','Full screen','Ecrã inteiro')} aria-label={t('Pantalla completa','Full screen','Ecrã inteiro')}>
             <Icon name="full" size={14} />
           </button>
         )}
@@ -1247,7 +1245,7 @@ function tabLabels(locale: Locale): Record<string,string> {
   return {
     charts: t('Gráficos','Charts','Gráficos'), events: t('Hitos','Key events','Eventos'),
     layers: t('Capas','Layers','Camadas'), analysis: t('Análisis','Analysis','Análise'),
-    evidence: t('Evidencia','Evidence','Evidência'), about: t('Acerca de','About','Sobre'),
+    evidence: t('Evidencia','Evidence','Evidência'), about: t('Guía','About','Guia'),
   }
 }
 
@@ -1270,8 +1268,7 @@ function PhoneTabs({locale}: {locale:Locale}) {
   const labels = tabLabels(locale)
   const sheet = useCase((s) => s.sheet)
   const go = useCase((s) => s.go)
-  const collection = useCase((s) => s.data?.entry.collection)
-  const research = collection === 'europe' || collection === 'incident'
+  const research = useCase((s) => hasStudy(s.data?.entry))
   const tabs: [string, string][] = [
     ['charts', labels.charts],
     ['events', labels.events],
@@ -1287,7 +1284,7 @@ function PhoneTabs({locale}: {locale:Locale}) {
   return (
     <div className="sheet-tabs fa-ptabs" role="tablist">
       {tabs.map(([id, label]) => (
-        <button key={id} role="tab" aria-selected={sheet === id} className={sheet === id ? 'on' : ''} onClick={() => { go?.({ tool:undefined }, true); set({ sheet: sheet === id ? null : id }) }}>
+        <button key={id} role="tab" aria-selected={sheet === id} className={sheet === id ? 'on' : ''} onClick={() => { go?.({ tool:undefined, tab:sheet === id || id === 'layers' || id === 'charts' || id === 'events' ? undefined : id }, true); set({ sheet: sheet === id ? null : id }) }}>
           {label}
         </button>
       ))}
@@ -1519,28 +1516,28 @@ function Single({ data, phone, engine, locale }: { data: Data; phone: boolean; e
           {prof?.firms?.length ? t('Los puntos son detecciones dentro de la huella final. Su relación con el incendio es incierta.', 'Points show detections within the final outline. Their link to this fire is uncertain.', 'Os pontos são deteções dentro do perímetro final. A ligação ao incêndio é incerta.') :
             prof?.first ? t('La fecha de EFFIS indica cartografía, no ignición.', 'EFFIS dates refer to mapping, not ignition.', 'A data EFFIS indica cartografia, não ignição.') : null}
           {data.scene && t(' Imágenes Sentinel-2 en Capas.', ' Sentinel-2 pair in Layers.', ' Imagens Sentinel-2 em Camadas.')}
-          {e.notes && (!last || !prof?.cover || (prof.naturaPct != null && (prof.naturaPct > 100 || prof.naturaPct < 0))) && <span className="fa-single-src"> {e.notes}</span>}
+          {e.notes && (!last || !prof?.cover || (prof.naturaPct != null && (prof.naturaPct > 100 || prof.naturaPct < 0))) && <span className="fa-single-src"> {recordNote(e,locale)}</span>}
         </p>
         <div className="btnrow">
           {e.sequence && (
-            <a className="btn-red" href={'?case=' + e.sequence} onClick={event => {
+            <a className="btn-red" href={'?case=' + encodeURIComponent(e.sequence) + '&fx=1&lang=' + locale} onClick={event => {
               if (!go || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
               event.preventDefault()
               go({ case: e.sequence, fx: '1', step: undefined, time: undefined, gy: undefined, against: undefined, clock: undefined })
             }}>
-              <Icon name="play" size={11} /> Replay the dated sequence
+              <Icon name="play" size={11} /> {t("Ver los mapas por fecha","Replay the dated sequence","Ver os mapas por data")}
             </a>
           )}
           {e.report && (
             <a className="btn-ghost" href={e.report} target="_blank" rel="noreferrer">
-              Official report ↗
+              {t('Informe oficial','Official report','Relatório oficial')} ↗
             </a>
           )}
           {e.url && <a className="btn-ghost" href={e.url} target="_blank" rel="noreferrer">
             {t('Fuente','Source','Fonte')} ↗
           </a>}
           {phone && (
-            <button className="btn-ghost" onClick={() => set({ sheet: sheet ? null : 'layers' })}>
+            <button className="btn-ghost fa-details" aria-expanded={!!sheet} onClick={() => { go?.({tool:undefined, tab:undefined},true); set({sheet:sheet ? null : 'layers'}) }}>
               {t('Capas y detalles','Layers & details','Camadas e detalhes')}
             </button>
           )}
@@ -1575,10 +1572,18 @@ function ActiveTool({data, engine, go, locale, tool, close}: {
     context={data.context} analysis={study.analysis} profile={data.profile} spectral={data.spectral}
     setLayer={layerFromTool} seek={seekFromTool} />
 }
+function hasStudy(entry?:Entry) {
+  return entry?.collection === 'europe' || entry?.collection === 'incident'
+}
+function recordTab(query?: URLSearchParams, entry?: Entry): Tab {
+  const tab = query?.get('tab')
+  if (tab === 'about' || (hasStudy(entry) && (tab === 'analysis' || tab === 'evidence'))) return tab
+  return 'layers'
+}
 function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
   const layout = useLayout()
   const data = useCase((s) => s.data)
-  const tab = useCase((s) => s.tab)
+  const tab = recordTab(q, data?.entry)
   const sheet = useCase((s) => s.sheet)
   const go = useCase((s) => s.go)
   const [expanded, expand] = useState(false)
@@ -1586,14 +1591,47 @@ function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
   const locale = localeFrom(q)
   const labels = tabLabels(locale)
   const t = translate(locale)
+  // The map and all eight tools share a single return path. Keep the initiating
+  // control for keyboard users even though the scroll pane is remounted.
+  const previous = useRef(tool)
+  const returnTo = useRef<string | null>(null)
+  const caseId = data?.entry.id
+  useEffect(() => { returnTo.current = null; expand(false) }, [caseId])
+  useEffect(() => {
+    if (previous.current === tool) return
+    const last = previous.current
+    previous.current = tool
+    const target = tool
+      ? '.fa-tool-bar .back'
+      : '.fa-shelf [data-id="' + (returnTo.current || last) + '"]'
+    document.querySelector<HTMLElement>(target)?.focus()
+    if (!tool) returnTo.current = null
+  }, [tool])
   const choose = useCallback((next?:ToolId) => {
+    if (next && !tool) returnTo.current = next
     expand(false)
-    if (layout === 'phone') set({sheet:next ? null : 'layers'})
+    if (layout === 'phone') set({sheet:next ? null : tab})
     go?.({tool:next}, true)
-  },[go,layout])
+  },[go,layout,tab,tool])
   const close = useCallback(()=>choose(),[choose])
+  const dismiss = useCallback(() => {
+    go?.({ tool:undefined, tab:undefined },true)
+    set({ sheet:null })
+    expand(false)
+    document.querySelector<HTMLElement>('.fa-ptabs .on,.fa-bottom.single .fa-details')?.focus()
+  }, [go])
+  useEffect(() => {
+    if (!tool && !(layout === 'phone' && sheet)) return
+    function key(e: KeyboardEvent) {
+      if (e.key !== 'Escape' || e.defaultPrevented || useCase.getState().flight) return
+      if ((e.target as HTMLElement)?.closest?.('input,textarea,select,[contenteditable],dialog,[role="combobox"]')) return
+      if (tool) close()
+      else dismiss()
+    }
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [sheet,layout,tool,close,dismiss])
   const setTab = (t: Tab) => {
-    set({ tab: t })
     go?.({ tool:undefined, tab: t === 'layers' ? undefined : t }, true)
   }
   const bar = data && go && <ToolBar {...{go,tool,choose,locale}} />
@@ -1609,24 +1647,28 @@ function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
       ) : sheet === 'events' ? (
         <CaseEvents data={data} locale={locale} flat />
       ) : (
-        <TabBody tab={sheet as Tab} data={data} engine={engine} locale={locale} />
+        <TabBody bar={bar} tab={sheet as Tab} data={data} engine={engine} locale={locale} />
       )
     return (
       <div className={'fa-psheet' + (tool ? ' tool-map' + (expanded?' expanded':'') : '')} role="dialog" aria-label={t('Detalles','Details','Detalhes')}>
         <div className="fa-psheet-h">
           <b>{tool ? data.entry.name : heading}</b>
           {tool ? <button className="fa-sheet-text" aria-expanded={expanded} onClick={()=>expand(!expanded)}>{expanded ? '↙' : '↗'} {expanded?t('Mapa','Map','Mapa'):t('Ampliar','Expand','Expandir')}</button> :
-            !data.dated && <button className="fa-sheet-text" onClick={()=>set({sheet:sheet==='about'?'layers':'about'})}>{sheet==='about'?labels.layers:labels.about}</button>}
-          <button aria-label={t('Cerrar','Close','Fechar')} onClick={() => { if (tool) go?.({tool:undefined},true); set({ sheet: null }) }}>
+            !data.dated && <button className="fa-sheet-text" onClick={()=>{
+              const next = sheet==='about'?'layers':'about'
+              go?.({tab:next==='layers'?undefined:next},true)
+              set({sheet:next})
+            }}>{sheet==='about'?labels.layers:labels.about}</button>}
+          <button aria-label={t('Cerrar','Close','Fechar')} onClick={dismiss}>
             <Icon name="x" size={13} />
           </button>
         </div>
         {tool && bar}
-        <div className="scroll" key={tool ?? sheet}>{!tool && bar}{active ?? body}</div>
+        <div className="scroll" key={tool ?? sheet}>{active ?? body}{!tool && (sheet==='charts' || sheet==='events') && bar}</div>
       </div>
     )
   }
-  const research = !!data && (data.entry.collection === 'europe' || data.entry.collection === 'incident')
+  const research = hasStudy(data?.entry)
   const tabs: [Tab, string][] = [
     ['layers', labels.layers],
     ['analysis', labels.analysis],
@@ -1634,8 +1676,17 @@ function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
     ['about', labels.about],
   ]
   return (
-    <aside className="right fa-right" aria-label="Record details">
-      <div className="tabs" role="tablist">
+    <aside className="right fa-right" aria-label={t('Detalles del incendio','Record details','Detalhes do incêndio')}>
+      <div className="tabs" role="tablist" aria-label={t('Secciones de la ficha','Record sections','Secções da ficha')} onKeyDown={e=>{
+        if (!['ArrowRight','ArrowLeft','Home','End'].includes(e.key)) return
+        const items = Array.from(e.currentTarget.querySelectorAll('button'))
+        const here = items.indexOf(e.target as HTMLButtonElement)
+        if (here < 0) return
+        e.preventDefault()
+        const i = e.key==='Home' ? 0 : e.key==='End' ? items.length-1 : (here + (e.key==='ArrowRight'?1:-1)+items.length)%items.length
+        items[i].focus()
+        items[i].click()
+      }}>
         {tabs
           .filter(([t]) => research || t === 'layers' || t === 'about')
           .map(([t, label]) => (
@@ -1645,40 +1696,34 @@ function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
           ))}
       </div>
       {tool && bar}
-      <div className="scroll" key={tool ?? tab}>{!tool && bar}{active ?? (data ? <TabBody tab={research || tab === 'about' ? tab : 'layers'} data={data} engine={engine} locale={locale} /> : <div className="fa-skel tall" />)}</div>
+      <div className="scroll" key={tool ?? tab}>{active ?? (data ? <TabBody bar={bar} tab={tab} data={data} engine={engine} locale={locale} /> : <div className="fa-skel tall" />)}</div>
     </aside>
   )
 }
 
-function TabBody({ tab, data, engine, locale }: { tab: Tab; data: Data; engine: Engine; locale: Locale }) {
-  if (tab === 'analysis') return <AnalysisTab data={data} />
-  if (tab === 'evidence') return <EvidenceTab data={data} engine={engine} />
-  if (tab === 'about') return <AboutTab data={data} />
-  return <LayersTab data={data} locale={locale} />
-}
-
-function Section({ title, sub, badge, children, act, className }: { title: ReactNode; sub?: ReactNode; badge?: string; children: ReactNode; act?: ReactNode; className?: string }) {
-  return (
-    <section className={'section ' + (className ?? '')}>
-      <div className="section-h">
-        <span>
-          {title}
-          {sub && <small>{sub}</small>}
-        </span>
-        {badge ? <span className={'prov ' + badge.toLowerCase()}>{badge}</span> : act}
-      </div>
-      {children}
-    </section>
-  )
+function TabBody({ tab, data, engine, locale, bar }: { tab: Tab; data: Data; engine: Engine; locale: Locale; bar:ReactNode }) {
+  const relief = useCase(s => tab==='about' && s.layers.terrain.on ? s.exaggeration : null)
+  if (tab === 'layers') return <LayersTab data={data} locale={locale} bar={bar} />
+  const body = tab === 'analysis' ? <AnalysisTab data={data} />
+    : tab === 'evidence' ? <EvidenceTab data={data} engine={engine} /> : <AboutTab data={data} exaggeration={relief} />
+  return <>{body}{bar}</>
 }
 
 /** What the illustrated fire is drawn from, and what it does not show. */
-const FX_NOTE = (d: Data) =>
-  'An artistic rendering on the terrain: char, a glowing outline, flames and embers drawn from ' +
-  (d.dated ? 'the extent mapped at this ' + (d.unit === 'map' ? 'map' : d.unit === 'hour' ? 'hour' : 'burn day') + ', with the glow on its newest edge and fading over the previous ' + (d.unit === 'hour' ? 'few hours' : 'day or so') + '. Later steps are never used.' : 'the mapped perimeter only.') +
-  ' Flame size, flicker, glow and embers are not observations: no intensity, rate or direction of spread, smoke or timing is shown.'
+function fireExplanation(data:Data,locale:Locale) {
+  const t = translate(locale)
+  return (data.dated
+    ? t('El brillo resalta el borde nuevo con los mapas disponibles hasta este paso.',
+        'The glow highlights the newest edge using maps available up to this step.',
+        'O brilho destaca o limite novo com os mapas disponíveis até este passo.')
+    : t('La ilustración sigue el único contorno publicado.', 'The illustration follows the only published outline.', 'A ilustração segue o único contorno publicado.'))
+    + t(' Las llamas y brasas son ilustrativas. No indican intensidad, humo, hora, velocidad ni dirección del fuego.',
+      ' Flames and embers are illustrative. They do not measure intensity, smoke, timing, speed or direction.',
+      ' As chamas e brasas são ilustrativas. Não indicam intensidade, fumo, hora, velocidade ou direção do fogo.')
+}
 
 function LayerRow({ id, label, swatch, available = true, slider = true, note }: { id: LayerKey; label: ReactNode; swatch: string; available?: boolean; slider?: boolean; note?: string }) {
+  const {t}=usePanelText()
   const layer = useCase(s => s.layers[id])
   const finalSurface = useCase(s => s.finalSurface)
   const tint = useCase(s => s.photo ? (s.photoTint ?? 0.05) : null)
@@ -1692,7 +1737,7 @@ function LayerRow({ id, label, swatch, available = true, slider = true, note }: 
       <span>{label}</span>
       {slider ? (
         <>
-          <input type="range" className="rng" min={0} max={1} step={0.05} value={l.opacity} disabled={!on} aria-label={'Opacity'} onChange={(e) => setLayer(id, { opacity: Number(e.target.value) })} />
+          <input type="range" className="rng" min={0} max={1} step={0.05} value={l.opacity} disabled={!on} aria-label={t('Opacidad','Opacity','Opacidade') + (typeof label === 'string'?' · '+label:'')} aria-valuetext={Math.round(l.opacity * 100)+'%'} onChange={(e) => setLayer(id, { opacity: Number(e.target.value) })} />
           <span className="pct">{Math.round(l.opacity * 100)}%</span>
         </>
       ) : (
@@ -1702,8 +1747,14 @@ function LayerRow({ id, label, swatch, available = true, slider = true, note }: 
   )
 }
 
-function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
+function HeatDays({data}:{data:Data}) {
+  const clock=useCase(s=>s.clock)
+  return <Detections data={data} clock={clock} />
+}
+
+function LayersTab({ data, locale, bar }: { data: Data; locale: Locale; bar: ReactNode }) {
   const t = translate(locale)
+  const layersStart = useRef<HTMLButtonElement>(null)
   const passes = useCase(s => s.passFocus)
   const showOnGround = () => set({ sheet:null, flight:false, orbit:false, playing:false })
   const finalSurface = useCase(s => s.finalSurface)
@@ -1721,7 +1772,7 @@ function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
     return ' · ' + (locale === 'en' ? (time ? dmy(iso).slice(0,-5) : dmy(iso)) :
       new Date(iso).toLocaleDateString(locale,{day:'numeric',month:'short',year:time?undefined:'numeric',timeZone:'UTC'}))
   }
-  const research = data.entry.collection === 'europe' || data.entry.collection === 'incident'
+  const research = hasStudy(data.entry)
   // the orthophoto covers Spanish ground only (transparent over Portugal and the other neighbours in its rectangle)
   const spanish = data.entry.country === 'ES' || inSpain(data.entry.lon, data.entry.lat)
   return (
@@ -1746,8 +1797,12 @@ function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
         } : undefined}
         onFile={()=>{ set({sheet:null}); go?.({tool:'dossier'},true) }} />
       <div className="fa-case-access">
+        <button className="btn-sm" onClick={()=>{
+          layersStart.current?.closest('section')?.scrollIntoView({block:'start'})
+          layersStart.current?.focus({preventScroll:true})
+        }}>{t('Ir a las capas','Go to layers','Ir às camadas')} ↓</button>
         {data.entry.incident && <>
-          <a className="btn-sm" href={'?incident=' + encodeURIComponent(data.entry.id)}>
+          <a className="btn-sm" href={'?incident=' + encodeURIComponent(data.entry.id) + (locale==='en'?'':'&lang='+locale)}>
             {shortSeries(data) ? t('Ver vuelo original','Watch recorded flight','Ver voo original') : t('Reconstrucción detallada','Detailed reconstruction','Reconstrução detalhada')}
           </a>
           <small>{shortSeries(data)
@@ -1761,21 +1816,24 @@ function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
           {t('Analizar vídeo local','Analyze local video','Analisar vídeo local')}
         </button>
       </div>
+      {bar}
       {regionalSource(data.entry.id) && <EvidenceComparison key={data.entry.id} entry={data.entry} locale={locale} go={go} />}
       <Section title={t('Capas','Layers','Camadas')} act={
         <span className="seg fa-base" role="group" aria-label={t('Mapa base','Basemap','Mapa base')}>
-          <button className={base === 'satellite' ? 'on' : ''} onClick={() => setBase?.('satellite')}>{t('Satélite','Satellite','Satélite')}</button>
-          <button className={base === 'map' ? 'on' : ''} onClick={() => setBase?.('map')}>{t('Mapa','Map','Mapa')}</button>
+          <button ref={layersStart} aria-pressed={base==='satellite'} className={base === 'satellite' ? 'on' : ''} onClick={() => setBase?.('satellite')}>{t('Satélite','Satellite','Satélite')}</button>
+          <button aria-pressed={base==='map'} className={base === 'map' ? 'on' : ''} onClick={() => setBase?.('map')}>{t('Mapa','Map','Mapa')}</button>
         </span>
       }>
         <label className={'layer' + (terrainOn ? '' : ' off')}>
           <input type="checkbox" className="cb" checked={terrainOn} onChange={(e) => setLayer('terrain', { on: e.target.checked })} />
           <span className="sw" style={{ background: 'linear-gradient(135deg,#8a7a62,#d9cdb5 60%,#6d604c)' }} />
           <span>{t('Relieve','Terrain relief','Relevo')}</span>
-          <input type="range" className="rng" min={1} max={3.5} step={0.1} value={ex} disabled={!terrainOn} aria-label="Vertical exaggeration" onChange={(e) => set({ exaggeration: Number(e.target.value) })} />
+          <input type="range" className="rng" min={1} max={3.5} step={0.1} value={ex} disabled={!terrainOn} aria-label={t('Escala vertical del relieve','Vertical exaggeration','Escala vertical do relevo')} onChange={(e) => set({ exaggeration: Number(e.target.value) })} />
           <span className="pct">{ex.toFixed(1)}×</span>
         </label>
-        <LayerRow id="sat" label={t('Mosaico','Mosaic','Mosaico') + ' · 10 m' + (nearDateLineGap(data.entry.lon, data.entry.lat) ? ' · 2016 / 2020' : ' · 2016')} swatch="linear-gradient(135deg,#5d6b4a,#a49a78 55%,#3f4a37)" available={base === 'satellite'} note="Sentinel-2 reference imagery from EOX 2016. ESA WorldCover 2020 fills white gaps near the Chukotka date line. Dates are independent of the fire." />
+        <LayerRow id="sat" label={t('Mosaico','Mosaic','Mosaico') + ' · 10 m' + (nearDateLineGap(data.entry.lon, data.entry.lat) ? ' · 2016 / 2020' : ' · 2016')} swatch="linear-gradient(135deg,#5d6b4a,#a49a78 55%,#3f4a37)" available={base === 'satellite'} note={t('Fondo de referencia de Sentinel-2 de 2016. En Chukotka se completan los huecos con ESA WorldCover 2020. La fecha es independiente del incendio.',
+            'Sentinel-2 reference imagery from EOX 2016. ESA WorldCover 2020 fills gaps near the Chukotka date line. Dates are independent of the fire.',
+            'Fundo de referência Sentinel-2 de 2016. Em Chukotka o ESA WorldCover 2020 preenche as lacunas. A data é independente do incêndio.')} />
         {base === 'satellite' && !spanish && !orthoRegionFor(data.entry) && data.frame[2]-data.frame[0] < .02 &&
           <p className="fa-foot">{t('El fondo disponible tiene píxeles de 10 m. Acercar amplía la imagen sin añadir detalle.',
             'The available imagery has 10 m pixels. Zooming in enlarges the image without adding detail.',
@@ -1786,7 +1844,9 @@ function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
             label={t('Ortofoto PNOA','Orthophoto PNOA','Ortofoto PNOA')}
             swatch="linear-gradient(135deg,#7d7a55,#c9bf98 50%,#5b6440)"
             available={base === 'satellite'}
-            note="Spanish national orthophoto (IGN, latest coverage, up to 15 cm) from zoom 11. Its date is not the date of the fire. If IGN does not answer, the 2016 mosaic stays."
+            note={t('Última fotografía aérea del IGN, hasta 15 cm por píxel desde el zoom 11. Su fecha puede ser distinta a la del incendio. Si no carga se mantiene el fondo de 2016.',
+              'Latest IGN aerial photo, up to 15 cm per pixel from zoom 11. Its date can differ from the fire. The 2016 mosaic stays if it fails to load.',
+              'Última fotografia aérea do IGN, até 15 cm por píxel a partir do zoom 11. Pode ter outra data. Em caso de falha mantém-se o fundo de 2016.')}
           />
         )}
         <RegionalOrthoControl locale={locale} entry={data.entry} />
@@ -1797,7 +1857,7 @@ function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
             label={(scene?.relation === 'reference' && !data.scene?.before ? t('Referencia','Reference','Referência') : t('Antes','Before','Antes')) + imageDate(data.scene?.before?.time,scene?.date)}
             swatch="linear-gradient(135deg,#55613f,#9a906c 60%,#46503a)"
             available={!!images.surface}
-            note={images.surface ? 'Real Sentinel-2 scene of this area, draped on the terrain' : 'No dated scene published for this record yet'}
+            note={images.surface ? t('Imagen Sentinel-2 sobre el relieve','Sentinel-2 image on the terrain','Imagem Sentinel-2 sobre o relevo') : t('Sin imagen con fecha','No dated image published','Sem imagem datada')}
           />
         )}
         {(research || !!data.scene?.after) && (
@@ -1817,12 +1877,12 @@ function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
             id="fx"
             label={t('Fuego ilustrado','Fire illustration','Fogo ilustrado')}
             swatch="radial-gradient(circle at 50% 70%,#fff1c2 0 12%,#ffab3a 30%,#e2481a 55%,#2a1812 75%)"
-            note={FX_NOTE(data)}
+            note={fireExplanation(data,locale)}
           />
         )}
-        {(data.hotspots.length > 0 || data.profile?.firms?.length || research) ? <LayerRow id="fire" label={t('Detecciones satelitales','Satellite detections','Deteções por satélite')}  swatch="radial-gradient(circle,#fff3b0 0 20%,#ffb02e 35%,#e0461c 60%,#2a1a12 62%)" slider={false} available={!!(data.hotspots.length || data.profile?.firms?.length)} note={data.dated ? "NASA FIRMS active fire detections, shown only once their acquisition time is reached" : "NASA FIRMS observations inside the final outline. Attribution is uncertain."} /> : null}
+        {(data.hotspots.length > 0 || data.profile?.firms?.length || research) ? <LayerRow id="fire" label={t('Detecciones satelitales','Satellite detections','Deteções por satélite')}  swatch="radial-gradient(circle,#fff3b0 0 20%,#ffb02e 35%,#e0461c 60%,#2a1a12 62%)" slider={false} available={!!(data.hotspots.length || data.profile?.firms?.length)} note={data.dated ? t('Cada punto aparece cuando pasa el satélite de NASA FIRMS.','NASA FIRMS points appear at the satellite pass time.','Os pontos do NASA FIRMS aparecem à passagem do satélite.') : t('El calor dentro del perímetro puede tener otro origen.','Heat inside the outline may have other sources.','O calor dentro do perímetro pode ter outra origem.')} /> : null}
         {research && <LayerRow id="land" label={t('Cobertura del suelo 2021','Land cover 2021','Ocupação do solo 2021')}  swatch="conic-gradient(#006400 0 30%,#ffbb22 0 55%,#ffff4c 0 75%,#f096ff 0)" available={!!images.land} />}
-        {research && <LayerRow id="dnbr" label={t('Cambio dNBR','dNBR change','Variação dNBR')}  swatch={'linear-gradient(90deg,' + DNBR.map((d) => d[1]).join(',') + ')'} available={!!images.dnbr} note="Post-event spectral change between the two Sentinel-2 scenes. Not a burn-severity map." />}
+        {research && <LayerRow id="dnbr" label={t('Cambio dNBR','dNBR change','Variação dNBR')}  swatch={'linear-gradient(90deg,' + DNBR.map((d) => d[1]).join(',') + ')'} available={!!images.dnbr} note={t('El dNBR compara dos imágenes Sentinel-2. Por sí solo no mide el daño.', 'dNBR compares two Sentinel-2 images. It cannot establish burn severity on its own.', 'O dNBR compara duas imagens Sentinel-2. Por si só não mede os danos.')} />}
         {data.undated && <LayerRow id="undated" label={t('Sin fecha','Unknown timing','Sem data') + ' · ' + haShort(data.undated.ha,locale)} swatch="#62cce4" slider={false} />}
         {data.undatedCells && (
           <LayerRow
@@ -1830,7 +1890,7 @@ function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
             label={t('Sin fecha de quema','No burn date','Sem data de queima') + ' · ≈' + haShort(data.undatedCells.ha,locale)}
             swatch="#62cce4"
             slider={false}
-            note={n(data.undatedCells.unobserved) + ' cells without a compatible MODIS date and ' + n(data.undatedCells.conflicting) + ' with conflicting dates: kept outside the chronology'}
+            note={n(data.undatedCells.unobserved) + t(' sin fecha compatible de MODIS y ', ' cells without a compatible MODIS date and ', ' sem data compatível do MODIS e ') + n(data.undatedCells.conflicting) + t(' con fechas contradictorias. Se excluyen de la cronología.', ' with conflicting dates, outside the timeline.', ' com datas contraditórias. Excluem-se da cronologia.')}
           />
         )}
         {data.steps.some((s) => s.missing?.length) && <LayerRow id="missing" label={t('Fuera de la imagen','Not seen by the image','Fora da imagem')} swatch="repeating-linear-gradient(45deg,#f2eede 0 2px,transparent 2px 6px),#8b8475" slider={false} />}
@@ -1841,237 +1901,20 @@ function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
       {data.entry.collection === 'effis' && <EffisCard data={data} />}
       {data.scene && <SceneCard data={data} scene={data.scene} />}
       {data.entry.collection === 'world' && data.entry.dateQA !== undefined && <DateQuality data={data} qa={data.entry.dateQA} />}
-      {!!data.signals?.length && <Detections data={data} />}
+      {!!data.signals?.length && <HeatDays data={data} />}
       {data.entry.collection === 'world' && <DailySeries data={data} />}
       {data.dated && data.context?.weather && <Weather data={data} />}
       {data.dated && !data.order && <Spread data={data} />}
       {data.entry.start
-        ? <SceneFinder key={data.entry.id} entry={data.entry} />
-        : <p className="fa-muted">A dated image search needs at least a reliable year. This archive record is undated.</p>}
+        ? <SceneFinder locale={locale} key={data.entry.id} entry={data.entry} />
+        : <p className="fa-muted">{t('Sin un año conocido no se pueden buscar imágenes de este incendio.', 'An image search needs a year. This record is undated.', 'Sem um ano conhecido não é possível procurar imagens deste incêndio.')}</p>}
     </>
-  )
-}
-
-const PLATFORMS: [number, string][] = [
-  [1, 'Terra'],
-  [2, 'Aqua'],
-  [4, 'Suomi NPP'],
-  [8, 'NOAA-20'],
-]
-const mins = (m: number) => pad2(Math.floor(m / 60)) + ':' + pad2(m % 60)
-/** FIRMS days inside a GlobFire perimeter: an independent record, shown only up to the cursor day. */
-function Detections({ data }: { data: Data }) {
-  const clock = useCase((s) => s.clock)
-  const rows = data.signals ?? []
-  const t0 = Date.parse(data.entry.start.slice(0, 10) + 'T00:00:00Z')
-  const shown = rows.filter(([d, , first]) => t0 + d * 24 * H + first * 60000 <= clock)
-  const later = rows.length - shown.length
-  return (
-    <Section title="FIRMS inside the perimeter" sub="(by UTC day)" badge="EXTERNAL">
-      {shown.length ? (
-        <div className="fa-table" tabIndex={0}>
-          <table>
-            <thead>
-              <tr>
-                <th>Day</th>
-                <th>Detections</th>
-                <th>First–last</th>
-                <th>Peak MW</th>
-                <th>Sats</th>
-              </tr>
-            </thead>
-            <tbody>
-              {shown.map(([d, mask, first, last, count, peak]) => (
-                <tr key={d}>
-                  <td>{day(t0 + d * 24 * H)}</td>
-                  <td>{n(count)}</td>
-                  <td>{mins(first) + (last !== first ? '–' + mins(last) : '')}</td>
-                  <td>{peak == null ? '—' : peak === 0 ? '<0.5' : n(peak)}</td>
-                  <td title={PLATFORMS.filter(([b]) => mask & b).map(([, name]) => name).join(', ')}>{PLATFORMS.filter(([b]) => mask & b).length}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      ) : (
-        <p className="fa-muted">No detection inside the perimeter before the cursor.</p>
-      )}
-      <p className="fa-muted fa-foot">
-        {later ? later + ' later day' + (later > 1 ? 's' : '') + ' appear as the cursor reaches them. ' : ''}First and last detections are timed to the minute; they do not time
-        the mapped burn. Peak is the strongest single detection of the day (no time), not total power; 0 MW after rounding can be below 0.5 MW. Sensors differ in resolution and
-        sensitivity, and detections of every confidence level, low included, are counted.
-      </p>
-    </Section>
-  )
-}
-
-// ---------------------------------------------------------------- EFFIS profile, Sentinel-2 pair, GlobFire date quality
-const EFFIS_EXPORT = 'https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-effis-export-v1'
-const EFFIS_EXPORT_DL = 'https://github.com/aleetreny/fireline-atlas/releases/download/atlas-effis-export-v1/'
-/** records with a ready worked-case ZIP in the export release */
-const EFFIS_ZIPS = new Set(['281119'])
-const hhmm = (v: number) => pad2(Math.floor(v / 100)) + ':' + pad2(v % 100)
-/** '2025-09-10 12:27:00' → '10 Sep 2025 · 12:27' (as published, no time zone) */
-// Preserve EFFIS midnight source stamps in the detailed record. They may be date-only.
-const isMidnight = (t: string) => t.length === 10 || /^[T ]00:00(?::00(?:\.0+)?)?Z?$/.test(t.slice(10))
-const published = (t: string | null, brief = false, locale = 'en') => (t ? (locale === 'en' ? dmy(t) : when(t.slice(0,10),locale)) + (t.length > 10 && !(brief && isMidnight(t)) ? ' · ' + t.slice(11, 16) : '') : '—')
-const metres = (m: number | null) => (m == null ? '—' : m < 1000 ? num(m) + ' m' : num(m / 1000, m < 10000 ? 2 : 1) + ' km')
-function saveJson(name: string, value: unknown) {
-  const a = document.createElement('a')
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2) + '\n'], { type: 'application/json' }))
-  a.download = name
-  a.click()
-  setTimeout(() => URL.revokeObjectURL(a.href), 2000)
-}
-
-function FirmsTable({ rows, label }: { rows: EffisProfile['firms'] & object; label: string }) {
-  return (
-    <div className="fa-table" role="region" tabIndex={0} aria-label={label}>
-      <table>
-        <thead>
-          <tr>
-            <th>UTC day</th>
-            <th>Detections</th>
-            <th>First–last UTC</th>
-            <th>Peak MW</th>
-            <th>Satellites</th>
-          </tr>
-        </thead>
-        <tbody>
-          {rows.map(([d, count, first, last, sats, peak]) => (
-            <tr key={d}>
-              <td>{dmy(d)}</td>
-              <td>{n(count)}</td>
-              <td>{hhmm(first) + (last !== first ? '–' + hhmm(last) : '')}</td>
-              <td>{peak == null ? '—' : num(peak, peak < 10 ? 1 : 0)}</td>
-              <td title={sats}>{firmsSats(sats).join(', ')}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-    </div>
-  )
-}
-
-/** Everything EFFIS publishes about one burn scar, beside what the atlas measures on its geometry. */
-function EffisCard({ data }: { data: Data }) {
-  const e = data.entry
-  const p = data.profile
-  if (!p)
-    return (
-      <Section title="EFFIS profile" badge="SOURCE">
-        <p className="fa-muted">EFFIS profile unavailable in this view.</p>
-      </Section>
-    )
-  const firstDay = p.first?.slice(0, 10) ?? ''
-  const prior = p.firms?.filter(([d]) => firstDay && d < firstDay) ?? []
-  const during = p.firms?.filter(([d]) => !firstDay || d >= firstDay) ?? []
-  const sum = (r: typeof prior) => r.reduce((t, x) => t + x[1], 0)
-  const name = 'effis-' + p.id
-  const csv = () =>
-    downloadCsv(
-      name + '-firms.csv',
-      ['effis_id', 'utc_day', 'window', 'detections', 'first_utc', 'last_utc', 'satellite_codes', 'satellites', 'peak_frp_mw'],
-      (p.firms ?? []).map(([d, c, f, l, sats, peak]) => [p.id, d, firstDay && d < firstDay ? 'before_first_mapping' : 'from_first_mapping', c, hhmm(f), hhmm(l), sats, firmsSats(sats).join('|'), peak]),
-    )
-  const order = (p.cover ?? []).map((v, i) => [v, i] as const).filter(([v]) => v > 0).sort((a, b) => b[0] - a[0])
-  return (
-    <Section
-      title="EFFIS profile"
-      sub={p.category ? '(' + p.category + ')' : undefined}
-      className="fa-effis"
-      act={
-        <span className="fa-effis-dl">
-          <button className="btn-sm" aria-label="Download the EFFIS profile as JSON" onClick={() => saveJson(name + '-profile.json', { ...p, effisRoundedHa: e.ha, source: e.source, credit: e.credit, license: e.license })}>
-            <Icon name="download" size={11} /> JSON
-          </button>
-          <button className="btn-sm" aria-label="Download the FIRMS days as CSV" disabled={!p.firms?.length} onClick={csv}>
-            <Icon name="download" size={11} /> CSV
-          </button>
-        </span>
-      }
-    >
-      <dl className="kv">
-        <dt>Area of the geometry</dt>
-        <dd>
-          <b>{p.areaHa != null ? num(p.areaHa, p.areaHa < 10 ? 2 : p.areaHa < 100 ? 1 : 0) + ' ha' : '—'}</b> · EPSG:3035
-        </dd>
-        <dt>EFFIS area</dt>
-        <dd>{e.ha ? n(e.ha) + ' ha, rounded by EFFIS' : 'rounded to 0 ha by EFFIS'}</dd>
-        <dt>Perimeter</dt>
-        <dd>{metres(p.perimeterM)} · geodesic</dd>
-        <dt>Parts</dt>
-        <dd>{p.components == null ? '—' : p.components === 1 ? '1 polygon' : n(p.components) + ' separate polygons'}</dd>
-        <dt>First mapping</dt>
-        <dd>{published(p.first)}</dd>
-        <dt>Last mapping</dt>
-        <dd>{p.last && p.last !== p.first ? published(p.last) : published(p.last) + ' · single mapping'}</dd>
-        <dt>Record updated</dt>
-        <dd>{published(p.updated)}</dd>
-        {p.naturaPct != null && (
-          <>
-            <dt>Natura 2000</dt>
-            <dd>{num(p.naturaPct, 1)}% of the area</dd>
-          </>
-        )}
-      </dl>
-      <p className="fa-foot">
-        Mapping and update times are published without a time zone. They say when the scar was mapped from satellite imagery, not when the fire started or was put out. Only the
-        published outlines are shown. No spread is interpolated.
-      </p>
-      <h4 className="fa-h4">Land cover inside the perimeter</h4>
-      {p.cover ? (
-        <div className="fa-cover" role="list" aria-label="Land cover shares">
-          {order.map(([v, i]) => (
-            <div key={i} className="fa-cover-row" role="listitem">
-              <span className="fa-cover-l">{EFFIS_COVER[i]}</span>
-              <span className="fa-cover-bar">
-                <i style={{ width: Math.max(1, v) + '%' }} />
-              </span>
-              <span className="fa-cover-v">{num(v, v < 10 ? 1 : 0)}%</span>
-            </div>
-          ))}
-          {!order.length && <p className="fa-muted">All nine classes are 0% in the source.</p>}
-        </div>
-      ) : (
-        <p className="fa-muted">No land-cover shares published for this record.</p>
-      )}
-      <h4 className="fa-h4">FIRMS inside the final perimeter</h4>
-      {p.firms == null ? (
-        <p className="fa-muted fa-firms-none">No FIRMS coverage for this record: detections were not checked.</p>
-      ) : !p.firms.length ? (
-        <p className="fa-muted fa-firms-zero">No FIRMS detection inside the final perimeter, from 7 days before the first mapping to the last one.</p>
-      ) : (
-        <>
-          <p className="fa-sub">7 days before the first mapping · {n(sum(prior))} detection{sum(prior) === 1 ? '' : 's'}</p>
-          {prior.length ? <FirmsTable rows={prior} label="FIRMS before the first mapping" /> : <p className="fa-muted">None.</p>}
-          <p className="fa-sub">From the first mapping day · {n(sum(during))} detection{sum(during) === 1 ? '' : 's'}</p>
-          {during.length ? <FirmsTable rows={during} label="FIRMS from the first mapping" /> : <p className="fa-muted">None.</p>}
-        </>
-      )}
-      <p className="fa-foot">
-        NASA FIRMS pixel centres that fall inside the final EFFIS perimeter, by UTC day. They are not attributed to this fire and do not time its spread.
-      </p>
-      <p className="fa-foot fa-effis-export">
-        <a href={EFFIS_EXPORT} target="_blank" rel="noreferrer">
-          Complete EFFIS scientific export ↗
-        </a>
-        {EFFIS_ZIPS.has(p.id) && (
-          <>
-            {' '}
-            ·{' '}
-            <a href={EFFIS_EXPORT_DL + 'effis-' + p.id + '.zip'} rel="noreferrer">
-              effis-{p.id}.zip ↗
-            </a>
-          </>
-        )}
-      </p>
-    </Section>
   )
 }
 
 /** A dated Sentinel-2 pair prepared for this record, with ERA5 on the mapping day. */
 function SceneCard({ data, scene }: { data: Data; scene: EffisScene }) {
+  const { t, locale, num } = usePanelText()
   const layers = useCase((s) => s.layers)
   // one scene at a time; pressing the shown one again returns to the terrain and the background photo
   const show = (k: 'surface' | 'after') => {
@@ -2097,35 +1940,35 @@ function SceneCard({ data, scene }: { data: Data; scene: EffisScene }) {
           {dmy(s.time)} · {s.time.slice(11, 16)} UTC
         </span>
         <small>
-          {s.item} · {Math.round(s.usableShare * 100)}% usable
+          {s.item} · {Math.round(s.usableShare * 100)}{t('% útil', '% usable', '% útil')}
         </small>
       </button>
     )
   }
   return (
-    <Section title="Sentinel-2 before and after" sub="(dated scenes)" badge="EXTERNAL" className="fa-scene">
+    <Section title={t('Antes y después · Sentinel-2', 'Sentinel-2 before and after', 'Antes e depois · Sentinel-2')} sub={t('(imágenes con fecha)', '(dated scenes)', '(imagens com data)')} badge="EXTERNAL" className="fa-scene">
       <div className="fa-scene-pair">
-        {img('before', 'Before')}
-        {img('after', 'After')}
+        {img('before', t('Antes', 'Before', 'Antes'))}
+        {img('after', t('Después', 'After', 'Depois'))}
       </div>
       <p className="fa-foot">
-        Press a scene to drape it on the terrain (10 m), again to hide it. Only these two scenes are dated to this fire. The background mosaic (2016) and the PNOA orthophoto (latest coverage) are not. {scene.credit}
+        {t('Pulsa una imagen para verla sobre el terreno a 10 m por píxel. Pulsa de nuevo para ocultarla. El fondo de 2016 y la ortofoto PNOA corresponden a otras fechas.', 'Press a scene to drape it on the terrain (10 m), again to hide it. Only these two scenes are dated to this fire. The background mosaic (2016) and the PNOA orthophoto (latest coverage) are not.', 'Selecione uma imagem para a ver no terreno a 10 m por píxel. Volte a selecionar para ocultar. O fundo de 2016 e a ortofoto PNOA têm outras datas.')} {scene.credit}
       </p>
       {w && Number.isFinite(t0) && (
         <>
           <h4 className="fa-h4">
-            ERA5 on {dmy(w.start)} <small>(UTC, grid {w.lat.toFixed(2)}°, {w.lon.toFixed(2)}°)</small>
+            ERA5 · {when(w.start.slice(0,10),locale)} <small>(UTC, {t('celda','grid','célula')} {w.lat.toFixed(2)}°, {w.lon.toFixed(2)}°)</small>
           </h4>
           <div className="fa-table fa-scene-wx">
             <table>
               <thead>
                 <tr>
                   <th>UTC</th>
-                  <th title="Air temperature at 2 m">°C</th>
-                  <th title="Relative humidity">RH %</th>
-                  <th title="Wind speed at 10 m">km/h</th>
-                  <th title="Wind direction (from)">From</th>
-                  <th title="Precipitation">mm</th>
+                  <th title={t('Temperatura del aire a 2 m', 'Air temperature at 2 m', 'Temperatura do ar a 2 m')}>°C</th>
+                  <th title={t('Humedad relativa', 'Relative humidity', 'Humidade relativa')}>{t('HR %', 'RH %', 'HR %')}</th>
+                  <th title={t('Viento a 10 m', 'Wind speed at 10 m', 'Vento a 10 m')}>km/h</th>
+                  <th title={t('Dirección de procedencia del viento', 'Wind direction (from)', 'Direção de origem do vento')}>{t('Desde', 'From', 'De')}</th>
+                  <th title={t('Precipitación', 'Precipitation', 'Precipitação')}>mm</th>
                 </tr>
               </thead>
               <tbody>
@@ -2146,9 +1989,9 @@ function SceneCard({ data, scene }: { data: Data; scene: EffisScene }) {
             </table>
           </div>
           <p className="fa-foot">
-            {mapped ? 'EFFIS mapped the scar at ' + mapped.slice(11, 16) + ' (time zone not published). ' : ''}
+            {mapped ? t('EFFIS cartografió el área quemada a las', 'EFFIS mapped the scar at', 'O EFFIS mapeou a área ardida às') + ' ' + mapped.slice(11, 16) + ' ' + t('(sin zona horaria publicada).', '(time zone not published).', '(sem fuso horário publicado).') + ' ' : ''}
             <a href={w.url} target="_blank" rel="noreferrer">
-              Open-Meteo ERA5 request ↗
+              {t('Consultar ERA5 en Open-Meteo ↗', 'Open-Meteo ERA5 request ↗', 'Consultar ERA5 no Open-Meteo ↗')}
             </a>{' '}
             ·{' '}
             <button className="btn-link" onClick={() => downloadCsv('effis-' + scene.id + '-era5.csv', ['utc', ...f], w.rows.map((r, i) => [new Date(t0 + i * H).toISOString().slice(0, 16) + 'Z', ...r]))}>
@@ -2162,150 +2005,71 @@ function SceneCard({ data, scene }: { data: Data; scene: EffisScene }) {
 }
 
 /** GlobFire: how uncertain the MODIS burn dates of this event are. */
-function DateQuality({ data, qa }: { data: Data; qa: DateQA | null }) {
-  const dated = data.entry.chronicle ? data.entry.chronicle.d.reduce((t, v) => t + (v < 254 ? 1 : 0), 0) : 0
-  const share = (v: number) => (dated ? ' (' + num((100 * v) / dated, v && (100 * v) / dated < 1 ? 1 : 0) + '% of ' + n(dated) + ' dated cells)' : '')
-  const d = (v: number) => num(v, v % 1 ? 1 : 0) + ' day' + (v === 1 ? '' : 's')
-  return (
-    <Section title="Date uncertainty" sub="(MCD64A1 per cell)" badge="DERIVED" className="fa-dateqa">
-      {qa ? (
-        <>
-          <dl className="kv">
-            <dt>Median</dt>
-            <dd>
-              <b>± {d(qa.median)}</b>
-            </dd>
-            <dt>95th percentile</dt>
-            <dd>{d(qa.p95)}</dd>
-            <dt>Maximum</dt>
-            <dd>{d(qa.max)}</dd>
-            <dt>Relabelled</dt>
-            <dd>
-              {n(qa.relabeled)} cell{qa.relabeled === 1 ? '' : 's'}
-              {share(qa.relabeled)}
-            </dd>
-            <dt>Short period</dt>
-            <dd>
-              {n(qa.shortened)} cell{qa.shortened === 1 ? '' : 's'}
-              {share(qa.shortened)}
-            </dd>
-          </dl>
-          <p className="fa-foot">
-            Uncertainty of each uniquely dated cell from the MODIS observation gaps around its burn date. Relabelled cells took their date from their context; short-period
-            cells had their mapping period shortened. Both can apply to one cell. These describe gaps in a satellite product, not calibrated intervals for the event.
-          </p>
-        </>
-      ) : (
-        <p className="fa-muted">No cell of this event has a unique MODIS burn date, so no uncertainty can be given.</p>
-      )}
-    </Section>
-  )
-}
-
-/** GlobFire: every UTC day of the window as one CSV row, from the burn days and FIRMS days already loaded. */
-function DailySeries({ data }: { data: Data }) {
-  const series = useMemo(() => dailySeries(data.entry), [data.entry])
-  if (!series) return null
-  const zip = workedCase(data.entry)
-  const missing = [!series.cells && 'cell burn days', !series.detections && 'FIRMS days'].filter(Boolean)
-  return (
-    <Section
-      title="Daily series"
-      sub={'(' + n(series.days) + ' UTC day' + (series.days > 1 ? 's' : '') + ')'}
-      act={
-        <button className="btn-sm" aria-label="Download the daily series as CSV" onClick={() => downloadCsv(series.name, series.header, series.rows)}>
-          <Icon name="download" size={11} /> CSV
-        </button>
-      }
-    >
-      <p className="fa-muted">Dated cells, running share and FIRMS detections for every day of the window, empty days included. Blank fields mark missing evidence.</p>
-      {missing.length > 0 && <p className="fa-foot">No {missing.join(' or ')} published for this event: those columns are blank.</p>}
-      <p className="fa-foot">
-        <a href={EDITION_URL} target="_blank" rel="noreferrer">
-          Scientific edition ↗
-        </a>{' '}
-        ·{' '}
-        <a href={METHODS_URL} target="_blank" rel="noreferrer">
-          Methods ↗
-        </a>
-        {zip && (
-          <>
-            {' '}
-            ·{' '}
-            <a href={zip} rel="noreferrer">
-              Worked case ZIP ↗
-            </a>
-          </>
-        )}
-      </p>
-    </Section>
-  )
-}
-
 function Overview({ data }: { data: Data }) {
+  const { t, locale, num, n, area } = usePanelText()
   const e = data.entry
   const k = useCase((s) => s.k)
   const step = k >= 0 ? data.steps[k] : undefined
   const a = k >= 0 ? data.analysis?.steps[k] : undefined
   const unknown = data.undated?.ha
   return (
-    <Section title="Overview" >
+    <Section title={t('Resumen', 'Overview', 'Resumo')} >
       <dl className="kv">
-        <dt>Record</dt>
+        <dt>{t('Registro', 'Record', 'Registo')}</dt>
         <dd>{e.name}</dd>
-        <dt>Location</dt>
+        <dt>{t('Ubicación', 'Location', 'Localização')}</dt>
         <dd>
-          {e.collection === 'spain' ? 'Spain · ' : e.country ? country(e.country) + ' · ' : ''}{e.lat.toFixed(3)}°, {e.lon.toFixed(3)}°
+          {e.collection === 'spain' ? t('España ·', 'Spain ·', 'Espanha ·') + ' ' : e.country ? country(e.country,locale) + ' · ' : ''}{e.lat.toFixed(3)}°, {e.lon.toFixed(3)}°
         </dd>
-        <dt>Source</dt>
+        <dt>{t('Fuente', 'Source', 'Fonte')}</dt>
         <dd>{e.source}</dd>
         {data.dated ? (
           <>
-            <dt>{data.unit === 'hour' ? 'Hours' : data.unit === 'day' ? 'Burn days' : 'Maps'}</dt>
+            <dt>{data.unit === 'hour' ? t('Horas', 'Hours', 'Horas') : data.unit === 'day' ? t('Días con quema', 'Burn days', 'Dias com queima') : t('Mapas', 'Maps', 'Mapas')}</dt>
             <dd>
-              {data.unit === 'day' ? dayWindow(data.times,'en') : <>{n(data.steps.length)} {data.unit === 'hour' ? 'hourly extents' : 'dated'} · {duration((data.times[data.times.length - 1] - data.times[0]) / H)}</>}
+              {data.unit === 'day' ? dayWindow(data.times,locale) : <>{n(data.steps.length)} {data.unit === 'hour' ? t('mapas horarios', 'hourly extents', 'mapas horários') : t('con fecha', 'dated', 'com data')} · {duration((data.times[data.times.length - 1] - data.times[0]) / H,locale)}</>}
             </dd>
-            <dt>At cursor</dt>
-            <dd>{step ? <b>{areaOf(data, step.ha)}</b> : 'before the first ' + extentWord(data)}{step && a?.perimeterKm != null ? ' · ' + num(a.perimeterKm, 1) + ' km edge' : ''}</dd>
-            <dt>{data.unit === 'day' ? 'Recorded' : 'Final ' + (data.unit === 'hour' ? 'extent' : 'map')}</dt>
-            <dd>{data.unit === 'day' ? area(e.ha) + ' · final event' : area(data.steps[data.steps.length - 1].ha)}</dd>
+            <dt>{t('En la selección', 'At cursor', 'Na seleção')}</dt>
+            <dd>{step ? <b>{(data.approx ? '≈ ' : '') + area(step.ha)}</b> : t('Antes del primer mapa','before the first ' + extentWord(data),'Antes do primeiro mapa')}{step && a?.perimeterKm != null ? ' · ' + num(a.perimeterKm, 1) + ' ' + t('km de borde', 'km edge', 'km de contorno') : ''}</dd>
+            <dt>{data.unit === 'day' ? t('Registrada', 'Recorded', 'Registada') : t('Último mapa', 'Final ' + (data.unit === 'hour' ? 'extent' : 'map'), 'Último mapa')}</dt>
+            <dd>{data.unit === 'day' ? area(e.ha) + ' ' + t('· registro final', '· final event', '· registo final') : area(data.steps[data.steps.length - 1].ha)}</dd>
             {data.undatedCells && (
               <>
-                <dt>No burn date</dt>
-                <dd>≈ {area(data.undatedCells.ha)} outside the chronology</dd>
+                <dt>{t('Sin fecha', 'No burn date', 'Sem data')}</dt>
+                <dd>≈ {area(data.undatedCells.ha)} {t('fuera de la cronología', 'outside the chronology', 'fora da cronologia')}</dd>
               </>
             )}
           </>
         ) : (
           <>
-            <dt>Area</dt>
+            <dt>{t('Superficie', 'Area', 'Área')}</dt>
             <dd>{area(e.ha)}</dd>
-            <dt>Dates</dt>
-            <dd>{range(e)}</dd>
+            <dt>{t('Fechas', 'Dates', 'Datas')}</dt>
+            <dd>{range(e,locale)}</dd>
           </>
         )}
         {e.reportedHa ? (
           <>
-            <dt>Reported</dt>
+            <dt>{t('Declarada', 'Reported', 'Declarada')}</dt>
             <dd>{area(e.reportedHa)}</dd>
           </>
         ) : null}
         {unknown ? (
           <>
-            <dt>Unknown timing</dt>
-            <dd>{area(unknown)} excluded from the timeline</dd>
+            <dt>{t('Sin fecha', 'Unknown timing', 'Sem data')}</dt>
+            <dd>{area(unknown)} {t('fuera de la cronología', 'excluded from the timeline', 'fora da cronologia')}</dd>
           </>
         ) : null}
         {e.quality && (
           <>
-            <dt>Quality</dt>
-            <dd>{e.quality}</dd>
+            <dt>{t('Calidad', 'Quality', 'Qualidade')}</dt>
+            <dd>{e.effisLand ? t('Las fechas corresponden a los mapas. El registro puede incluir quemas prescritas.', e.quality, 'As datas referem-se aos mapas. O registo pode incluir queimas prescritas.') : e.quality}</dd>
           </>
         )}
         {step?.source && (
           <>
-            <dt>This map</dt>
-            <dd>{step.source}{step.seen != null ? ' · ' + Math.round(step.seen * 100) + '% of the area seen' : ''}</dd>
+            <dt>{t('Este mapa', 'This map', 'Este mapa')}</dt>
+            <dd>{step.source}{step.seen != null ? ' · ' + Math.round(step.seen * 100) + t('% del área visible', '% of the area seen', '% da área visível') : ''}</dd>
           </>
         )}
         <dt>ID</dt>
@@ -2316,6 +2080,7 @@ function Overview({ data }: { data: Data }) {
 }
 
 function Weather({ data }: { data: Data }) {
+  const { t, num } = usePanelText()
   const clock = useCase((s) => s.clock)
   const w = weatherAt(data.context, clock)
   if (!data.context?.weather) return null
@@ -2331,29 +2096,30 @@ function Weather({ data }: { data: Data }) {
     </div>
   )
   return (
-    <Section title="Weather" sub={w ? '(ERA5 · ' + hm(w.time) + ' UTC)' : '(ERA5)'} badge="EXTERNAL">
+    <Section title={t('Tiempo atmosférico', 'Weather', 'Condições meteorológicas')} sub={w ? '(ERA5 · ' + hm(w.time) + ' UTC)' : '(ERA5)'} badge="EXTERNAL">
       {w ? (
         <div className="metrics">
-          {m('smoke', 'Wind', num(w.wind, 1), 'km/h')}
-          {m('target', 'From', w.dir != null ? compass(w.dir) + ' ' + Math.round(w.dir) + '°' : '—', '')}
-          {m('flame', 'Temp', num(w.temp, 1), '°C')}
-          {m('tri', 'Humidity', num(w.rh), '%')}
-          {m('chart', 'Rain', num(w.rain, 1), 'mm')}
-          {m('pin', 'Grid cell', data.context.weather.lat.toFixed(1) + ', ' + data.context.weather.lon.toFixed(1), '')}
+          {m('smoke', t('Viento', 'Wind', 'Vento'), num(w.wind, 1), 'km/h')}
+          {m('target', t('Desde', 'From', 'De'), w.dir != null ? compass(w.dir) + ' ' + Math.round(w.dir) + '°' : '—', '')}
+          {m('flame', t('Temperatura', 'Temp', 'Temperatura'), num(w.temp, 1), '°C')}
+          {m('tri', t('Humedad', 'Humidity', 'Humidade'), num(w.rh), '%')}
+          {m('chart', t('Lluvia', 'Rain', 'Chuva'), num(w.rain, 1), 'mm')}
+          {m('pin', t('Centro de celda', 'Grid cell', 'Centro da célula'), data.context.weather.lat.toFixed(1) + ', ' + data.context.weather.lon.toFixed(1), '')}
         </div>
       ) : (
-        <p className="fa-muted">No hourly reanalysis at this time.</p>
+        <p className="fa-muted">{t('No hay datos de ERA5 para esta hora.', 'No hourly reanalysis at this time.', 'Sem dados do ERA5 para esta hora.')}</p>
       )}
     </Section>
   )
 }
 
 function Spread({ data }: { data: Data }) {
+  const { t, locale } = usePanelText()
   const k = useCase((s) => s.k)
   const delivery = useCase((s) => s.delivery)
   if (k < 1) return (
-    <Section title="Growth vs wind" sub="(at cursor)" badge="DERIVED">
-      <p className="fa-muted">Shown from the second {data.unit}: the direction of new mapped area against the ERA5 wind.</p>
+    <Section title={t('Cambio de área y viento', 'Growth vs wind', 'Variação da área e vento')} sub={t('(en este paso)', '(at cursor)', '(neste passo)')} badge="DERIVED">
+      <p className="fa-muted">{t('Desde el segundo mapa podrás comparar la dirección del cambio con el viento de ERA5.','From the second map you can compare the direction of new mapped area with the ERA5 wind.','A partir do segundo mapa pode comparar a direção da nova área com o vento do ERA5.')}</p>
     </Section>
   )
   const g = data.bearings ? data.bearings[k] : growthBearing(data.steps[k], data.steps[k - 1])
@@ -2368,7 +2134,7 @@ function Spread({ data }: { data: Data }) {
     </g>
   )
   return (
-    <Section title="Growth vs wind" sub="(at cursor)" badge="DERIVED" className="spread-card">
+    <Section title={t('Cambio de área y viento', 'Growth vs wind', 'Variação da área e vento')} sub={t('(en este paso)', '(at cursor)', '(neste passo)')} badge="DERIVED" className="spread-card">
       <div className="sw-body">
         <svg width="80" height="80" viewBox="0 0 80 80" aria-hidden="true">
           <circle cx="40" cy="40" r="34" fill="#fff" stroke="#ddd6cb" />
@@ -2383,14 +2149,14 @@ function Spread({ data }: { data: Data }) {
         </svg>
         <div className="sw-text">
           <div className="sw-line">
-            <span className="sw-key fire" /> New area toward <b>{g != null ? compass(g) + ' ' + Math.round(g) + '°' : '—'}</b>
+            <span className="sw-key fire" /> {t('Área nueva hacia', 'New area toward', 'Nova área para')} <b>{g != null ? compass(g) + ' ' + Math.round(g) + '°' : '—'}</b>
           </div>
           <div className="sw-line">
-            <span className="sw-key wind" /> Wind toward <b>{to != null ? compass(to) + ' ' + Math.round(to) + '°' : '—'}</b>
+            <span className="sw-key wind" /> {t('Viento hacia', 'Wind toward', 'Vento para')} <b>{to != null ? compass(to) + ' ' + Math.round(to) + '°' : '—'}</b>
           </div>
           <div className="sw-verdict">
-            {off != null ? (off < 45 ? 'Growth roughly downwind' : off > 135 ? 'Growth against the wind' : 'Growth across the wind') + ' (' + off + '° apart). ' : ''}
-            Between {when2(data, times[k - 1])} and {when2(data, times[k])}.
+            {off != null ? (off < 45 ? t('A favor del viento', 'Growth roughly downwind', 'A favor do vento') : off > 135 ? t('En contra del viento', 'Growth against the wind', 'Contra o vento') : t('Transversal al viento', 'Growth across the wind', 'Transversal ao vento')) + ' (' + off + '° apart). ' : ''}
+            {t('Entre', 'Between', 'Entre')} {when2(data, times[k - 1],locale)} {t('y', 'and', 'e')} {when2(data, times[k],locale)}.
           </div>
         </div>
       </div>
@@ -2399,6 +2165,7 @@ function Spread({ data }: { data: Data }) {
 }
 
 function AnalysisTab({ data }: { data: Data }) {
+  const { t, locale, num } = usePanelText()
   const k = useCase((s) => s.k)
   const delivery = useCase((s) => s.delivery)
   const an = data.analysis
@@ -2418,8 +2185,8 @@ function AnalysisTab({ data }: { data: Data }) {
     <>
       {data.dated && (
         <Section
-          title="Map by map"
-          sub={an ? '(measured on the maps and the DEM)' : '(from the source maps)'}
+          title={t('Mapa a mapa', 'Map by map', 'Mapa a mapa')}
+          sub={an ? t('(mapas y modelo de elevación)', '(measured on the maps and the DEM)', '(mapas e modelo de elevação)') : t('(mapas originales)', '(from the source maps)', '(mapas originais)')}
           act={
             <button
               className="btn-sm"
@@ -2443,11 +2210,11 @@ function AnalysisTab({ data }: { data: Data }) {
             <table>
               <thead>
                 <tr>
-                  <th>{delivery ? 'Delivered' : 'Map'}</th>
-                  <th>Area</th>
-                  <th>Net</th>
-                  {delivery ? <th>Gap (h)</th> : <th title="Net mapped change since the previous map">{data.unit==='day'?'ha/day':'ha/h'}</th>}
-                  <th title="ERA5 wind at the map time">Wind</th>
+                  <th>{delivery ? t('Entrega', 'Delivered', 'Entrega') : t('Mapa', 'Map', 'Mapa')}</th>
+                  <th>{t('Superficie', 'Area', 'Área')}</th>
+                  <th>{t('Cambio', 'Net', 'Variação')}</th>
+                  {delivery ? <th>{t('Lapso (h)', 'Gap (h)', 'Intervalo (h)')}</th> : <th title={t('Cambio neto de área respecto al mapa anterior', 'Net mapped change since the previous map', 'Variação líquida da área desde o mapa anterior')}>{data.unit==='day'?'ha/day':'ha/h'}</th>}
+                  <th title={t('Viento de ERA5 en la captura', 'ERA5 wind at the map time', 'Vento do ERA5 na captura')}>{t('Viento', 'Wind', 'Vento')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -2458,8 +2225,8 @@ function AnalysisTab({ data }: { data: Data }) {
                   const value=delivery?item?.gap:item?.rate
                   return (
                     <tr key={i} className={(i === k ? 'sel' : '') + (i > k ? ' future' : '')} onClick={() => seek(times[i])}>
-                      <td><button onClick={e=>{e.stopPropagation();seek(times[i])}}>{when2(data,times[i])}</button></td>
-                      <td>{haShort(s.ha).replace(' ha', '')}</td>
+                      <td><button onClick={e=>{e.stopPropagation();seek(times[i])}}>{when2(data,times[i],locale)}</button></td>
+                      <td>{haShort(s.ha,locale).replace(' ha', '')}</td>
                       <td className={d != null && d < 0 ? 'neg' : ''}>{d == null ? '—' : (d >= 0 ? '+' : '') + num(d, Math.abs(d) < 10 ? 1 : 0)}</td>
                       <td>{value==null?'—':num(value,delivery?2:Math.abs(value)<10?1:0)}</td>
                       <td>{a?.windKmh != null ? num(a.windKmh, 0) + (a.windFromDeg != null ? ' ' + compass(a.windFromDeg) : '') : '—'}</td>
@@ -2469,26 +2236,26 @@ function AnalysisTab({ data }: { data: Data }) {
               </tbody>
             </table>
           </div>
-          <p className="fa-foot">{delivery ? 'Revisions can arrive out of capture order. Changes reflect published maps. Weather refers to capture time.' : 'Net change can be negative when a later map is smaller. It is never a flame speed.'}</p>
+          <p className="fa-foot">{delivery ? t('Las revisiones pueden llegar en otro orden. El cambio se calcula entre entregas. El tiempo atmosférico corresponde a la captura.', 'Revisions can arrive out of capture order. Changes reflect published maps. Weather refers to capture time.', 'As revisões podem chegar por outra ordem. A variação calcula-se entre entregas. A meteorologia refere-se à captura.') : t('Si el mapa siguiente cubre menos superficie, el cambio es negativo. Estas diferencias entre mapas no miden la velocidad de las llamas.', 'Net change can be negative when a later map is smaller. It is never a flame speed.', 'Se o mapa seguinte cobrir menos área, a variação é negativa. As diferenças entre mapas não medem a velocidade das chamas.')}</p>
         </Section>
       )}
       {an?.terrain && (
-        <Section title="Terrain" sub="(Terrain Tiles DEM)" badge="DERIVED">
+        <Section title={t('Relieve', 'Terrain', 'Relevo')} sub="(Terrain Tiles DEM)" badge="DERIVED">
           <div className="metrics">
-            <Metric ic="tri" lab="Highest" val={num(an.terrain.maxM)} unit="m" />
-            <Metric ic="area" lab="Lowest" val={num(an.terrain.minM)} unit="m" />
-            <Metric ic="chart" lab="Mean slope" val={num(an.terrain.meanSlopeDeg, 1)} unit="°" />
+            <Metric ic="tri" lab={t('Altitud máxima', 'Highest', 'Altitude máxima')} val={num(an.terrain.maxM)} unit="m" />
+            <Metric ic="area" lab={t('Altitud mínima', 'Lowest', 'Altitude mínima')} val={num(an.terrain.minM)} unit="m" />
+            <Metric ic="chart" lab={t('Pendiente media', 'Mean slope', 'Declive médio')} val={num(an.terrain.meanSlopeDeg, 1)} unit="°" />
           </div>
           {k >= 0 && rows[k]?.meanElevationM != null && (
             <p className="fa-foot">
-              Inside map {(data.order?.[k] ?? k) + 1}: mean elevation {num(rows[k].meanElevationM)} m, mean slope {num(rows[k].meanSlopeDeg, 1)}°.
+              {t('En el mapa', 'Inside map', 'No mapa')} {(data.order?.[k] ?? k) + 1}{t('· altitud media', ': mean elevation', '· altitude média')} {num(rows[k].meanElevationM)} {t('m, pendiente media', 'm, mean slope', 'm, declive médio')} {num(rows[k].meanSlopeDeg, 1)}°.
             </p>
           )}
         </Section>
       )}
       {cover && Object.keys(cover).length > 0 && (
-        <Section title="Land cover inside the map" sub={k >= 0 ? '(map ' + ((data.order?.[k] ?? k) + 1) + ')' : ''} badge="EXTERNAL">
-          <div className="fa-cover" role="img" aria-label="Land cover composition">
+        <Section title={t('Cobertura del suelo', 'Land cover inside the map', 'Ocupação do solo')} sub={k >= 0 ? '(map ' + ((data.order?.[k] ?? k) + 1) + ')' : ''} badge="EXTERNAL">
+          <div className="fa-cover" role="img" aria-label={t('Cobertura del suelo por tipo', 'Land cover composition', 'Ocupação do solo por tipo')}>
             {Object.entries(cover)
               .sort((a, b) => b[1] - a[1])
               .map(([name, pct]) => (
@@ -2506,22 +2273,22 @@ function AnalysisTab({ data }: { data: Data }) {
                 </span>
               ))}
           </div>
-          <p className="fa-foot">ESA WorldCover 2021, a fixed reference year unrelated to the burning.</p>
+          <p className="fa-foot">{t('ESA WorldCover describe el suelo en 2021, sea cual sea la fecha del fuego.', 'ESA WorldCover 2021, a fixed reference year unrelated to the burning.', 'O ESA WorldCover descreve o solo em 2021 independentemente da data do fogo.')}</p>
         </Section>
       )}
       {sp && sp.medianDNBR != null && (
-        <Section title="Spectral change" sub={sp.dates?.length === 2 ? '(' + sp.dates[0] + ' → ' + sp.dates[1] + ')' : ''} badge="DERIVED">
+        <Section title={t('Cambio entre imágenes', 'Spectral change', 'Variação entre imagens')} sub={sp.dates?.length === 2 ? '(' + sp.dates[0] + ' → ' + sp.dates[1] + ')' : ''} badge="DERIVED">
           <div className="metrics">
-            <Metric ic="delta" lab="Median dNBR" val={num(sp.medianDNBR, 2)} unit="" />
+            <Metric ic="delta" lab={t('dNBR mediano', 'Median dNBR', 'Mediana dNBR')} val={num(sp.medianDNBR, 2)} unit="" />
             <Metric ic="chart" lab="10–90%" val={num(sp.q10, 2) + ' – ' + num(sp.q90, 2)} unit="" />
-            <Metric ic="eye" lab="Valid pixels" val={num((sp.validFraction ?? 0) * 100)} unit="%" />
+            <Metric ic="eye" lab={t('Píxeles válidos', 'Valid pixels', 'Píxeis válidos')} val={num((sp.validFraction ?? 0) * 100)} unit="%" />
           </div>
-          <p className="fa-foot">Inside the last dated map, between two Sentinel-2 scenes. Post-event change with gaps, not burn severity.</p>
+          <p className="fa-foot">{t('El índice dNBR compara dos imágenes Sentinel-2 dentro del último contorno fechado. Puede haber huecos. Hace falta más información para valorar el daño.', 'Inside the last dated map, between two Sentinel-2 scenes. Post-event change with gaps, not burn severity.', 'O índice dNBR compara duas imagens Sentinel-2 dentro do último contorno datado. Pode haver lacunas. É preciso mais informação para avaliar os danos.')}</p>
         </Section>
       )}
       {!an && data.dated && (
-        <Section title="Measurements">
-          <p className="fa-muted">Terrain, land cover and weather per map are not published for this record yet. Areas come from the source maps.</p>
+        <Section title={t('Mediciones', 'Measurements', 'Medições')}>
+          <p className="fa-muted">{t('La fuente publica la superficie de cada mapa. Faltan datos por mapa de relieve, suelo y meteorología.', 'Terrain, land cover and weather per map are not published for this record yet. Areas come from the source maps.', 'A fonte publica a área de cada mapa. Faltam dados de relevo, solo e meteorologia por mapa.')}</p>
         </Section>
       )}
       {bench?.summary?.length ? <Bench bench={bench} /> : null}
@@ -2543,16 +2310,17 @@ function Metric({ ic, lab, val, unit }: { ic: string; lab: string; val: ReactNod
 }
 
 function Bench({ bench }: { bench: Benchmark }) {
+  const { t, num } = usePanelText()
   const models = ['persistence', 'radial', 'trees']
   return (
-    <Section title="Forecast check" sub="(separate experiment)" badge="DERIVED" className="fa-bench">
+    <Section title={t('Evaluación de predicciones', 'Forecast check', 'Avaliação de previsões')} sub={t('(experimento aparte)', '(separate experiment)', '(experiência separada)')} badge="DERIVED" className="fa-bench">
       <p className="fa-foot first">
-        {bench.status}. {bench.scope}. These are Copernicus EMS deliveries, not this record. Lower Brier is better.
+        {bench.status}. {bench.scope}{t('. El experimento usa otras entregas de Copernicus EMS. Una puntuación de Brier más baja indica menor error.', '. These are Copernicus EMS deliveries, not this record. Lower Brier is better.', '. A experiência usa outras entregas do Copernicus EMS. Uma pontuação de Brier mais baixa indica menor erro.')}
       </p>
       <table className="fa-btable">
         <thead>
           <tr>
-            <th>Horizon</th>
+            <th>{t('Plazo', 'Horizon', 'Prazo')}</th>
             {models.map((m) => (
               <th key={m}>{m}</th>
             ))}
@@ -2564,14 +2332,14 @@ function Bench({ bench }: { bench: Benchmark }) {
               <tr>
                 <td>
                   <b>{h.horizon} h</b>
-                  <small>{h.testPairs ?? '—'} test pairs</small>
+                  <small>{h.testPairs ?? '—'} {t('pares de prueba', 'test pairs', 'pares de teste')}</small>
                 </td>
                 {models.map((m) => (
                   <td key={m}>{num(h.scores?.[m]?.brier, 3)}</td>
                 ))}
               </tr>
               <tr className="ci">
-                <td>vs persistence</td>
+                <td>{t('frente a persistencia', 'vs persistence', 'face à persistência')}</td>
                 <td>—</td>
                 {models.slice(1).map((m) => {
                   const v = h.versusPersistence?.[m]
@@ -2583,13 +2351,14 @@ function Bench({ bench }: { bench: Benchmark }) {
         </tbody>
       </table>
       <p className="fa-foot">
-        All scores and differences use the same observed cells, including previously mapped burns. Differences come from few independent episodes. Protocol and limits in <a href="./methods.html#lab">Methods</a>.
+        {t('Se comparan las mismas celdas observadas, incluidas las ya quemadas. Hay pocos episodios independientes. Consulta los límites en', 'All scores and differences use the same observed cells, including previously mapped burns. Differences come from few independent episodes. Protocol and limits in', 'Comparam-se as mesmas células observadas, incluindo as já ardidas. Há poucos episódios independentes. Consulte os limites em')} <a {...methodsLink('lab')}>{t('Métodos', 'Methods', 'Métodos')}</a>.
       </p>
     </Section>
   )
 }
 
 function EvidenceTab({ data, engine }: { data: Data; engine: Engine }) {
+  const { t, locale, num, n } = usePanelText()
   const clock = useCase((s) => s.clock)
   const go = useCase((s) => s.go)
   const compare = useCase((s) => s.compare)
@@ -2602,31 +2371,32 @@ function EvidenceTab({ data, engine }: { data: Data; engine: Engine }) {
     for (const p of shown) m.set(p.sensor, (m.get(p.sensor) ?? 0) + 1)
     return [...m]
   }, [shown.length]) // eslint-disable-line react-hooks/exhaustive-deps
-  const [similar, setSimilar] = useState<ReturnType<typeof neighbours>>()
+  const [similar, setSimilar] = useState<ReturnType<typeof neighbours> | null>()
+  const [attempt,retry]=useState(0)
   useEffect(() => {
     let alive = true
     corpus.research()
       .then((all) => alive && setSimilar(neighbours(data.entry, all)))
-      .catch(() => alive && setSimilar([]))
+      .catch(() => alive && setSimilar(null))
     return () => {
       alive = false
     }
-  }, [data.entry])
+  }, [data.entry, attempt])
   const scene = (label: string, s: Analysis['image'], file: string, id: ImageId) =>
     s && (
       <div className="fa-scene-card">
-        <button className="thumb" style={{ backgroundImage: `url(${labUrl(data.entry.id, file)})` }} onClick={() => setLayer(id, { on: !visible[id].on })} aria-label={'Toggle ' + label}>
+        <button className="thumb" disabled={!images[id]} aria-pressed={visible[id].on && !!images[id]} style={{ backgroundImage: `url(${labUrl(data.entry.id, file)})` }} onClick={() => setLayer(id, { on: !visible[id].on })} aria-label={t('Activar o desactivar', 'Toggle', 'Ativar ou desativar') + ' ' + label}>
           <span>{s.date}</span>
         </button>
         <div>
           <b>{label}</b>
           <div className="rm">
-            {s.source} · {Math.round((s.coverage ?? 0) * 100)}% coverage{s.unclearFraction ? ' · ' + Math.round(s.unclearFraction * 100) + '% unclear' : ''}
+            {s.source} · {s.coverage == null ? '—' : Math.round(s.coverage * 100)}{t('% de cobertura', '% coverage', '% de cobertura')}{s.unclearFraction ? ' · ' + Math.round(s.unclearFraction * 100) + t('% sin visibilidad clara', '% unclear', '% com visibilidade reduzida') : ''}
           </div>
           <div className="rm mono">{s.products?.join(', ')}</div>
           {images[id] && (
             <button className="btn-sm" onClick={() => setLayer(id, { on: !visible[id].on })}>
-              {visible[id].on ? 'Hide on terrain' : 'Show on terrain'}
+              {visible[id].on ? t('Ocultar en el mapa', 'Hide on terrain', 'Ocultar no mapa') : t('Ver en el mapa', 'Show on terrain', 'Ver no mapa')}
             </button>
           )}
         </div>
@@ -2635,20 +2405,20 @@ function EvidenceTab({ data, engine }: { data: Data; engine: Engine }) {
   return (
     <>
       {(an?.image || an?.after) && (
-        <Section title="Satellite scenes" sub="(Sentinel-2 L2A)" badge="EXTERNAL">
-          {scene(an?.image?.relation === 'reference' ? 'Reference scene' : 'Before the fire', an?.image, 'surface.jpg', 'surface')}
-          {scene('After the fire', an?.after, 'after.jpg', 'after')}
+        <Section title={t('Imágenes de satélite', 'Satellite scenes', 'Imagens de satélite')} sub="(Sentinel-2 L2A)" badge="EXTERNAL">
+          {scene(an?.image?.relation === 'reference' ? t('Imagen de referencia', 'Reference scene', 'Imagem de referência') : t('Antes del incendio', 'Before the fire', 'Antes do incêndio'), an?.image, 'surface.jpg', 'surface')}
+          {scene(t('Después del incendio', 'After the fire', 'Depois do incêndio'), an?.after, 'after.jpg', 'after')}
         </Section>
       )}
       {an?.thermal && (
-        <Section title="Satellite detections" sub="(to the cursor)" badge="EXTERNAL">
+        <Section title={t('Calor por satélite', 'Satellite detections', 'Calor por satélite')} sub={t('(hasta este momento)', '(to the cursor)', '(até agora)')} badge="EXTERNAL">
           <div className="metrics">
-            <Metric ic="flame" lab="Shown" val={n(shown.length)} unit={'of ' + n(data.hotspots.length)} />
-            <Metric ic="target" lab="Peak so far" val={num(peakPower(shown)?.frp)} unit="MW" />
+            <Metric ic="flame" lab={t('Visibles', 'Shown', 'Visíveis')} val={n(shown.length)} unit={'of ' + n(data.hotspots.length)} />
+            <Metric ic="target" lab={t('Máximo hasta ahora', 'Peak so far', 'Máximo até agora')} val={num(peakPower(shown)?.frp)} unit="MW" />
           </div>
           {sensors.length > 0 && <p className="fa-foot">{sensors.map(([s, c]) => s + ' ' + n(c)).join(' · ')}</p>}
           <p className="fa-foot">
-            NASA FIRMS detections inside this view over the record period, not assigned to one fire. Each appears when its overpass time is reached.{' '}
+            {t('Cada punto aparece cuando pasa el satélite. Son detecciones de calor de NASA FIRMS en la zona durante este periodo. Pueden corresponder a otros fuegos.', 'NASA FIRMS detections inside this view over the record period, not assigned to one fire. Each appears when its overpass time is reached.', 'Cada ponto aparece à passagem do satélite. São deteções de calor do NASA FIRMS nesta zona e período. Podem corresponder a outros fogos.')}{' '}
             {an.thermalSources?.map((s, i) => (
               <a key={s.url} href={s.url} target="_blank" rel="noreferrer">
                 [{i + 1}]
@@ -2657,37 +2427,42 @@ function EvidenceTab({ data, engine }: { data: Data; engine: Engine }) {
           </p>
         </Section>
       )}
-      <Section title="Similar records" sub="(retrospective)" act={compare ? <button className="btn-sm" onClick={() => go?.({ against: undefined }, true)}>Clear</button> : undefined}>
-        {!similar ? (
-          <p className="fa-muted">Searching the research records…</p>
+      <Section title={t('Incendios similares', 'Similar records', 'Incêndios semelhantes')} sub={t('(comparación posterior)', '(retrospective)', '(comparação posterior)')} act={compare ? <button className="btn-sm" onClick={() => go?.({ against: undefined }, true)}>{t('Quitar', 'Clear', 'Remover')}</button> : undefined}>
+        {similar === null ? (
+          <p className="fa-muted" role="status">
+            {t('No se pudieron consultar los registros.', 'Could not load the records.', 'Não foi possível consultar os registos.')}
+            {' '}<button className="btn-sm" onClick={()=>{setSimilar(undefined);retry(v=>v+1)}}>{t('Reintentar','Retry','Tentar de novo')}</button>
+          </p>
+        ) : !similar ? (
+          <p className="fa-muted">{t('Buscando incendios similares…', 'Searching the research records…', 'A procurar incêndios semelhantes…')}</p>
         ) : !similar.length ? (
-          <p className="fa-muted">No comparable record.</p>
+          <p className="fa-muted">{t('No se encontraron registros comparables.', 'No comparable record.', 'Não foram encontrados registos comparáveis.')}</p>
         ) : (
           similar.map(({ row, why }) => (
             <div key={row.id} className={'fa-sim' + (compare?.entry.id === row.id ? ' on' : '')}>
               <div>
                 <b>{row.name}</b>
                 <div className="rm">
-                  {country(row.country)} · {row.start.slice(0, 10)} · {haShort(row.ha)} · {Math.round(km(row, data.entry))} km away
+                  {country(row.country,locale)} · {row.start.slice(0, 10)} · {haShort(row.ha,locale)} · {Math.round(km(row, data.entry))} {t('km de distancia', 'km away', 'km de distância')}
                 </div>
-                {why.length > 0 && <div className="rm">Shares: {why.join(', ')}</div>}
+                {why.length > 0 && <div className="rm">{t('En común', 'Shares:', 'Em comum')} {why.join(', ')}</div>}
               </div>
               <div className="fa-sim-b">
-                <button className="btn-sm" onClick={() => go?.({ against: compare?.entry.id === row.id ? undefined : row.id }, true)} title="Draw its last map on this terrain at the same scale">
-                  <Icon name="compare" size={11} /> {compare?.entry.id === row.id ? 'Shown' : 'Compare'}
+                <button className="btn-sm" onClick={() => go?.({ against: compare?.entry.id === row.id ? undefined : row.id }, true)} title={t('Superponer su último mapa a la misma escala', 'Draw its last map on this terrain at the same scale', 'Sobrepor o último mapa à mesma escala')}>
+                  <Icon name="compare" size={11} /> {compare?.entry.id === row.id ? t('Visible', 'Shown', 'Visível') : t('Comparar', 'Compare', 'Comparar')}
                 </button>
                 <button className="btn-sm" onClick={() => { engine.setCompare(null); go?.({ case: row.id, against: undefined, step: undefined, time: undefined }) }}>
-                  Open
+                  {t('Abrir', 'Open', 'Abrir')}
                 </button>
               </div>
             </div>
           ))
         )}
-        <p className="fa-foot">Its last map is drawn dashed over this terrain at the same scale, and its area over time in the first chart.</p>
+        <p className="fa-foot">{t('La línea discontinua muestra el último contorno a la misma escala. El primer gráfico compara las superficies en el tiempo.', 'Its last map is drawn dashed over this terrain at the same scale, and its area over time in the first chart.', 'A linha tracejada mostra o último contorno à mesma escala. O primeiro gráfico compara as áreas ao longo do tempo.')}</p>
       </Section>
-      <Section title="Source">
+      <Section title={t('Fuente', 'Source', 'Fonte')}>
         <dl className="kv">
-          <dt>Dataset</dt>
+          <dt>{t('Conjunto de datos', 'Dataset', 'Conjunto de dados')}</dt>
           <dd>
             {data.entry.url ? <a href={data.entry.url} target="_blank" rel="noreferrer">
               {data.entry.source} ↗
@@ -2695,29 +2470,29 @@ function EvidenceTab({ data, engine }: { data: Data; engine: Engine }) {
           </dd>
           {data.entry.credit && (
             <>
-              <dt>Credit</dt>
+              <dt>{t('Créditos', 'Credit', 'Créditos')}</dt>
               <dd>{data.entry.credit}</dd>
             </>
           )}
           {data.entry.license && (
             <>
-              <dt>Licence</dt>
+              <dt>{t('Licencia', 'Licence', 'Licença')}</dt>
               <dd>{data.entry.license}</dd>
             </>
           )}
           {data.entry.report && (
             <>
-              <dt>Report</dt>
+              <dt>{t('Informe', 'Report', 'Relatório')}</dt>
               <dd>
                 <a href={data.entry.report} target="_blank" rel="noreferrer">
-                  Official report ↗
+                  {t('Informe oficial ↗', 'Official report ↗', 'Relatório oficial ↗')}
                 </a>
               </dd>
             </>
           )}
           {an?.source && (
             <>
-              <dt>Measures</dt>
+              <dt>{t('Medidas', 'Measures', 'Medições')}</dt>
               <dd>{an.source}</dd>
             </>
           )}
@@ -2726,61 +2501,3 @@ function EvidenceTab({ data, engine }: { data: Data; engine: Engine }) {
     </>
   )
 }
-
-function AboutTab({ data }: { data: Data }) {
-  const exaggeration = useCase(s => s.exaggeration)
-  const e = data.entry
-  return (
-    <>
-      <Section title="What you are seeing">
-        <p className="fa-p">
-          {data.unit === 'day'
-            ? `${data.steps.length} burn days of this event. Where available, cells have a retrospective burn-day estimate from MODIS MCD64A1 (Collection 6.1). Undated cells are shown separately, in blue. The colour of a dated cell tells its day, from dark (first) to bright (last); there is no time of day and no observed flame line. Areas per day are shares of the recorded area by cell count, hence approximate.`
-            : data.unit === 'hour'
-            ? `${n(data.steps.length)} hourly extents of this fire, reconstructed by GOFER-Combined from geostationary GOES-16/17 fire detections. The colour of a cell tells the hour it joined the extent, from dark (first hour) to bright (last hour); the pale edge is the extent at the cursor and the brightest cells are those that joined in that hour. Each hour is an estimate of the mapped extent, not a ground survey.`
-            : data.dated
-            ? `${data.steps.length} maps of this fire, each drawn at the time it was made. The colour of a patch tells when it first appeared on a map, from dark (first map) to bright (last map). Playing the timeline reveals each map at its recorded time; nothing is drawn between two maps.`
-            : data.steps.length
-              ? 'One published outline of the burnt area, without times inside the fire. It sits on the real terrain at true scale.'
-              : 'Only the location of this record is published.'}
-        </p>
-        {data.hotspots.length > 0 && (
-          <p className="fa-p">
-            Satellite detections from NASA FIRMS appear when their overpass time is reached and fade {data.unit === 'hour' ? 'out after 18 hours' : 'over the next two days'}. They are not assigned to this
-            fire.
-          </p>
-        )}
-        <p className="fa-p">The terrain is a public elevation model with the relief exaggerated {exaggeration.toFixed(1)}×; drag with the right button or two fingers to tilt and turn.</p>
-      </Section>
-      {(e.notes || data.notes) && (
-        <Section title="Notes on this record">
-          {e.notes && <p className="fa-p">{e.notes}</p>}
-          {data.notes && data.notes !== e.notes && <p className="fa-p">{data.notes}</p>}
-        </Section>
-      )}
-      {e.url && (
-        <Section title="Source">
-          <p className="fa-p">
-            {e.source}
-            {e.credit ? ' · ' + e.credit : ''}
-            {e.license ? ' · ' + e.license : ''}
-          </p>
-          <p className="fa-p">
-            <a className="btn-ghost" href={e.url} target="_blank" rel="noreferrer">
-              {e.collection === 'world' ? 'Source ↗ GWIS' : 'Source ↗'}
-            </a>
-          </p>
-        </Section>
-      )}
-      <Section title="Methods">
-        <p className="fa-p">
-          Sources, processing and limits are documented in <a href="./methods.html#atlas">Methods</a>. Every chart can be downloaded as CSV.
-        </p>
-        <p className="fa-p">
-          Keyboard: <kbd>Space</kbd> play · <kbd>←</kbd> <kbd>→</kbd> previous and next map.
-        </p>
-      </Section>
-    </>
-  )
-}
-

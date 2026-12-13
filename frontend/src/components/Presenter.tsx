@@ -3,6 +3,7 @@ import { clearLocalVideo, useStore } from '../state/store';
 import { sceneRef, selectEvent } from '../scene/SceneView';
 import { incidentBase, mediaUrl } from '../api/client';
 import { Logo } from './Icon';
+import { LANG } from './replayText';
 
 /**
  * Presentation mode: a chaptered story that drives the REAL app (camera, timeline, panels) and explains each step with
@@ -397,7 +398,7 @@ function LimitsSlide({ items }: { items: [string, string][] }) {
 
 /** The last slide: the other incident's tour, or the app. */
 function CloseSlide({ line, next }: { line: string; next: { id: string; label: string } }) {
-  const goNext = () => { location.href = `${location.pathname}?incident=${next.id}&nointro&tour=1`; };
+  const goNext = () => { location.href = `${location.pathname}?incident=${next.id}&nointro&tour=1${LANG === 'en' ? '' : '&lang=' + LANG}`; };
   return (
     <div className="pz-title">
       <div className="pz-kicker" style={{ textAlign: 'center' }}>Drone and satellite imagery, on one map and one clock</div>
@@ -530,7 +531,7 @@ export function Presenter() {
           <div className="pz-name"><span>{i + 1} / {STEPS.length}</span>{step.title}</div>
           <div className="pz-dots">{STEPS.map((s, k) => <i key={s.id} className={k < i ? 'done' : k === i ? 'cur' : ''} onClick={() => go(k)} title={s.title} />)}</div>
         </div>
-        <button onClick={exit} title="Exit (Esc)">✕</button>
+        <button onClick={exit} title="Exit (Esc)" aria-label="Exit the tour">✕</button>
       </div>
     </div>
   );

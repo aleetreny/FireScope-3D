@@ -1,3 +1,4 @@
+import { methodsLink } from '../lib/methods'
 import type { Locale } from '../contracts/atlasV2'
 import { translate } from '../i18n/field'
 import type { ClassAudit, Composite, CompositeImage } from './evidence'
@@ -45,7 +46,7 @@ export function CompositeEvidence({info,locale,legend=false}: {info:Composite;lo
     {info.status==='measured' && <> · ≈{Math.round(info.spacing_m)} m</>}
   </div>
   const method=<div className="ev-provenance">
-    <a target="_blank" rel="noreferrer" href="./methods.html#composite">{t('Método','Method','Método')} ↗</a>
+    <a target="_blank" rel="noreferrer" {...methodsLink('composite')}>{t('Método','Method','Método')} ↗</a>
     <a href="./evidence/composite.csv" download>{t('Resultados','Results','Resultados')} ↓</a>
     {info.status==='measured' && <a href="./evidence/acquisitions.csv" download>{t('Escenas','Scenes','Cenas')} ↓</a>}
   </div>

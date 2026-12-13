@@ -59,3 +59,24 @@ pre code { background: none; padding: 0; color: inherit; }
 }
 ul.plain { padding-left: 1.1em; margin: 0.6em 0 1em; }
 ul.plain li { margin: 0.45em 0; line-height: 1.55; }
+
+/* Same ruled index as the map margin. Keep the long scientific appendix linkable. */
+.reading { display:grid; grid-template-columns: minmax(156px, 29%) 1fr; font-size:15px; border-block:1px solid var(--ink-2); }
+.reading dt, .reading dd { margin:0; padding:12px 0; border-top:1px solid var(--line); }
+.reading dt { padding-right:16px; font-weight:650; }
+.reading dd { color:var(--ink-2); }
+.reading :nth-child(-n+2) { border:0; }
+.mh h2 { font-size:17px; margin-top:24px; }
+.mh .toc { display:grid;grid-template-columns:repeat(3,1fr);gap:0;border-block:1px solid var(--ink-2);margin:8px 0; }
+.mh .toc a {border:none; border-bottom:1px solid var(--line);padding:8px 6px; background:none; text-decoration:underline; }
+.mh .toc a:hover { background:var(--card); }
+.mh .toc a:nth-last-child(-n+3) { border:0; }
+.mh .back { text-decoration:underline; }
+:focus-visible { outline:2px solid var(--ink); outline-offset:2px; }
+@media(max-width:640px) {
+  .reading { display:block; }
+  .reading dt { padding:10px 0 2px; }
+  .reading dd { border:0; padding:0 0 10px; }
+  .mh .toc { grid-template-columns:repeat(2,1fr); }
+  .mh .toc a:nth-last-child(3) { border-bottom:1px solid var(--line); }
+}

@@ -1,3 +1,5 @@
+import { fmtDay } from '../lib/format';
+import { L, LANG } from '../lib/replayLocale';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
@@ -736,7 +738,7 @@ void main() {`)
     const [w, s, e, n] = this.innerBBox;
     peaks.slice(0, 4).forEach((p, k) => {
       const lon = w + ((e - w) * p.i) / N, lat = n - ((n - s) * p.j) / N;
-      this.addLabel('peak_' + k, `<div class="lbl-peak"><span>▲</span><div>Summit<b>${Math.round(p.h).toLocaleString()} m</b></div></div>`, this.worldAt(lon, lat, 2));
+      this.addLabel('peak_' + k, `<div class="lbl-peak"><span>▲</span><div>${L('Summit','Cumbre','Cume')}<b>${Math.round(p.h).toLocaleString(LANG)} m</b></div></div>`, this.worldAt(lon, lat, 2));
     });
     const lm = this.incident?.landmarks ?? [];
     lm.forEach((l, k) => this.addLabel('lm_' + k, `<div class="lbl-peak place"><span>●</span><div>${l.name}</div></div>`, this.worldAt(l.position[0], l.position[1], 1)));
@@ -1782,7 +1784,7 @@ varying float vA; varying float vHot;
     this.removeLabels('ev_');
     for (const e of this.events) {
       if (!e.location) continue;
-      const iso = new Date(e.timestamp).toISOString(), time = this.regional ? `${MON[+iso.slice(5, 7) - 1]} ${+iso.slice(8, 10)} ${iso.slice(11, 16)}` : iso.slice(11, 19);
+      const iso = new Date(e.timestamp).toISOString(), time = this.regional ? `${fmtDay(Date.parse(iso))} ${iso.slice(11, 16)}` : iso.slice(11, 19);
       const cls = e.severity === 'alert' ? 'alert' : e.severity === 'watch' ? 'watch' : 'info';
       this.addLabel('ev_' + e.event_id, `<div class="lbl-event ${cls}"><span class="ring"></span><span class="txt"><b>${time}</b><span class="full">${e.title}</span></span></div>`, this.worldAt(e.location[0], e.location[1], 0.5), () => this.cb.onEventClick?.(e.event_id));
     }
@@ -2291,7 +2293,6 @@ function hash2(a: number, b: number) { let h = Math.imul(a, 374761393) + Math.im
 function mulberry32(a: number) { return () => { a |= 0; a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 function hashStr(s: string) { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619); return h; }
 
-const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 const SRGB = (() => { const t = new Uint8Array(256); for (let i = 0; i < 256; i++) { const v = i / 255; t[i] = Math.round(255 * (v <= 0.0031308 ? v * 12.92 : 1.055 * Math.pow(v, 1 / 2.4) - 0.055)); } return t; })();
 
 function makeUnitMesh(u: SimUnit): THREE.Group {

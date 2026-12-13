@@ -27,7 +27,7 @@ function IncidentSummary() {
       <h1>Fireline Atlas: {incident.name}, {incident.location}</h1>
       {incident.scale === 'regional' ? <p>Retrospective reconstruction of the Larouco wildfire from satellite observations and interpolated arrival times.</p> : <p>Drone replay of a prescribed burn on {new Date(timeline.start).toUTCString()}. Burned ground in the drone's view grew from {Math.round(f0.burned_area_m2.value ?? 0)} to {Math.round(f1.burned_area_m2.value ?? 0)} square metres in {Math.round((Date.parse(timeline.end) - Date.parse(timeline.start)) / 60000)} minutes. {events.length} events were detected.</p>}
       <ul>{events.map((e) => <li key={e.event_id}>{new Date(e.timestamp).toISOString().slice(11, 19)} UTC — {e.title}. {e.description}</li>)}</ul>
-      <p>Use the Analysis panel to ask questions about the incident. Answers draw on recorded evidence.</p>
+      <p>Space plays or pauses; the arrow keys move through time. Use the Analysis panel to ask questions about the incident. Answers draw on recorded evidence. Most of the Drones and Resources views is a simulated exercise; each item is tagged real or simulated.</p>
     </section>
   );
 }
@@ -41,6 +41,8 @@ export default function App() {
   const layout = useLayout();
 
   useEffect(() => { loadAll(); }, []);
+  const name = useStore((s) => s.incident?.name);
+  useEffect(() => { if (name) document.title = name + ' · 3D replay · Fireline Atlas'; }, [name]);
   // tablet: the side panel is a drawer — open it when the user switches to a mode or panel that lives there
   useEffect(() => useStore.subscribe((st, prev) => {
     if (layout !== 'tablet' || st.presenting) return;

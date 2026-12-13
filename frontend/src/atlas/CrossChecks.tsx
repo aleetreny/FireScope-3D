@@ -1,3 +1,4 @@
+import { methodsLink } from '../lib/methods'
 import { useState } from 'react'
 import type { Locale } from '../contracts/atlasV2'
 import { translate } from '../i18n/field'
@@ -126,10 +127,10 @@ export function CrossChecks({info,locale}:{info:Candidate[9];locale:Locale}) {
     {info.status==='measured' && <div className="ev-check">{t('Diferencia entre dos mitades del entorno','Difference between halves of the surrounding ring','Diferença entre duas metades do entorno')}
       {' · '}{placebo==null?t('Cobertura insuficiente','Insufficient coverage','Cobertura insuficiente'):
         'Δ dNBR '+Math.abs(placebo).toLocaleString(locale,{maximumFractionDigits:3})}</div>}
-    <a href="./methods.html#controls" target="_blank" rel="noreferrer">{t('Método y controles','Methods and controls','Método e controlos')} ↗</a>
+    <a {...methodsLink('controls')} target="_blank" rel="noreferrer">{t('Método y controles','Methods and controls','Método e controlos')} ↗</a>
     {' · '}<a href="./evidence/strict.csv" download>{t('Todos los cruces estrictos','All strict pairs','Todos os pares estritos')} ↓ CSV</a>
     {info.thermalCheck && <div>
-      <a href="./methods.html#revisit" target="_blank" rel="noreferrer">{t('Revisión','Revisit','Revisão')} ↗</a>
+      <a {...methodsLink('revisit')} target="_blank" rel="noreferrer">{t('Revisión','Revisit','Revisão')} ↗</a>
       {' · '}<a href="./evidence/timing.csv" download>FIRMS ↓ CSV</a>
       {' · '}<a href="./evidence/revisit.csv" download>dNBR ↓ CSV</a>
     </div>}

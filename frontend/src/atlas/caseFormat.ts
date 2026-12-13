@@ -1,6 +1,6 @@
 import type { Locale } from '../contracts/atlasV2'
 import { translate } from '../i18n/field'
-import { area, type Context } from './data'
+import { area, when, type Context } from './data'
 import type { Data } from './caseData'
 import { capabilities } from './capabilities'
 const H = 3600000
@@ -109,3 +109,8 @@ export function interval(data: Data, i: number) {
   const gap = (data.times[i] - data.times[i - 1]) / (data.unit === 'day' ? H * 24 : H)
   return { delta, gap, rate: gap > 0 ? delta / gap : null }
 }
+
+/** '2025-09-10 12:27:00' → '10 Sep 2025 · 12:27' (as published, no time zone) */
+// Preserve EFFIS midnight source stamps in the detailed record. They may be date-only.
+export const isMidnight = (t: string) => t.length === 10 || /^[T ]00:00(?::00(?:\.0+)?)?Z?$/.test(t.slice(10))
+export const published = (t: string | null, brief = false, locale = 'en') => (t ? (locale === 'en' ? dmy(t) : when(t.slice(0,10),locale)) + (t.length > 10 && !(brief && isMidnight(t)) ? ' · ' + t.slice(11, 16) : '') : '—')

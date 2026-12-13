@@ -55,6 +55,8 @@ export interface Entry extends RecordEvidence {
   effisId?: number
   /** Profiles exist even when the source geometry is degenerate. */
   effisBatch?: number
+  /** Raw values for display in the selected language, separate from the archived notes. */
+  effisLand?: { cover: string; pct: number; natura: number }
   sequence?: string
   profile?: { png: string; trend: Point[] }
   features?: Extras
@@ -716,6 +718,7 @@ export function effisEntry(
     id: 'effis-' + id,
     effisId: Number(id),
     effisBatch: batch,
+    effisLand: { cover, pct, natura },
     name: town !== 'N.A.' ? town : province !== 'N.A.' ? province + ' · ' + id : 'EFFIS ' + id,
     country: cc,
     start,

@@ -1,3 +1,4 @@
+import { recordNote } from './coverLabels'
 import { translate,number,hectares } from '../i18n/field'
 import { perimeterKm } from './map/geo'
 import {Credits} from './Atlas'
@@ -116,11 +117,16 @@ export default function World({ engine, q, go, open, ready }: Props) {
       .catch(() => { /* The atlas remains usable without the optional list. */ })
     return () => cancel.abort()
   }, [locale])
-  const [selected, setSelected] = useState<{ id: string; row?: Entry; error?: string }>()
+  const [selected, setSelected] = useState<{ id: string; row?: Entry; error?: string; absent?: boolean }>()
   const filterKey = JSON.stringify(filter)
   const sourcesKey = filter.expandedSources?.join(',') ?? ''
   const filterSeq = useRef(0)
   const moving = useRef(0)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => { mounted.current = false }
+  }, [])
 
   // Insets are relative to the map cell, independent of the surrounding rails.
   useEffect(() => {
@@ -128,6 +134,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
     engine.map.resize()
   }, [engine, layout, sheet])
   const margin = useRef<HTMLElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
   useEffect(()=>{if(pick) margin.current?.scrollTo(0,0)},[pick,layout])
 
   // load the registers each visible layer needs
@@ -164,8 +171,33 @@ export default function World({ engine, q, go, open, ready }: Props) {
     if (layers.includes('scar')) {
       corpus.load('effis').catch(() => {})
       corpus.load('spain').catch(() => {})
+    } else {
+      setLoading((s) => {
+        if (!s.effis && !s.spain) return s
+        const next = { ...s }
+        delete next.effis
+        delete next.spain
+        return next
+      })
     }
-    if (layers.includes('event')) corpus.load('world', gy).catch(() => {})
+    if (layers.includes('event')) {
+      const worldProg = progress['world:' + gy]
+      if (worldProg) update(worldProg)
+      else setLoading((s) => {
+        if (!s.event) return s
+        const next = { ...s }
+        delete next.event
+        return next
+      })
+      corpus.load('world', gy).catch(() => {})
+    } else {
+      setLoading((s) => {
+        if (!s.event) return s
+        const next = { ...s }
+        delete next.event
+        return next
+      })
+    }
     if (layers.includes('expanded')) corpus.load('expanded', undefined, filter.expandedSources).catch(() => {})
     else
       setLoading((s) => {
@@ -203,6 +235,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
   const busy = useRef(false)
   const again = useRef(false)
   function refresh() {
+    if (!mounted.current) return
     if (busy.current) {
       again.current = true
       return
@@ -211,13 +244,14 @@ export default function World({ engine, q, go, open, ready }: Props) {
     corpus
       .view(engine.viewBox(), engine.map.getZoom(), layersRef.current, limitRef.current)
       .then((v) => {
+        if (!mounted.current) return
         engine.setCorpus(v.clusters)
         setView({ list: v.list, counts: v.counts })
       })
       .catch(() => {})
       .finally(() => {
         busy.current = false
-        if (again.current) {
+        if (again.current && mounted.current) {
           again.current = false
           refresh()
         }
@@ -227,6 +261,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
     if (!ready) return
     const map = engine.map
     let last = 0
+    const onMoveStart = () => setHover(null)
     const onMove = () => {
       const now = performance.now()
       if (now - last > 140) {
@@ -236,10 +271,12 @@ export default function World({ engine, q, go, open, ready }: Props) {
       clearTimeout(moving.current)
       moving.current = window.setTimeout(refresh, 160)
     }
+    map.on('movestart', onMoveStart)
     map.on('move', onMove)
     engine.onHover = setHover
     refresh()
     return () => {
+      map.off('movestart', onMoveStart)
       map.off('move', onMove)
       engine.onHover = undefined
       clearTimeout(moving.current)
@@ -248,22 +285,27 @@ export default function World({ engine, q, go, open, ready }: Props) {
 
   // clicks on the globe
   useEffect(() => {
+    let selection = 0
     engine.onPick = (p) => {
+      const request = ++selection
+      setHover(null)
       if (p.cluster >= 0) {
-        corpus.expand(p.layer, p.cluster).then((z) => {
+        corpus.expand(p.layer, p.cluster).catch(() => null).then((z) => {
+          if (request !== selection) return
           const target = Math.min(16, Math.max(engine.map.getZoom() + 1.2, (z ?? engine.map.getZoom() + 2) + 0.35))
           engine.map.easeTo({ center: p.lngLat, zoom: target, duration: 900, essential: true })
         })
         return
       }
       corpus.entry(p.ref).then((row) => {
-        if (!row) return
+        if (request !== selection || !row) return
         const worldYr = row.collection === 'world' ? row.year : undefined
         if (opensDirectly(row)) open({ id: row.id, incident: row.incident, steps: row.steps, year: worldYr, lon: row.lon, lat: row.lat })
         else go(worldYr ? { pick: row.id, gy: String(worldYr) } : { pick: row.id })
       })
     }
     return () => {
+      selection++
       engine.onPick = undefined
     }
   }, [engine, open, go])
@@ -276,6 +318,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
   // the picked record: outline on the globe, card in the panel
   useEffect(() => {
     if (!ready) return
+    setHover(null)
     if (!pick) {
       setSelected(undefined)
       engine.select(null)
@@ -289,7 +332,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
       .then(async (row) => {
         if (c.signal.aborted) return
         if (!row) {
-          setSelected({ id: pick, error: translate(locale)('No se encuentra la ficha en esta edición.','This record is absent from this edition.','Registo ausente nesta edição.') })
+          setSelected({ id: pick, absent: true })
           return
         }
         setSelected({ id: pick, row })
@@ -306,12 +349,12 @@ export default function World({ engine, q, go, open, ready }: Props) {
         const hasPos = Number.isFinite(row.lon) && Number.isFinite(row.lat)
         engine.select(rings ?? null, hasPos ? [row.lon, row.lat] : undefined)
         const b = rings && bounds([{ rings, time: '', ha: 0 }])
-        if (b) engine.flyToBox(b, { maxZoom: 14, pitch: Math.max(engine.map.getPitch(), 35), duration: 480, extra: 70 })
-        else if (hasPos) engine.flyTo([row.lon, row.lat], 11, { pitch: 30, duration: 480 })
+        if (b) engine.flyToBox(b, { maxZoom: 14, bearing: 0, pitch: Math.min(45, Math.max(engine.map.getPitch(), 35)), duration: 480, extra: 70 })
+        else if (hasPos) engine.flyTo([row.lon, row.lat], 11, { bearing: 0, pitch: 30, duration: 480 })
       })
       .catch((e) => !c.signal.aborted && setSelected({ id: pick, error: e.message }))
     return () => c.abort()
-  }, [ready, pick, pickedYear, engine, attempt, locale])
+  }, [ready, pick, pickedYear, engine, attempt])
 
   const toggle = (id: LayerId) => {
     const next = layers.includes(id) ? layers.filter((l) => l !== id) : [...layers, id]
@@ -328,9 +371,13 @@ export default function World({ engine, q, go, open, ready }: Props) {
     else if (!Number.isFinite(r.lon) || !Number.isFinite(r.lat)) open({ id: r.id, steps: r.steps, year: worldYr })
     else go(worldYr ? { pick: r.id, gy: String(worldYr) } : { pick: r.id })
   }
-  const busyText = Object.values(loading).filter((v) => !v.startsWith('error'))
-  const failed = Object.keys(loading).filter(key=>loading[key].startsWith('error')&&
-    (key==='event'?layers.includes('event'):key==='effis'||key==='spain'?layers.includes('scar'):true))
+  const layerActive = (key: string) =>
+    key === 'event' ? layers.includes('event')
+    : key === 'effis' || key === 'spain' ? layers.includes('scar')
+    : key === 'expanded' ? layers.includes('expanded')
+    : true
+  const busyText = Object.entries(loading).filter(([key, v]) => layerActive(key) && !v.startsWith('error')).map(([, v]) => v)
+  const failed = Object.keys(loading).filter((key) => loading[key].startsWith('error') && layerActive(key))
   const failedSources:Record<string,string>={hourly:'GOFER',event:'GlobFire',effis:'EFFIS',spain:'España',expanded:labels.expanded[0],evidence:t('Filtros','Filters','Filtros')}
   const totalOf = (id: LayerId) => (id === 'event' ? (totals?.worldYear === gy ? totals.event : undefined) : totals?.[id])
   const expandedOn = layers.includes('expanded')
@@ -354,7 +401,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
         })}
       </section>
       {expandedOn && (
-        <div role="group" aria-label="Regional archive sources" className="fa-sources">
+        <div role="group" aria-label={t('Fuentes de archivos regionales','Regional archive sources','Fontes de arquivos regionais')} className="fa-sources">
           <button className="fa-pill" aria-pressed={activeSources.length === 0} onClick={() => go({ sources: undefined }, true)}>
             {t("Todas","All 9","Todas")}
           </button>
@@ -398,7 +445,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
     </>
     const index=<><div className="fa-inview" aria-live="polite"><b>{n(count)}</b> {count===1?t('registro en esta parte del mapa','record in this part of the map','registo nesta parte do mapa'):t('registros en esta parte del mapa','records in this part of the map','registos nesta parte do mapa')}
       <small>{t('Un incendio puede figurar en varias fuentes.','Several sources may cover the same fire.','Um incêndio pode constar de várias fontes.')}</small></div>
-      <div className="fa-list" role="region" aria-label={t('Registros visibles','Records in view','Registos visíveis')}>
+      <div className="fa-list" ref={listRef} role="region" aria-label={t('Registros visibles','Records in view','Registos visíveis')}>
         {!view.list.length && <p className="fa-empty">{busyText.length ? t('Cargando registros…','Loading records…','A carregar registos…') : t('Sin resultados. Aleja el mapa o cambia los filtros.','No records here. Zoom out or adjust filters.','Sem resultados. Afaste o mapa ou altere os filtros.')}</p>}
         {!!view.list.length && (table && !phone ?
           <table className="plate-register">
@@ -429,7 +476,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
       <small>{t('Archivo histórico sin alertas ni predicciones en tiempo real.','Historical archive without live alerts or forecasts.','Arquivo histórico sem alertas nem previsões em tempo real.')}</small>
     </header>
     const key=<>{layersPanel}<Guide locale={locale}/>{!selection && <Bench go={go} locale={locale}/>}</>
-    const credits=<footer className="plate-attribution"><strong>{t('Mapa base','Basemap','Mapa base')}</strong> <Credits phone={false}/></footer>
+    const credits=<footer className="plate-attribution"><strong>{t('Mapa base','Basemap','Mapa base')}</strong> <Credits phone={false} locale={locale}/></footer>
     const listing=<>{filters}{index}</>
     const tablet=layout==='tablet'
   return (
@@ -445,7 +492,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
           )}
         </div>
       )}
-      {hover && !phone && <Tip h={hover} locale={locale} />}
+      {hover && !phone && <Tip h={hover} locale={locale} mapEl={engine.map.getContainer()} />}
       {phone ? <section className={'fa-sheet'+(sheet?' open':'')}>
          <button className="fa-sheet-h" onClick={()=>setSheet(!sheet)} aria-expanded={sheet}>
           <b>{selected?.row?.name??t('Explorar el archivo','Explore fires','Explorar o arquivo')}</b>
@@ -457,9 +504,9 @@ export default function World({ engine, q, go, open, ready }: Props) {
           {tablet&&selection}
           {!table && <>{intro}{tablet && key}{filters}</>}
           {index}
-          <button className="plate-toggle" aria-pressed={table} onClick={()=>{setTable(!table);margin.current?.scrollTo(0,0)}}>
+          <button className="plate-toggle" aria-pressed={table} onClick={()=>{setTable(!table);listRef.current?.scrollTo(0,0);if(tablet)margin.current?.scrollTo(0,0)}}>
            {table?t('Volver a los filtros','Back to filters','Voltar aos filtros'):t('Ver la lista en tabla','View as a table','Ver a lista em tabela')} →
-           <small>{Math.min(view.list.length,count)} {t('de','of','de')} {n(count)}</small>
+           <small>{n(Math.min(view.list.length,count))} {t('de','of','de')} {n(count)}</small>
           </button>
           {tablet&&credits}
         </aside>
@@ -532,29 +579,50 @@ function Row({ r, onOpen, engine, locale }: { locale: Locale; r: ListRow; onOpen
   )
 }
 
-function Tip({h,locale}:{h:Hover;locale:Locale}){
- const t=translate(locale)
- return <div className="hovertip fa-tip" style={{left:h.x,top:h.y}}>
-  <b>{h.n>1?number(locale,h.n)+' '+atlasLabels(locale)[h.layer][0]:h.name}</b>
-  <div className="c">{h.n>1?t('Pulsa para acercarte','Select to zoom in','Selecione para aproximar'):(h.date||t('Sin fecha','Undated','Sem data'))+' · '+hectares(h.ha,locale)+' · '+atlasLabels(locale)[h.layer][0]}</div>
- </div>
+function Tip({ h, locale, mapEl }: { h: Hover; locale: Locale; mapEl: HTMLElement }) {
+  const t = translate(locale)
+  const w = mapEl.clientWidth || 600
+  const bh = mapEl.clientHeight || 400
+  const flipX = h.x > w - 290
+  const x = Math.max(8, Math.min(w - 8, h.x))
+  const top = Math.max(30, Math.min(bh - 30, h.y))
+  const pos = flipX ? { right: Math.max(8, w - x + 14), top } : { left: x, top }
+  return (
+    <div className={'hovertip fa-tip' + (flipX ? ' flip-x' : '')} style={pos}>
+      <b>{h.n > 1 ? number(locale, h.n) + ' ' + atlasLabels(locale)[h.layer][0] : h.name}</b>
+      <div className="c">
+        {h.n > 1
+          ? t('Pulsa para acercarte', 'Select to zoom in', 'Selecione para aproximar')
+          : (h.date || t('Sin fecha', 'Undated', 'Sem data')) + ' · ' + hectares(h.ha, locale) + ' · ' + atlasLabels(locale)[h.layer][0]}
+      </div>
+    </div>
+  )
 }
 
-function Selected({ sel, onClose, onOpen, go, locale, retry }: { locale:Locale; retry:()=>void; go: Go; sel: { id: string; row?: Entry; error?: string }; onClose: () => void; onOpen: (r: Entry) => void }) {
+function recordLayer(r?: Entry): LayerId {
+  if (!r) return 'replay'
+  if (r.collection === 'world') return 'event'
+  if (r.collection === 'expanded') return 'expanded'
+  if (capabilities(r).mode === 'sequence') return 'replay'
+  return 'scar'
+}
+
+function Selected({ sel, onClose, onOpen, go, locale, retry }: { locale:Locale; retry:()=>void; go: Go; sel: { id: string; row?: Entry; error?: string; absent?: boolean }; onClose: () => void; onOpen: (r: Entry) => void }) {
   const r = sel.row
   const t=translate(locale)
   const km=useMemo(()=>r?.rings && perimeterKm(r.rings),[r?.rings])
   const angle=(v:number,positive:string,negative:string)=> number(locale,Math.abs(v),3)+'° '+(v>=0?positive:negative)
+  const err = sel.absent ? t('No se encuentra la ficha en esta edición.','This record is absent from this edition.','Registo ausente nesta edição.') : sel.error
   return (
-    <section className="fa-selected" aria-label={t('Ficha seleccionada','Selected record','Ficha selecionada')}>
+    <section className={'fa-selected ' + recordLayer(r)} aria-label={t('Ficha seleccionada','Selected record','Ficha selecionada')}>
       <div className="fa-line">
         <small>{r ? recordLabel(r,locale) : t('Ficha','Record','Ficha')}</small>
         <button aria-label={t('Cerrar ficha','Close record','Fechar ficha')} onClick={onClose}>
           <Icon name="x" size={12} />
         </button>
       </div>
-      {sel.error ? (
-        <p role="alert">{sel.error} <button onClick={retry}>{t('Reintentar','Retry','Tentar novamente')}</button></p>
+      {err ? (
+        <p role="alert">{err} <button onClick={retry}>{t('Reintentar','Retry','Tentar novamente')}</button></p>
       ) : !r ? (
         <p>{t('Abriendo ficha…','Reading record…','A abrir a ficha…')}</p>
       ) : (
@@ -576,7 +644,7 @@ function Selected({ sel, onClose, onOpen, go, locale, retry }: { locale:Locale; 
             <span>{t('Coordenadas','Position','Coordenadas')}<b>{Number.isFinite(r.lat)&&Number.isFinite(r.lon)?angle(r.lat,'N','S')+' · '+angle(r.lon,'E',locale==='en'?'W':'O'):t('No disponibles','Unavailable','Indisponíveis')}</b></span>
           </div>
           {capabilities(r).mode==='perimeter'&&!r.issues?.length&&r.collection!=='world'&&!r.sequence&&<p className="fa-note">{t('Un único contorno muestra el área cartografiada. El avance se desconoce.','One outline shows the mapped area. The timing of spread is unknown.','Um único contorno mostra a área cartografada. Desconhece-se a progressão.')}</p>}
-          {r.notes && <p className="fa-note">{r.notes}</p>}
+          {r.notes && <p className="fa-note">{recordNote(r,locale)}</p>}
           <div className="fa-actions">
             {['perimeter','sequence'].includes(capabilities(r).mode) ? (
               <button className="btn-red" onClick={() => onOpen(r)}>
@@ -588,7 +656,7 @@ function Selected({ sel, onClose, onOpen, go, locale, retry }: { locale:Locale; 
               </button>
             ) : null}
             {r.sequence && (
-              <a className="btn-ghost" href={'?case=' + r.sequence} onClick={event => {
+              <a className="btn-ghost" href={'?case=' + encodeURIComponent(r.sequence) + '&fx=1&lang=' + locale} onClick={event => {
                 if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
                 event.preventDefault()
                 go({ case: r.sequence, fx: '1', pick: undefined, gy: undefined, step: undefined, time: undefined, against: undefined })
@@ -670,7 +738,7 @@ function Years({ hist, filter, go, gy, layers,locale }: { locale:Locale; hist: H
               aria-label={y + ' · ' + n(v) + t(' registros',' records',' registos')}
               title={y + ' · ' + n(v) + t(' registros',' records',' registos') + (layers.includes('replay') && hist.replay?.[y] ? ' · ' + hist.replay[y] + t(' secuencias',' replays',' sequências') : '') + (events && hist.event?.[y] ? ' · ' + n(hist.event[y]) + ' GlobFire' : '')}
               className={(on ? 'on' : '') + (events && y === gy && !filter.year ? ' gy' : '')}
-              onClick={() => go({ year: on ? undefined : String(y), gy: undefined })}
+              onClick={() => go({ year: on ? undefined : String(y), gy: undefined, pick: undefined })}
             >
               {events && hist.event?.[y] ? <s style={{ height: 'calc((100% - 38px) * ' + Math.sqrt((hist.event[y] ?? 0) / ePeak).toFixed(3) + ')' }} /> : null}
               <i style={{ height: v ? Math.max(5, 100 * Math.sqrt(v / peak)) + '%' : 0 }} />

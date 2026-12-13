@@ -11,10 +11,10 @@ import { gzipSync } from 'node:zlib'
 const runtime = createRequire(import.meta.url).resolve('onnxruntime-web/ort-wasm-simd-threaded.asyncify.wasm')
 const binary = readFileSync(runtime)
 const digest = createHash('sha256').update(binary).digest('hex')
-const compressed = join(dirname(runtime), '../../.cache/fireline', digest, 'runtime.wasm.bin')
+const compressed = join(dirname(runtime), '../../.cache/fireline/gzip9', digest, 'runtime.wasm.bin')
 if (!existsSync(compressed)) {
   mkdirSync(dirname(compressed), { recursive: true })
-  writeFileSync(compressed, gzipSync(binary, { level: 6 }))
+  writeFileSync(compressed, gzipSync(binary, { level: 9 }))
 }
 
 
