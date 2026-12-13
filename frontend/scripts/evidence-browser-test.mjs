@@ -31,13 +31,15 @@ const browser = await chromium.launch({
     ...(process.platform === 'darwin' ? ['--use-angle=metal'] : ['--use-angle=swiftshader','--enable-unsafe-swiftshader'])],
 })
 const live = process.env.EVIDENCE_LIVE === '1'
+const software = process.env.ATLAS_SOFTWARE_GL === '1'
 const providers = new Set(['tiles.openfreemap.org', 'tiles.mapterhorn.com','s3.amazonaws.com','tiles.maps.eox.at','www.ign.es','data.geopf.fr','basemap.nationalmap.gov'])
 const errors = []
 async function test(width, height, lang, example) {
   const mobile = width < 600
-  const context = await browser.newContext({viewport:{width,height}, reducedMotion:'reduce', serviceWorkers:'block', acceptDownloads:true})
+  const context = await browser.newContext({viewport:{width,height}, deviceScaleFactor:software && !mobile ? 0.5 : 1,
+    reducedMotion:'reduce', serviceWorkers:'block', acceptDownloads:true})
   const p = await context.newPage()
-  p.setDefaultTimeout(process.env.CI ? 45000 : 16000)
+  p.setDefaultTimeout(software ? 90000 : process.env.CI ? 45000 : 16000)
   p.on('pageerror', err => errors.push(err.message))
   const seen = []
   let block = false
@@ -45,7 +47,7 @@ async function test(width, height, lang, example) {
   await p.route('**/*', async route => {
     const url = route.request().url()
     const prefix = url.startsWith(site) ? site : url.startsWith(base) ? base : null
-    if (example && url.startsWith(new URL(base).origin+'/') && /^\/[0-9a-f]{64}\/atlas\/passes\/\d+\.json\.gz$/.test(new URL(url).pathname)) return route.continue()
+    if (example && url.startsWith(new URL(base).origin+'/') && /^\/[0-9a-f]{64}\/atlas\/(passes|effis-lookup)\/\d+\.json\.gz$/.test(new URL(url).pathname)) return route.continue()
     if (!prefix) return example && providers.has(new URL(url).hostname) ? route.continue() : route.abort()
     const file = new URL(url).pathname.slice(new URL(prefix).pathname.length) || 'index.html'
     seen.push(file)
@@ -224,6 +226,7 @@ async function test(width, height, lang, example) {
       console.log(JSON.stringify({ name, width, openMs, ...result }))
       await shot('live-'+name)
       if (name==='losse' || name==='laza') {
+        assert.ok(!seen.includes('effis/index.json') && !seen.includes('euro-atlas/index.json'), 'Direct EFFIS lookup unexpectedly used the full index')
         const box=await brief('passes',true)
         if (name==='losse') assert.match(await box.innerText(),/3 de confianza baja/)
         const time=(await box.locator('.ev-finding').innerText()).match(/\d\d:\d\d UTC/)[0]
@@ -614,7 +617,7 @@ async function test(width, height, lang, example) {
       denyRelief=true
       await open('case=effis-281119')
       await p.waitForFunction(()=>window.__atlas.status.terrain==='off' && !window.__atlas.map.terrain,
-        undefined,{timeout:22000})
+        undefined,{timeout:software ? 90000 : 22000})
       await p.locator('.ev-summary').waitFor()
       console.log('Delayed DEM recovery and no-DEM fallback passed')
     }
@@ -630,7 +633,7 @@ async function test(width, height, lang, example) {
 const watchdog = setTimeout(() => {
   console.error('Evidence browser checks timed out')
   process.exit(1)
-}, 10 * 60 * 1000)
+}, (software ? 25 : 10) * 60 * 1000)
 watchdog.unref()
 let failure
 try {

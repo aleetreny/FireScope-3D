@@ -24,6 +24,7 @@ import {
 } from './data'
 import type { CorpusFilter, Hist, LayerId, ListRow, Request, Response, ViewResult } from './corpus'
 import { CompactClusterIndex, expandedStore, looksLikeExpandedId, type ExpandedSearchHit } from './expanded'
+import effisLookup from './effisLookup.json'
 
 declare const self: DedicatedWorkerGlobalScope
 const post = (m: Response) => self.postMessage(m)
@@ -849,6 +850,28 @@ function qualityAt({ n, v }: { n: number; v: DataView }, i: number): Entry['date
   return { median: median / 2, p95, max, relabeled: relabeled === 65535 ? 0 : relabeled, shortened: shortened === 65535 ? 0 : shortened }
 }
 
+// Deep links need one record, not the globe's spatial index. Each authenticated
+// block includes the same European sequence links as load('effis').
+async function lookupScar(key: string): Promise<Entry | undefined> {
+  const part = Number(key) % effisLookup.hashes.length
+  const url = new URL('../../' + effisLookup.edition + '/atlas/effis-lookup/' + part + '.json.gz', base)
+  const controller = new AbortController()
+  const timeout = setTimeout(() => controller.abort(), 3500)
+  try {
+    const response = await fetch(url, { signal: controller.signal })
+    if (!response.ok) throw Error('Missing EFFIS lookup')
+    const bytes = await unzip(await response.arrayBuffer())
+    const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
+    if (Array.from(digest, b => b.toString(16).padStart(2,'0')).join('') !== effisLookup.hashes[part])
+      throw Error('EFFIS lookup checksum mismatch')
+    const rows: [Scar, string | null][] = JSON.parse(new TextDecoder().decode(bytes))
+    const found = rows.find(([r]) => r[0] === key)
+    return found && effisEntry(found[0], found[1] ?? undefined)
+  } finally {
+    clearTimeout(timeout)
+  }
+}
+
 async function record(id: string, year?: number): Promise<Entry | undefined> {
   const hit = researchRows.find((r) => r.id === id) ?? incidentRows.find((r) => r.id === id) ?? goferRows.find((r) => r.id === id)
   if (hit) return hit
@@ -858,8 +881,17 @@ async function record(id: string, year?: number): Promise<Entry | undefined> {
     return row && goferEntry(row)
   }
   if (id.startsWith('effis-')) {
-    await load('effis')
     const key = id.slice(6)
+    if (!/^[1-9]\d*$/.test(key) || !Number.isSafeInteger(Number(key))) return
+    if (!loaded.has('effis') && !loading.has('effis') && base.endsWith('/' + effisLookup.parent + '/atlas/')) {
+      try {
+        return await lookupScar(key)
+      } catch {
+        // The small lookup is optional. Fall back to the pinned catalogues if
+        // it is unavailable or corrupt, without accepting an unverified row.
+      }
+    }
+    await load('effis')
     const i = effisRows.findIndex((r) => r[0] === key)
     return i >= 0 ? entry(ref(SRC.effis, i)) : undefined
   }

@@ -1,5 +1,15 @@
 # Atlas public data origin
 
+## Direct EFFIS records
+
+A direct link such as `?case=effis-14935` can read one small block before the user ever visits the globe. The optional lookup contains only the original public EFFIS index tuples and their European replay identifiers. It uses the same last-link rule as the globe. Geometry, scene and profile requests still refer to the original edition. The globe keeps its existing indexes and never builds a partial spatial index from the lookup.
+
+Run `python3 -m distribution.effis_lookup` from the repository root with the pinned distribution manifest and both public source indexes on disk. It checks both input digests, assigns numeric IDs modulo 128, verifies all tuples and links after decoding, and packs the blocks as a separate immutable edition. Publish that digest with the procedure below. Copy the generated `data/cache/effis-lookup/effisLookup.json` into `frontend/src/atlas/` and include the new digest in the reader allowlist. The block hashes cover the decoded UTF-8 bytes so gzip implementations can differ across platforms.
+
+Run `node frontend/scripts/effis-lookup-test.mjs` with the offline data installed. It checks every original row against the block hashes, compares worker responses including every linked replay and tests damaged blocks, a failed service and a stalled request. The worker uses the original indexes if the archive version changes, a block fails verification or the lookup exceeds 3.5 seconds. Already loaded or loading indexes take priority. Unversioned installations keep the original local path. The full catalogues remain the source of truth.
+
+## Immutable editions
+
 The frontend can use the original colocated build or read a complete immutable snapshot via
 `VITE_DATA_BASE`. Only the contents of `atlas/`, `incidents/`, `models/` and
 `media/` in a **public distribution** are eligible for packing. Never point the packer at a

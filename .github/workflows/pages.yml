@@ -24,6 +24,10 @@ jobs:
       # Avoid animating long camera flights in SwiftShader. Replay, playback,
       # terrain, controls and the full set of assertions still run.
       ATLAS_REDUCED_MOTION: '1'
+      # The Linux runner uses software WebGL. Keep the CSS viewport and
+      # mobile pixel density, but rasterize desktop at half density.
+      ATLAS_SOFTWARE_GL: '1'
+      ATLAS_BUDGET: '1560000'
     steps:
       - uses: actions/checkout@v5
         with:
@@ -63,11 +67,12 @@ jobs:
           FIRELINE_DIST=frontend/dist python -m unittest pipeline.analogs.test_build pipeline.two_clocks.test_build
       - name: Exercise full local build
         working-directory: frontend
-        timeout-minutes: 22
+        timeout-minutes: 30
         env:
           ATLAS_OFFLINE: '1'
         run: |
           node scripts/atlas-test.mjs
+          node scripts/effis-lookup-test.mjs
           EXPANDED_DIR=frontend/dist/atlas/v2/expanded node scripts/expanded-test.mjs
           EXPANDED_DIR=frontend/dist/atlas/v2/expanded node scripts/expanded-worker-test.mjs
           EVIDENCE_ATLAS="$PWD/dist/atlas" node scripts/evidence-test.mjs
@@ -87,7 +92,7 @@ jobs:
           node infra/browser.mjs "$base"
       - name: Recompile with the verified base and repeat browser checks
         working-directory: frontend
-        timeout-minutes: 25
+        timeout-minutes: 30
         env:
           ATLAS_OFFLINE: '1'
         run: |

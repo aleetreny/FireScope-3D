@@ -196,7 +196,8 @@ const optional = /\/atlas\/(lab\/[^/]+\/spectral\.json|lab\/gofer\/[^/]+\/therma
 const desktop = { width: 1440, height: 900 }
 async function open(viewport, { offline = offlineRun } = {}) {
   const context = await browser.newContext({
-    viewport, serviceWorkers: 'block', deviceScaleFactor: 1, acceptDownloads: true,
+    viewport, serviceWorkers: 'block', acceptDownloads: true,
+    deviceScaleFactor: env.ATLAS_SOFTWARE_GL === '1' && viewport.width >= 1000 ? 0.5 : 1,
     reducedMotion: env.ATLAS_REDUCED_MOTION === '1' ? 'reduce' : 'no-preference',
   })
   const page = await context.newPage()
@@ -659,7 +660,7 @@ try {
   section('no external services')
   page = await open({ width: 1280, height: 800 }, { offline: true })
   await page.goto(url + '?case=' + pt.id)
-  await page.locator('.fa-offline').waitFor({ timeout: 30000 })
+  await page.locator('.fa-offline').waitFor()
   await caseReady(page)
   await page.locator('.fa-right .tabs').waitFor()
   await page.waitForFunction(() => {

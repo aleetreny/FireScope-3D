@@ -8,7 +8,11 @@ const VERSION = new URL(self.location.href).searchParams.get('v') || 'dev';
 const APP = `fireline-atlas-app-${VERSION}`, TILES = 'fireline-atlas-tiles-v1';
 const DATA = new URL(self.location.href).searchParams.get('data');
 function isAppResource(url) {
-  return url.origin === self.location.origin || (DATA && DATA.startsWith('https://') && url.href.startsWith(DATA));
+  if (url.origin === self.location.origin) return true;
+  if (!DATA || !DATA.startsWith('https://')) return false;
+  if (url.href.startsWith(DATA)) return true;
+  // Verified direct record blocks live in their own immutable edition.
+  return url.origin === new URL(DATA).origin && /^\/[a-f0-9]{64}\/atlas\/effis-lookup\/\d+\.json\.gz$/.test(url.pathname);
 }
 const TILE_HOSTS = ['s3.amazonaws.com'];
 
