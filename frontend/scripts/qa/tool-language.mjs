@@ -68,6 +68,16 @@ try {
         assert.equal(params.get('case'), id)
         assert.equal(params.get('tool'), tool)
         assert.equal(params.get('lang'), lang)
+        if (tool === 'analyst' && id === 'effis-14935') {
+          const article=body.locator('.fa-ask article')
+          await article.locator('h3').waitFor()
+          assert.equal(await article.locator('svg,.fa-jump').count(),0)
+          await body.locator('.fa-examples button').filter({hasText:'FRP'}).first().click()
+          await article.locator('h3').filter({hasText:/FRP.*210[.,]36 MW/}).waitFor()
+          assert.equal(await article.locator('svg,.fa-jump,pre:visible').count(),0)
+          await article.locator('summary').click()
+          await article.locator('pre').waitFor()
+        }
         if (tool === 'proTools' && id === 'effis-14935') {
           assert.equal(await body.locator('.ft-block h3 small:visible').first().innerText(), '2018-02-26')
         }
@@ -121,6 +131,16 @@ try {
         assert.equal(await zones.locator('option[value^=EMSR]').count(),152)
         assert.equal(await zones.inputValue(),'')
         assert.equal(await body.locator('.tc-key').count(),0)
+        const last=body.locator('.tc-zones button').last()
+        await last.focus()
+        await last.press('Enter')
+        await body.locator('.tc-v2 select[title^=EMSR]').waitFor()
+        assert(await zones.evaluate(el=>el===document.activeElement))
+        assert.equal(await body.locator('.library-panel').evaluate(el=>el.scrollTop),0)
+        await zones.selectOption('')
+        await body.locator('.tc-zones button').last().click()
+        await body.locator('.tc-v2 select[title^=EMSR]').waitFor()
+        assert.equal(await body.locator('.library-panel').evaluate(el=>el.scrollTop),0)
         await zones.selectOption('EMSR837-AOI01')
         await body.locator('.tc-v2 select[title^=EMSR837]').waitFor()
         await body.locator('.tc-key').first().waitFor()

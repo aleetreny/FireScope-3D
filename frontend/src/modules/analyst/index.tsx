@@ -12,11 +12,11 @@ const Panel = memo(
     const { locale: l, entry } = props,
       t = words(l)
     const suggestions = [
-      t('¿Qué superficie ardió?', 'How much area burned?', 'Que área ardeu?'),
-      t('¿Cuándo creció más rápido?', 'When did it grow fastest?', 'Quando cresceu mais rápido?'),
+      t('¿Qué superficie se registró?', 'What area was recorded?', 'Que área foi registada?'),
+      t('¿Cuándo creció más rápido el área del mapa?', 'When did the mapped area grow fastest?', 'Quando cresceu mais rápido a área do mapa?'),
       t('¿Qué cambió en este mapa?', 'What changed on this map?', 'O que mudou neste mapa?'),
       t('¿Qué mapa tardó más en entregarse?', 'Which map had the longest delivery delay?', 'Que mapa demorou mais na entrega?'),
-      t('¿Cuándo emitió más calor el fuego (FRP)?', 'When did the fire give off most heat (FRP)?', 'Quando emitiu mais calor o fogo (FRP)?'),
+      t('¿Cuándo detectó más calor el satélite (FRP)?', 'When did satellites record the most heat (FRP)?', 'Quando detetou o satélite mais calor (FRP)?'),
       t('¿Cuántos focos de calor vio el satélite?', 'How many heat detections did satellites record?', 'Quantos focos de calor viu o satélite?'),
       t('¿Viento máximo?', 'Highest wind?', 'Vento máximo?'),
       t('¿Qué longitud tenía el perímetro?', 'How long was the perimeter?', 'Que comprimento tinha o perímetro?'),
@@ -36,9 +36,9 @@ const Panel = memo(
         <strong>{entry.name || entry.id}</strong>
         <p>
           {t(
-            'Escribe una pregunta sencilla o pulsa un ejemplo. La respuesta se calcula con los datos de este incendio e indica la fórmula y las fuentes. No es un chat.',
-            'Type a simple question or select an example. The answer is calculated from this fire’s data, with its formula and sources. This is not a chat.',
-            'Escreva uma pergunta simples ou selecione um exemplo. A resposta é calculada com os dados deste incêndio e indica a fórmula e as fontes. Não é um chat.',
+            'Elige una pregunta para ver la cifra, su fuente y cómo se calculó. También puedes escribir la tuya sobre un solo dato de este incendio.',
+            'Choose a question to see the figure, its source and the calculation. You can also ask about one measurement for this fire.',
+            'Escolha uma pergunta para ver o valor, a fonte e o cálculo. Também pode escrever uma pergunta sobre um único dado deste incêndio.',
           )}
         </p>
         <form
@@ -132,7 +132,10 @@ function Evidence({ item: a, props }: { item: Finding; props: CaseToolsProps }) 
     hi = Math.max(...nums, 0)
   const y = (v: number) => 8 + ((hi - v) / (hi - lo || 1)) * 66
   const w = 280 / series.length
-  const jump = new URLSearchParams(a.href).has('step')
+  const target = new URLSearchParams(a.href)
+  const jump = target.has('step')
+  const canSeek = jump || target.has('time') || target.has('t')
+  target.set('lang', props.locale)
   const timeline =
     props.steps.length > 1 &&
     !props.entry.incident &&
@@ -145,46 +148,51 @@ function Evidence({ item: a, props }: { item: Finding; props: CaseToolsProps }) 
   return (
     <article>
       <h3>{a.text}</h3>
-      <a
-        className="fa-jump"
-        href={a.href}
-        onClick={(e) => {
-          if (jump && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
-            e.preventDefault()
-            props.seek(a.index)
-          }
-        }}
-      >
-        {a.time || t('Registro', 'Record', 'Registo')} ↗
-      </a>
-      <svg role="img" aria-label={a.text} viewBox="0 0 280 82">
-        <path d={'M0 ' + y(0) + 'h280'} stroke="#a9a597" />
-        {series.map(({ value: v, time }, i) =>
-          v == null ? null : (
-            <rect
-              key={i}
-              x={i * w + w * 0.08}
-              y={Math.min(y(0), y(v))}
-              width={w * 0.84}
-              height={Math.max(1, Math.abs(y(0) - y(v)))}
-              fill={time === a.time ? '#bc4422' : '#356057'}
-            >
-              <title>
-                {time} · {f(v)} {a.unit}
-              </title>
-            </rect>
-          ),
-        )}
-      </svg>
-      <div className="fa-limits">
-        <span>{series[0]?.time}</span>
-        <span>{series.length > 1 && series[series.length - 1].time}</span>
-      </div>
+      {a.time && <time>{a.time}</time>}
+      {canSeek && <a
+          className="fa-jump"
+          href={'?' + target}
+          onClick={(e) => {
+            if (jump && !e.metaKey && !e.ctrlKey && !e.shiftKey && !e.altKey) {
+              e.preventDefault()
+              props.seek(a.index)
+            }
+          }}
+        >
+          {t('Ver ese momento en el mapa','Show that moment on the map','Ver esse momento no mapa')} ↗
+      </a>}
+      <p>{a.uncertainty}</p>
+      {nums.length>1 && <>
+        <svg role="img" aria-label={a.text} viewBox="0 0 280 82">
+          <path d={'M0 ' + y(0) + 'h280'} stroke="#a9a597" />
+          {series.map(({ value: v, time }, i) =>
+            v == null ? null : (
+              <rect
+                key={i}
+                x={i * w + w * 0.08}
+                y={Math.min(y(0), y(v))}
+                width={w * 0.84}
+                height={Math.max(1, Math.abs(y(0) - y(v)))}
+                fill={time === a.time ? '#bc4422' : '#356057'}
+              >
+                <title>
+                  {time} · {f(v)} {a.unit}
+                </title>
+              </rect>
+            ),
+          )}
+        </svg>
+        <div className="fa-limits">
+          <span>{series[0]?.time}</span>
+          <span>{series.length > 1 && series[series.length - 1].time}</span>
+        </div>
+      </>}
       <details>
         <summary>
-          {t('Todos los valores, en orden de observación', 'All values, in observation order', 'Todos os valores, por ordem de observação')} · {nums.length}/
-          {series.length}
+          {t('Cómo se calculó', 'How it was calculated', 'Como se calculou')}
+          {series.length > 1 && ' · ' + nums.length + '/' + series.length}
         </summary>
+        <pre>{a.formula}</pre>
         <div className="fa-values">
           {series.map((p, i) => (
             <div key={i}>
@@ -194,8 +202,6 @@ function Evidence({ item: a, props }: { item: Finding; props: CaseToolsProps }) 
           ))}
         </div>
       </details>
-      <pre>{a.formula}</pre>
-      <p>{a.uncertainty}</p>
       <small>{t('Fuentes', 'Sources', 'Fontes')}</small>
       {a.sources.map((s) =>
         /^https?:\/\//i.test(s.url) ? (

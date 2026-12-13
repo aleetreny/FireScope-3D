@@ -95,7 +95,7 @@ def run(label, *cmd, cwd=root, **params):
             Path(cmd[1]).parent.name == "qa"
             and label not in {"anchors", "cache", "parity", "global-edition"}
         )
-        or label in {"field", "archive-flows-test"}
+        or label in {"field", "vision-ui", "archive-flows-test"}
         or label.startswith(("provider", "transport"))
     ):
         cmd = ("node", fe / "scripts/qa/chrome-run.mjs", *cmd[1:])
@@ -178,6 +178,7 @@ def journeys():
         cwd=fe,
         FIELD_IMAGES="1",
     )
+    run("vision-ui", "node", "src/modules/vision/verify-ui.mjs", cwd=fe)
     run("exports", sys.executable, "-m", "pipeline.validation.exports")
     frontend("seasonal-test")
     frontend("evidence-browser-test")

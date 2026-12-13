@@ -194,7 +194,11 @@ export function answer(input: Input, question: string): Finding | null {
       'A[' + (i + 1) + '] = ' + f(n) + ' ha',
       points,
       i,
-      note,
+      last === 0 ? t(
+        'Solo hay un mapa. Permite medir la superficie, pero no reconstruir cómo creció el incendio.',
+        'There is only one map. It shows the area, but cannot tell us how the fire grew.',
+        'Só há um mapa. Permite medir a área, mas não reconstruir como cresceu o incêndio.',
+      ) : note,
     )
   }
   if (k === 'rate' || k === 'delta' || k === 'span') {
@@ -404,13 +408,17 @@ export function answer(input: Input, question: string): Finding | null {
     )
     const time = power || peak ? series[i].time : ''
     return result(
-      power ? 'FRP' : t('Detecciones', 'Detections', 'Deteções'),
+      power ? t('Potencia radiativa observada (FRP)', 'Observed fire radiative power (FRP)', 'Potência radiativa observada (FRP)') : t('Detecciones', 'Detections', 'Deteções'),
       n,
       power ? 'MW' : '',
       (power || peak ? 'max' : 'Σ') + ' (' + series.filter((p) => p.value !== null).length + ' ' + (power ? 't' : 'd') + ') = ' + f(n),
       series,
       points.findIndex((p) => p.time === time),
-      t(
+      power ? t(
+        'El valor más alto de un punto observado por satélite. Entre pasadas pudo haber más calor y la señal podría tener otro origen.',
+        'The highest reading at a point seen by satellite. Heat may have peaked between passes and the signal could have another source.',
+        'O maior valor num ponto observado por satélite. O pico pode ter ocorrido entre passagens e o sinal pode ter outra origem.',
+      ) : t(
         'Solo detecciones registradas. Hay huecos entre pasadas y puede haber otros incendios.',
         'Recorded detections only. Overpasses leave gaps and may include other fires.',
         'Apenas deteções registadas. Há intervalos entre passagens e pode haver outros incêndios.',

@@ -60,7 +60,7 @@ Verification without retraining uses existing compact assets and the original ch
 
 ```sh
 "$PY" -B -m unittest pipeline.vision_v2.test_vision
-FIRELINE_DIST="$P/frontend/dist" node --test frontend/src/modules/{analyst/engine,vision/stabilize}.test.mjs
-node frontend/src/modules/vision/verify-ui.mjs "$P"
-(cd "$W/ui" && node_modules/.bin/tsc -p tsconfig.app.json --noEmit && node_modules/.bin/eslint src/modules/vision src/modules/analyst)
+FIRELINE_DIST="$P/data/cache/staged" node --test frontend/src/modules/{analyst/engine,vision/stabilize}.test.mjs
+ATLAS_DIST="$P/frontend/dist" ATLAS_DATA="$P/data/cache/staged" node frontend/scripts/qa/chrome-run.mjs frontend/src/modules/vision/verify-ui.mjs
+(cd "$P/frontend" && node_modules/.bin/tsc -p tsconfig.app.json --noEmit && node_modules/.bin/eslint src/modules/vision src/modules/analyst)
 ```

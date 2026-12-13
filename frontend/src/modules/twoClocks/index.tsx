@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ATLAS_VERSION, CHANGE_CLASSES, type CaseToolsProps, type Clock } from '../../contracts/atlasV2'
 import { colors, isoInstant, parseInstant, stamp, timeline, type Area } from './clock'
 import { isolate, show, showIndex } from './overlay'
@@ -62,7 +62,18 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Cloc
   const area = entry
     ? areas.find(a=>a.id===linkedArea && (!entry.id.startsWith('EMSR') || a.products.some(p=>p.product===entry.id)))
     : areas.find(a=>a.id===selected)
+  const zonePicker = useRef<HTMLSelectElement>(null)
+  const zoneChanged = useRef(false)
+  useLayoutEffect(() => {
+    if (!zoneChanged.current) return
+    zoneChanged.current = false
+    // A list button may have been several screens down and no longer exists.
+    const picker = zonePicker.current
+    picker?.focus({ preventScroll: true })
+    picker?.closest('.library-panel')?.scrollTo(0, 0)
+  }, [selected])
   const selectZone = useCallback((id:string)=>{
+    zoneChanged.current = true
     setManual(null)
     setFocus(null)
     setSelected(id)
@@ -113,7 +124,7 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Cloc
   const countMaps=(n:number)=>n+' '+(n===1 ? t('mapa','map','mapa') : t('mapas','maps','mapas'))
   const picker = <label>
     {t('Elige una zona', 'Choose a zone', 'Escolha uma zona')} · Copernicus EMS · {areas.length}
-    <select value={selected} onChange={e=>selectZone(e.target.value)}>
+    <select ref={zonePicker} value={selected} onChange={e=>selectZone(e.target.value)}>
       <option value="">{t('Todas las zonas','All zones','Todas as zonas')}</option>
       {areas.map(a=><option key={a.id} value={a.id}>{a.name} · {a.products[0].acquiredEnd.slice(0,4)} · {countMaps(a.products.length)} · {a.id}</option>)}
     </select>
@@ -163,8 +174,8 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Cloc
     : [0, (current?.analysed ?? 0) - (current?.burned ?? 0), current?.burned ?? 0]
   const number = (n: number) => (cells ? n : n * 1.44).toLocaleString(locale, { maximumFractionDigits: 2 })
   const unit = cells ? t('celdas', 'cells', 'células') : 'ha'
-  const capture = t('Captado', 'Captured', 'Captado')
-  const delivery = t('Entregado', 'Delivered', 'Entregue')
+  const capture = t('Hora de la foto', 'Image time', 'Hora da imagem')
+  const delivery = t('Hora de entrega', 'Delivery time', 'Hora de entrega')
   const go = (v: number | null) => {
     setManual(v)
     setFocus(null)
@@ -177,7 +188,7 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Cloc
   const minutes = current ? Math.floor((stamp(current,'delivery')-stamp(current,'capture'))/60000) : 0
   const waiting = t('Aún sin mapa para esta hora.', 'No map yet at this time.', 'Ainda sem mapa nesta hora.')
   return (
-    <section className="tc-v2" lang={locale} aria-label={t('Dos relojes', 'Two clocks', 'Dois relógios')}>
+    <section className="tc-v2" lang={locale} aria-label={t('Comparar mapas de Copernicus', 'Compare Copernicus maps', 'Comparar mapas do Copernicus')}>
       <p data-coverage={entry ? 'linked' : 'catalogue'}>
         <b>{t('¿Qué se sabía a cada hora?', 'What was known at the time?', 'O que se sabia a cada hora?')}</b>{' '}
         {t('Copernicus traza el área quemada a partir de imágenes de satélite. Entre la foto y la entrega del mapa pueden pasar horas.',
@@ -198,9 +209,9 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Cloc
            'already burned when the survey expanded. The maps cannot tell us when.',
            'já aparecem ardidos ao ampliar a área estudada. Não sabemos quando arderam.')}
       </p>}
-      <p>{area.products.length>1 ? t('Pulsa «Primero» y avanza con ›. Compara la misma hora en «Captado» y «Entregado».',
-         'Choose First, then step forward with ›. Compare Captured and Delivered at the same time.',
-         'Escolha «Primeiro» e avance com ›. Compare «Captado» e «Entregue» à mesma hora.')
+      <p>{area.products.length>1 ? t('Pulsa «Primero» y avanza con ›. Alterna entre la hora de la foto y la de entrega para ver qué mapa estaba disponible.',
+         'Choose First, then step forward with ›. Switch between image and delivery time to see which map was available.',
+         'Escolha «Primeiro» e avance com ›. Alterne entre a hora da imagem e a de entrega para ver qual o mapa disponível.')
         : t('Solo hay un mapa. Compara la hora de la foto con la de entrega.', 'One map only. Compare the image and delivery times.', 'Só há um mapa. Compare as horas da imagem e da entrega.')}</p>
       {!current && next && <div role="status">
         <p>{waiting} {t('Primer mapa', 'First map', 'Primeiro mapa')} · {fmt(mode === 'delivery' ? next.delivered : next.acquiredEnd)} UTC</p>
@@ -224,14 +235,14 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Cloc
       <p>
         {mode === 'delivery'
           ? t(
-              'Entregado: solo los mapas ya entregados a la hora elegida. Pudieron hacerse públicos más tarde.',
-              'Delivered: only maps already delivered at the chosen time. Public access may have come later.',
-              'Entregue: só os mapas já entregues à hora escolhida. O acesso público pode ter sido posterior.',
+              'Ves el último mapa entregado hasta esa hora. Pudo publicarse más tarde.',
+              'You see the latest map delivered by that time. It may have been published later.',
+              'Vê o último mapa entregue até essa hora. A publicação pode ter ocorrido mais tarde.',
             )
           : t(
-              'Captado: ordena por la hora en que terminó la imagen de satélite. El mapa pudo llegar después.',
-              'Captured: orders maps by when the satellite image ended. The map may have arrived later.',
-              'Captado: ordena pela hora em que terminou a imagem de satélite. O mapa pode ter chegado depois.',
+              'Ves el mapa de la última imagen que el satélite terminó de tomar hasta esa hora. Su entrega pudo ser posterior.',
+              'This uses the last image the satellite finished taking by that time. The map may have arrived later.',
+              'Vê o mapa da última imagem que o satélite terminou de captar até essa hora. A entrega pode ter sido posterior.',
             )}
       </p>
       <div className="tc-date">
