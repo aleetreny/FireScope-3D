@@ -7,7 +7,8 @@ import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import type { AnalysisEvent, FireFeature, Hotspot, Incident, Progression, VideoSource } from '../api/types';
 import { type GeoFrame, makeFrame, toLonLat, toXZ } from './geo';
 import { lightingFor, sunPosition } from './sun';
-import { ESRI_IMAGERY, TERRARIUM, cropToBBox, decodeTerrarium, imageMosaic, loadMosaic } from './tiles';
+import { portugalTile } from '../lib/portugal';
+import { MOSAIC, loadImage, elevationMosaic, cropToBBox, decodeTerrarium, imageMosaic, loadMosaic } from './tiles';
 import { dropsUntil, firelinesUntil, frontAt, unitState, unitsFor, type SimCtx, type SimUnit } from '../sim/ops';
 
 type BBox = [number, number, number, number];
@@ -39,6 +40,7 @@ export interface SceneCallbacks {
   onUnitClick?: (id: string) => void;
   onFollowEnd?: () => void;
   onScenario?: (s: { on: boolean; hours: number; ha: number; lapse: number }) => void;
+  onMapStatus?: (missing:string[], archive:boolean, ortho:boolean) => void;
   onReady?: () => void;
   onProgress?: (msg: string) => void;
   /** regional: the Sentinel-2 pass now draped (index into incident.satellite.passes) */
@@ -65,6 +67,31 @@ export class FireScene {
   private bloom: UnrealBloomPass;
   private clock = new THREE.Clock();
   private raf = 0;
+  private readonly lifetime = new AbortController();
+  private readonly resizeObserver = new ResizeObserver(() => this.resize());
+  private readonly missing = new Map<string,()=>Promise<void>>();
+  private readonly pending = new Set<string>();
+  private archive = false;
+  private ortho = false;
+  private mapStatus() {
+    if (!this.lifetime.signal.aborted) this.cb.onMapStatus?.([...this.missing.keys()], this.archive, this.ortho);
+  }
+  async mapLayer(label:string, read:()=>Promise<void>) {
+    if (this.pending.has(label) || this.lifetime.signal.aborted) return;
+    this.pending.add(label);
+    try {
+      await read();
+      this.missing.delete(label);
+    } catch {
+      this.missing.set(label,read);
+    } finally {
+      this.pending.delete(label);
+      this.mapStatus();
+    }
+  }
+  retryLayers = async () => {
+    await Promise.all([...this.missing].map(([name,read])=>this.mapLayer(name,read)));
+  };
   private container: HTMLElement;
   private labelRoot: HTMLDivElement;
   private cb: SceneCallbacks;
@@ -235,8 +262,8 @@ export class FireScene {
     this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
 
-    const ro = new ResizeObserver(() => this.resize());
-    ro.observe(container);
+    this.resizeObserver.observe(container);
+    window.addEventListener("online",this.retryLayers,{signal:this.lifetime.signal});
     this.resize();
     renderer.domElement.addEventListener('pointermove', this.onPointerMove);
     renderer.domElement.addEventListener('pointerdown', this.onPointerDown);
@@ -248,6 +275,22 @@ export class FireScene {
 
   dispose() {
     cancelAnimationFrame(this.raf);
+    this.lifetime.abort();
+    this.ready = false;
+    this.resizeObserver.disconnect();
+    this.controls.dispose();
+    this.scene.traverse((object) => {
+      if (!(object instanceof THREE.Mesh || object instanceof THREE.Line || object instanceof THREE.Points || object instanceof THREE.Sprite)) return;
+      object.geometry?.dispose();
+      for (const m of Array.isArray(object.material) ? object.material : [object.material]) {
+        m.map?.dispose(); m.dispose();
+      }
+    });
+    for(const t of this.satTex.values()) t.dispose();
+    for(const u of Object.values(this.uniforms)) if (u.value instanceof THREE.Texture) u.value.dispose();
+    this.viewRT?.dispose();
+    this.bloom.dispose();
+    this.composer.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
     this.labelRoot.remove();
@@ -317,25 +360,31 @@ export class FireScene {
     }
 
     // Inner terrain first (what the overlay waits for); the outer LOD rings stream in afterwards.
-    // Zooms match the mesh resolution. Drone view: ~6 m cells (Terrarium z14 ≈ 7 m px, the source is SRTM-class anyway),
-    // imagery z16 over the inner box with a z17 patch around the fire. Regional: ~66 m cells (z11), imagery z12, then a
-    // z13 patch over the scar once the scene is up.
     this.cb.onProgress?.('Loading terrain');
-    const Z = this.regional ? { dem: 11, img: 12 } : { dem: 14, img: 16 };
-    const core: BBox | null = this.regional ? null : [cx - 0.0065, cy - 0.005, cx + 0.0065, cy + 0.005];   // ~1.1 × 1.1 km around the drone
-    const bm = incident.basemap, A = (f: string) => this.assetBase + f;
+    const signal=this.lifetime.signal;
+    const bm = incident.basemap, A = (f:string) => this.assetBase + f;
     if (bm) this.innerBBox = bm.inner.bbox;
-    const [innerDem, innerImg, coreImg] = await Promise.all([
-      bm ? imageMosaic(A(bm.inner.dem), bm.inner.bbox) : loadMosaic(this.innerBBox, Z.dem, TERRARIUM),
-      bm ? imageMosaic(A(bm.inner.imagery), bm.inner.bbox) : loadMosaic(this.innerBBox, Z.img, ESRI_IMAGERY),
-      core ? loadMosaic(core, 17, ESRI_IMAGERY) : Promise.resolve(null),
+    const overview=()=>bm ? imageMosaic(A(bm.inner.imagery), bm.inner.bbox,signal) : loadMosaic(this.innerBBox,13,MOSAIC,signal);
+    const [innerDem,innerImg] = await Promise.all([
+      bm ? imageMosaic(A(bm.inner.dem), bm.inner.bbox,signal) : elevationMosaic(this.innerBBox,this.regional?11:14,signal),
+      overview().catch(()=>null),
     ]);
+    signal.throwIfAborted();
+    this.archive='archived' in innerDem;
+    this.mapStatus();
     const dec = decodeTerrarium(innerDem);
     const sampleInner = (lon: number, lat: number) => { const [px, py] = innerDem.px(lon, lat); return dec.sample(px, py); };
     this.h0 = sampleInner(cx, cy);
-    const innerCanvas = cropToBBox(innerImg, this.innerBBox, 4096);
+    const innerCanvas = innerImg ? cropToBBox(innerImg,this.innerBBox,4096) : this.untextured(4096);
     this.innerCanvas = innerCanvas;
-    if (core && coreImg) this.paintPatch(coreImg, core, 2048);
+    if (!innerImg) {
+      this.missing.set('Base imagery',async()=>{
+        const img=await overview();
+        if(!this.ortho) this.paintPatch(img,this.innerBBox,4096);
+        this.markActive();
+      });
+      this.mapStatus();
+    }
 
     this.cb.onProgress?.('Building terrain');
     const N = this.gridN;
@@ -374,8 +423,31 @@ export class FireScene {
     if (!/[?&](nointro|cam)=?/.test(location.search) && !this.reduceMotion) this.intro();
     this.ready = true;
     this.cb.onReady?.();
-    this.ringsReady = this.loadRings(cx, cy);
-    if (this.regional) this.ringsReady.then(() => this.loadScarImagery());
+    this.ringsReady = this.mapLayer('Horizon terrain',()=>this.loadRings(cx,cy));
+    if (this.regional) void this.mapLayer('Detailed imagery',()=>this.loadScarImagery());
+    else if (cx>=-9.6 && cx<=-6.1 && cy>=36.9 && cy<=42.2) {
+      void this.mapLayer('DGT imagery',async()=>{
+        const m=await loadMosaic(this.innerBBox,14,portugalTile,signal,1024);
+        signal.throwIfAborted();
+        this.paintPatch(m,this.innerBBox,4096);
+        this.ortho=true;
+        this.missing.delete('Base imagery');
+        this.markActive();
+        const core:BBox=[cx-0.0065,cy-0.005,cx+0.0065,cy+0.005];
+        void this.mapLayer('High resolution imagery',async()=>{
+          const detail=await loadMosaic(core,15,portugalTile,signal,1024);
+          signal.throwIfAborted();
+          this.paintPatch(detail,core,2048);
+          this.markActive();
+        });
+      });
+    }
+  }
+
+  private untextured(size:number) {
+    const c=document.createElement('canvas'); c.width=c.height=size;
+    const ctx=c.getContext('2d')!; ctx.fillStyle='#887f70'; ctx.fillRect(0,0,size,size);
+    return c;
   }
 
   /** Sun, sky and fog for the timeline time (real sun) or the fixed afternoon light. Re-evaluated every 5 min of time. */
@@ -421,13 +493,13 @@ export class FireScene {
   /** Regional: z13 imagery (~14 m) over the scar, after everything else has loaded. */
   private async loadScarImagery() {
     const pt = this.incident?.basemap?.patch;
-    if (pt) { const m = await imageMosaic(this.assetBase + pt.imagery, pt.bbox); if (this.frame) { this.paintPatch(m, pt.bbox, 4096); this.markActive(); } return; }
+    if (pt) { const m = await imageMosaic(this.assetBase + pt.imagery, pt.bbox,this.lifetime.signal); if (!this.lifetime.signal.aborted) { this.paintPatch(m, pt.bbox, 4096); this.markActive(); } return; }
     const g = this.incident?.reference_perimeter?.geometry;
     if (!g) return;
     let w = Infinity, s = Infinity, e = -Infinity, n = -Infinity;
     forEachCoord(g, (c) => { w = Math.min(w, c[0]); e = Math.max(e, c[0]); s = Math.min(s, c[1]); n = Math.max(n, c[1]); });
     const b: BBox = [w - 0.02, s - 0.015, e + 0.02, n + 0.015];
-    const m = await loadMosaic(b, 13, ESRI_IMAGERY);
+    const m = await loadMosaic(b, 13, MOSAIC,this.lifetime.signal);
     if (!this.frame) return;
     this.paintPatch(m, b, 3072);
     this.markActive();
@@ -448,10 +520,15 @@ export class FireScene {
     for (const [k, r] of RINGS.entries()) {
       const pk = this.incident?.basemap?.rings[k];
       const bbox: BBox = pk ? pk.bbox : [cx - r.half[0], cy - r.half[1], cx + r.half[0], cy + r.half[1]];
-      const [dem, img] = await Promise.all(pk
-        ? [imageMosaic(this.assetBase + pk.dem, pk.bbox), imageMosaic(this.assetBase + pk.imagery, pk.bbox)]
-        : [loadMosaic(bbox, r.demZ, TERRARIUM), loadMosaic(bbox, r.imgZ, ESRI_IMAGERY)]);
-      if (!this.frame) return;   // disposed meanwhile
+      if(k<this.rings.length){ finer=bbox;continue; }
+      const signal=this.lifetime.signal;
+      const horizon=()=>pk ? imageMosaic(this.assetBase+pk.imagery,pk.bbox,signal) : loadMosaic(bbox,Math.min(13,r.imgZ),MOSAIC,signal);
+      const [dem, img] = await Promise.all([
+        pk ? imageMosaic(this.assetBase+pk.dem,pk.bbox,signal) : elevationMosaic(bbox,r.demZ,signal),
+        horizon().catch(()=>null),
+      ]);
+      signal.throwIfAborted();
+      const texture=img?cropToBBox(img,bbox,r.img):this.untextured(r.img);
       const d = decodeTerrarium(dem);
       const sample = (lon: number, lat: number) => { const [px, py] = dem.px(lon, lat); return d.sample(px, py); };
       this.ringSamplers.push({ bbox, sample });
@@ -466,7 +543,17 @@ export class FireScene {
         const inside = lon > inner[0] + cellLon && lon < inner[2] - cellLon && lat > inner[1] + cellLat && lat < inner[3] - cellLat;
         return sample(lon, lat) - (inside ? tuck[k] : 0);   // tuck under the finer ring
       };
-      const mesh = new THREE.Mesh(this.buildGrid(bbox, rN, hFn, -(k + 1) * (this.regional ? 20 : 1)), this.makeTerrainMaterial(cropToBBox(img, bbox, r.img), 0));
+      const mesh = new THREE.Mesh(this.buildGrid(bbox, rN, hFn, -(k + 1) * (this.regional ? 20 : 1)), this.makeTerrainMaterial(texture,0));
+      if(!img){
+        this.missing.set('Horizon imagery '+(k+1),async()=>{
+          const result=await horizon();
+          signal.throwIfAborted();
+          texture.getContext('2d')!.drawImage(cropToBBox(result,bbox,r.img),0,0);
+          mesh.material.map!.needsUpdate=true;
+          this.markActive();
+        });
+        this.mapStatus();
+      }
       mesh.receiveShadow = k === 0;
       (mesh.userData as { bbox: BBox }).bbox = bbox;
       this.rings.push(mesh);
@@ -750,8 +837,7 @@ void main() {`)
   }
   /** Regional: the Sentinel-2 pass shown at the current time (the latest one taken before it), loaded on demand. */
   private satTex = new Map<number, THREE.Texture>();
-  private satLoading = new Set<number>();
-  private satFailed = new Set<number>();
+  private requestedPass = -1;
   satIndex = -1;
   private satPassAt(t: number) {
     const ps = this.incident?.satellite?.passes;
@@ -762,24 +848,52 @@ void main() {`)
   }
   private updateSatellite() {
     const ps = this.incident?.satellite?.passes;
-    if (!this.regional || !ps?.length || !this.layers.satellite) { if (this.uniforms.uSatOn.value) { this.uniforms.uSatOn.value = 0; this.markActive(); } return; }
-    const k = this.satPassAt(this.time);
+    const k = this.regional && ps?.length && this.layers.satellite ? this.satPassAt(this.time) : -1;
+    if (this.requestedPass !== k) {
+      const prev = ps?.[this.requestedPass];
+      this.requestedPass = k;
+      if (prev && this.missing.delete('Sentinel-2 ' + prev.time)) this.mapStatus();
+    }
     const tex = this.satTex.get(k);
     if (tex) {
-      if (this.satIndex !== k || !this.uniforms.uSatOn.value) { this.uniforms.uSat.value = tex; this.satIndex = k; this.uniforms.uSatOn.value = 1; this.markActive(); this.cb.onSatellite?.(k); }
+      if (this.satIndex !== k || !this.uniforms.uSatOn.value) {
+        this.uniforms.uSat.value = tex;
+        this.satIndex = k;
+        this.uniforms.uSatOn.value = 1;
+        this.markActive();
+        this.cb.onSatellite?.(k);
+      }
       return;
     }
     // Never display another date under the requested date's caption.
-    if (this.uniforms.uSatOn.value) { this.uniforms.uSatOn.value = 0; this.satIndex = -1; this.markActive(); }
-    if (k < 0 || this.satFailed.has(k) || this.satLoading.has(k)) return;
-    this.satLoading.add(k);
-    new THREE.TextureLoader().loadAsync(this.assetBase + ps[k].image).then((t) => {
+    if (this.uniforms.uSatOn.value) {
+      this.uniforms.uSatOn.value = 0;
+      this.satIndex = -1;
+      this.markActive();
+      this.cb.onSatellite?.(-1);
+    }
+    if (k < 0 || !ps) return;
+    const pass = ps[k], label = 'Sentinel-2 ' + pass.time;
+    if (this.missing.has(label)) return;
+    void this.mapLayer(label, async () => {
+      let image: ImageBitmap;
+      try { image = await loadImage(this.assetBase + pass.image, this.lifetime.signal, 20000); }
+      catch (error) { if (this.requestedPass === k) throw error; return; }
+      if (this.requestedPass !== k) { image.close(); return; }
+      // Canvas restores the regular TextureLoader vertical convention.
+      const canvas = document.createElement('canvas');
+      canvas.width = image.width; canvas.height = image.height;
+      canvas.getContext('2d')!.drawImage(image, 0, 0);
+      image.close();
+      const t = new THREE.CanvasTexture(canvas);
       t.colorSpace = THREE.SRGBColorSpace;
       t.anisotropy = this.renderer.capabilities.getMaxAnisotropy();
       this.satTex.set(k, t);
-      // keep at most three passes on the GPU (2048² each)
-      for (const [j, old] of this.satTex) if (this.satTex.size > 3 && j !== k && j !== this.satIndex) { old.dispose(); this.satTex.delete(j); }
-    }).catch(() => { this.satFailed.add(k); }).finally(() => { this.satLoading.delete(k); if (this.frame) this.updateSatellite(); });
+      for (const [j, old] of this.satTex) if (this.satTex.size > 3 && j !== k && j !== this.satIndex) {
+        old.dispose(); this.satTex.delete(j);
+      }
+      this.updateSatellite();
+    });
   }
   private hiTimer = 0;
   /** Outline a box of the inner map (fractions of the satellite image, y down), e.g. a visual-search result. */
@@ -1148,11 +1262,12 @@ varying float vA; varying float vHot;
 
   /** Regional: load the reconstructed arrival-time field (arrival.png) and the burn severity. */
   async setProgression(p: Progression, url: string) {
-    const img = await new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => rej(new Error('arrival field unavailable: ' + url)); im.src = url; });
+    const img = await loadImage(url,this.lifetime.signal,20000);
     const W = p.width, H = p.height, c = document.createElement('canvas');
     c.width = W; c.height = H;
     const ctx = c.getContext('2d', { willReadFrequently: true })!;
-    ctx.drawImage(img, 0, 0);
+    if(img.width!==W || img.height!==H){ img.close();throw Error('Unexpected grid size'); }
+    ctx.drawImage(img, 0, 0); img.close();
     const d = ctx.getImageData(0, 0, W, H).data;
     const n = W * H, minutes = new Uint16Array(n), sev = new Uint8Array(n);
     const half = new Uint16Array(n), sevTex = new Uint8Array(n);
@@ -1184,9 +1299,9 @@ varying float vA; varying float vHot;
     this.uniforms.uArrBefore.value = this.compareTime != null && this.progT0 ? Math.max(0, (this.compareTime - this.progT0) / 3.6e6) : -1;
     this.prog = { p, W, H, minutes, sev, order, sortedMin, bucket: -1 };
     const sc = this.incident?.scenario;
-    if (sc) this.loadScenarioField(url.replace(/[^/]*$/, sc.image), W, H).catch((e) => console.warn(e));
+    if (sc) void this.mapLayer('Scenario',()=>this.loadScenarioField(url.replace(/[^/]*$/, sc.image), W, H));
     const lcInfo = this.incident?.landcover;
-    if (lcInfo) this.loadLandcover(url.replace(/[^/]*$/, lcInfo.image), W, H).catch((e) => console.warn(e));
+    if (lcInfo) void this.mapLayer('Land cover',()=>this.loadLandcover(url.replace(/[^/]*$/, lcInfo.image), W, H));
     this.buildFirms();
     this.updateRegionalFire(true);
     this.markActive();
@@ -1194,9 +1309,10 @@ varying float vA; varying float vHot;
 
   /** The retrospective scenario's arrival field (same grid and encoding as arrival.png). */
   private async loadScenarioField(url: string, W: number, H: number) {
-    const img = await new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => rej(new Error('scenario field unavailable: ' + url)); im.src = url; });
+    const img = await loadImage(url,this.lifetime.signal,20000);
     const c = document.createElement('canvas'); c.width = W; c.height = H;
-    const ctx = c.getContext('2d', { willReadFrequently: true })!; ctx.drawImage(img, 0, 0);
+    const ctx = c.getContext('2d', { willReadFrequently: true })!; if(img.width!==W || img.height!==H){ img.close();throw Error('Unexpected grid size'); }
+    ctx.drawImage(img, 0, 0); img.close();
     const d = ctx.getImageData(0, 0, W, H).data, half = new Uint16Array(W * H), NEVER = THREE.DataUtils.toHalfFloat(60000), nv = this.prog?.p.never ?? 65535;
     for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = j * W + i, m = d[k * 4] * 256 + d[k * 4 + 1]; half[(H - 1 - j) * W + i] = m === nv ? NEVER : THREE.DataUtils.toHalfFloat(m / 60); }
     const tex = new THREE.DataTexture(half, W, H, THREE.RedFormat, THREE.HalfFloatType);
@@ -1207,9 +1323,10 @@ varying float vA; varying float vHot;
   }
 
   private async loadLandcover(url: string, W: number, H: number) {
-    const img = await new Promise<HTMLImageElement>((res, rej) => { const im = new Image(); im.crossOrigin = 'anonymous'; im.onload = () => res(im); im.onerror = () => rej(new Error('land cover unavailable: ' + url)); im.src = url; });
+    const img = await loadImage(url,this.lifetime.signal,20000);
     const c = document.createElement('canvas'); c.width = W; c.height = H;
-    const ctx = c.getContext('2d', { willReadFrequently: true })!; ctx.drawImage(img, 0, 0);
+    const ctx = c.getContext('2d', { willReadFrequently: true })!; if(img.width!==W || img.height!==H){ img.close();throw Error('Unexpected grid size'); }
+    ctx.drawImage(img, 0, 0); img.close();
     const d = ctx.getImageData(0, 0, W, H).data, lc = new Uint8Array(W * H);
     for (let k = 0; k < lc.length; k++) lc[k] = d[k * 4];
     this.lc = lc;
@@ -1430,7 +1547,7 @@ varying float vA; varying float vHot;
     this.scenarioInfo.on = on;
     this.uniforms.uScenOn.value = on ? 1 : 0;
     if (on && !this.scen) {
-      if (this.rings.length < 2) { this.uniforms.uScenOn.value = 0; this.ringsReady.then(() => { if (this.scenarioInfo.on) this.setScenario(true, opts); }); return; }   // needs the outer terrain
+      if (this.rings.length < 2) { this.uniforms.uScenOn.value = 0; this.ringsReady.then(() => { if (this.scenarioInfo.on && this.rings.length===2 && this.ready) this.setScenario(true, opts); }); return; }   // needs the outer terrain
       this.buildScenario(opts.windFromDeg ?? 225, opts.windKmh ?? 30);
     }
     if (this.sFlames) this.sFlames.visible = on;

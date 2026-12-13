@@ -446,3 +446,13 @@ kbd { font-family: inherit; font-size: 10.5px; padding: 0 4px; border: 1px solid
   .phone.in-world .fa-stage .fa-ctl .ctlgrp button { padding-inline:6px; }
   .fa.in-case.phone .fa-stage .fa-ctl.case .ctlgrp button { padding-inline:4px; font-size:11.5px; }
 }
+
+/* Comparison choices and source details open below their trigger. Keep provider
+   notices above the whole comparison in narrow views, including the retry button. */
+@container terrain (width < 730px) {
+  .fa.in-case .fa-stage:has(.ev-reference) > .fa-offline { grid-area:1/2/2/-1; justify-self:end; margin-top:7px; }
+  .fa.in-case .fa-stage:has(.ev-reference) > .fa-rortho-status { grid-area:2/2/3/-1; justify-self:end; }
+  .fa.in-case .fa-stage > .fa-banner:has(.ev-reference) { grid-area:3/1/4/-1; justify-self:center; margin-top:7px; }
+  .fa.in-case .fa-stage:not(:has(.fa-offline,.fa-rortho-status)) > .fa-banner:has(.ev-reference) { margin-top:51px; }
+  .fa.in-case .fa-stage:has(.ev-reference) > .fa-offline { min-height:38px; display:flex; align-items:center; gap:5px; }
+}

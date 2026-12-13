@@ -23,7 +23,7 @@
 .phone .fa-banner:has(.ev-reference) ~ .fa-fx-note { top: 14px; }
 .phone .ev-reference { font-size: 11px; gap: 6px; }
 .phone .ev-reference button, .phone .ev-reference summary { padding-block: 8px; }
-.fa.phone .fa-stage:has(.ev-reference) .fa-rortho-status { top: auto; bottom: 88px; }
+
 .fa.phone .fa-stage:has(.ev-reference) .fa-fx-note { left: 52px; right: auto; transform: none; }
 .ev-summary { padding: 10px 14px; color: var(--ink-2); font-size: 12px; line-height: 1.42; border-bottom: 1px solid var(--line-2); }
 .ev-summary b { color: var(--ink); font-weight: 650; }

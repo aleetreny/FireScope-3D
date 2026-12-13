@@ -1,3 +1,4 @@
+import { portugalCredit, portugalOrtho } from '../lib/portugal'
 // High-resolution national orthophoto for cases outside Spain (Spain keeps IGN PNOA, handled elsewhere).
 // Two levels of the same product, above the 2016 mosaic and PNOA and below every case layer, so a
 // geographic reference never covers evidence of the fire. Sources are public, keyless, CORS * and were
@@ -54,13 +55,11 @@ export const ORTHO_REGIONS: OrthoRegion[] = [
     gsd: '25 cm',
     period: '2025',
     licence: 'CC BY 4.0',
-    credit: 'Ortofotos 2025 © Direção-Geral do Território · CC BY 4.0',
+    credit: portugalCredit,
     phone: 'Ortos 2025 © DGT · CC BY 4.0',
     link: 'https://www.dgterritorio.gov.pt/',
     // WMS with a transparent PNG: outside Portugal the answer is empty, so Spain and the sea stay untouched
-    tiles:
-      'https://cartografia.dgterritorio.gov.pt/wms/ortos2025?SERVICE=WMS&VERSION=1.3.0&REQUEST=GetMap&LAYERS=Ortos2025-RGB&STYLES=&CRS=EPSG:3857&BBOX={bbox-epsg-3857}&FORMAT=image/png&TRANSPARENT=TRUE' +
-      (retina ? '&WIDTH=1024&HEIGHT=1024' : '&WIDTH=512&HEIGHT=512'),
+    tiles: portugalOrtho(retina ? 1024 : 512),
     tileSize: 512,
     maxzoom: 19,
     swatch: 'linear-gradient(135deg,#6f7448,#c4b993 50%,#4f5a3a)',

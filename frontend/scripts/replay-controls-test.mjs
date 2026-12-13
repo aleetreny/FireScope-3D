@@ -70,15 +70,27 @@ const ok = (id, name, pass, detail = '') => {
   console.log(`${pass ? 'PASS' : 'FAIL'}  [${id}] ${name}${detail ? ' — ' + detail : ''}`);
 };
 
-const { srv, base } = await startStaticServer(buildDir);
+// A Pages build reads a different origin. Use the same byte-range mirror
+// as the atlas, including the actual pin, rather than building another app.
+const packaged=existsSync(join(buildDir,'data-base.json'))
+if(packaged) process.env.ATLAS_DIST=buildDir
+const qa=packaged?await import('./qa/mirror.mjs'):null
+const {srv,base}=qa?{base:qa.site.slice(0,-1)}:await startStaticServer(buildDir)
 const browser = await chromium.launch({
   channel: process.env.CHANNEL ?? 'chrome',
   args: ['--use-angle=metal', '--ignore-gpu-blocklist', '--autoplay-policy=no-user-gesture-required'],
 });
 
 async function openPage(query, viewport = { width: 1440, height: 900 }, initScript = null) {
-  const ctx = await browser.newContext({ viewport });
-  const page = await ctx.newPage();
+  const mirrored=qa?await qa.session(browser,{...viewport,motion:true,tiles:true}):null
+  const ctx=mirrored?mirrored.page.context():await browser.newContext({viewport})
+  const page=mirrored?.page??await ctx.newPage()
+  if(mirrored){
+    // Exercise the real elevation archive instead of the atlas' flat fixture.
+    await page.route(/^https:\/\/(tiles\.openfreemap\.org|s3\.amazonaws\.com)\//,route=>route.fulfill({status:204,headers:{'access-control-allow-origin':'*'}}))
+  }
+  if(mirrored)await page.route(qa.site+'incidents/*/media/*.mp4',route=>route.fallback({url:qa.pin.base+new URL(route.request().url()).pathname.slice(1)}))
+
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
   page.on('console', (m) => { if (m.type() === 'error') errors.push(`console.error: ${m.text()} ${m.location().url}`); });
@@ -773,7 +785,7 @@ try {
     ok('TWIN-13', 'Mobile Presenter l-events step selects Key Event without hidden .events DOM', !!mobEv.id && /fast run/i.test(mobEv.title ?? ''), JSON.stringify(mobEv));
 
     // Fixed tile inputs isolate navigation from live providers and rate limits.
-    await page.route(/^https:\/\//, route => route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } }));
+    if(!qa)await page.route(/^https:\/\//, route => route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } }));
     await page.locator('.pb-menu').click();
     await page.getByRole('menuitem', {name:'Open the atlas record'}).click();
     await page.waitForURL('**/?case=larouco-2025-08');
@@ -801,7 +813,7 @@ try {
   }
 } finally {
   await browser.close();
-  srv.close();
+  srv?.close();
 }
 
 const failed = results.filter((r) => !r.pass);

@@ -74,13 +74,13 @@ function bytes(file, range) {
 
 export async function session(
   browser,
-  { width = 1440, height = width < 600 ? 844 : 900, latency = 0, tiles = false, motion = false } = {},
+  { width = 1440, height = width < 600 ? 844 : 900, latency = 0, tiles = false, motion = false, serviceWorkers = 'block' } = {},
 ) {
   const page = await browser.newPage({
     viewport: { width, height },
     hasTouch: width < 600,
     isMobile: width < 600,
-    serviceWorkers: 'block',
+    serviceWorkers,
     reducedMotion: motion ? 'no-preference' : 'reduce',
   })
   page.setDefaultTimeout(10000)

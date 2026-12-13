@@ -1,3 +1,4 @@
+import { sceneCredits } from '../lib/portugal';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { SpreadWindCard } from './SpreadWindCard';
 import { useShallow } from 'zustand/react/shallow';
@@ -184,6 +185,7 @@ export function IncidentOverview() {
 
 const PROV_LABEL: Record<string, string> = { real: 'real', model: 'model', derived: 'derived', external: 'external', simulated: 'sim' };
 export function NotesSection() {
+  const {ortho,archive}=useStore(s=>s.mapStatus);
   const { manifest, incident, exaggeration, terrain } = useStore(useShallow((s) => ({ manifest: s.manifest, incident: s.incident, exaggeration: s.exaggeration, terrain: s.layers.terrain })));
   const [note, setNote] = useState(() => { try { return localStorage.getItem('fs-notes') ?? ''; } catch { return ''; } });
   return (
@@ -224,7 +226,7 @@ export function NotesSection() {
         <div className="section-h">Analyst Notes</div>
         <textarea aria-label="Analyst notes" value={note} onChange={(e) => { setNote(e.target.value); try { localStorage.setItem('fs-notes', e.target.value); } catch { /* ignore */ } }} placeholder="Notes stay in this browser…" style={{ width: '100%', minHeight: 90, border: '1px solid var(--line)', borderRadius: 6, padding: 8, background: '#fff', resize: 'vertical', fontSize: 12.5 }} />
       </div>
-      <div className="section"><div className="section-h">Attribution</div>{(manifest?.attribution ?? incident?.attribution)?.map((a) => <div key={a} className="muted" style={{ fontSize: 11.5 }}>{a}</div>)}</div>
+      <div className="section"><div className="section-h">Attribution</div>{sceneCredits(manifest?.attribution ?? incident?.attribution,ortho,archive).map((a) => <div key={a} className="muted" style={{ fontSize: 11.5 }}>{a}</div>)}</div>
     </>
   );
 }

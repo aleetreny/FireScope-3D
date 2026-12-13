@@ -1,3 +1,4 @@
+import { sceneCredits } from '../lib/portugal';
 import { useEffect, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { qt, useStore } from '../state/store';
@@ -30,6 +31,8 @@ export function toggleFullscreen() {
 }
 
 export function MapOverlays() {
+  const {missing,archive,ortho}=useStore(s=>s.mapStatus);
+  const [retrying,setRetrying]=useState(false);
   const { cam, view, set, hover, loadMsg, loadError, loaded, compare, time, features, layers, incident, scenario, feedOpen, exaggeration, presenting } = useStore(useShallow((s) => ({ cam: s.cam, view: s.view, set: s.set, hover: s.hover, loadMsg: s.loadMsg, loadError: s.loadError, loaded: s.loaded, compare: s.compare, time: s.compare.on ? s.time : 0, features: s.features, layers: s.layers, incident: s.incident, scenario: s.scenario, feedOpen: s.feedOpen, exaggeration: s.exaggeration, presenting: s.presenting })));
   const phone = useLayout() === 'phone';
   const [attrOpen, setAttrOpen] = useState(false);
@@ -55,6 +58,7 @@ export function MapOverlays() {
   const frames = useStore((s) => s.timeline?.frames);
   const regional = incident?.scale === 'regional';
   // the Sentinel-2 pass draped now: the latest one taken before the cursor (-1 = before first pass, -2 = hidden)
+  const visiblePass = useStore(s=>s.visiblePass);
   const satIdx = useStore((s) => {
     const ps = s.incident?.satellite?.passes;
     if (!ps?.length || !s.layers.satellite) return -2;
@@ -79,10 +83,14 @@ export function MapOverlays() {
     <>
       <div className={'loading' + (loaded && !loadMsg ? ' done' : '')}>
         <div style={{ textAlign: 'center' }}>
-          {loadError ? <div className="err">Failed to load: {loadError}</div> : <><div className="sp" /><div>{loadMsg || 'Loading'}…</div></>}
+          {loadError ? <div className="err">Failed to load: {loadError} <button onClick={()=>location.reload()}>Reload replay</button></div> : <><div className="sp" /><div>{loadMsg || 'Loading'}…</div></>}
         </div>
       </div>
 
+      {missing.length>0 && <div className="map-degraded" role="status">
+        <span>Unavailable · {missing.join(' · ')}</span>
+        <button disabled={retrying} onClick={async()=>{setRetrying(true);try{await sceneRef.current?.retryLayers()}finally{setRetrying(false)}}}>{retrying?'Retrying…':'Retry'}</button>
+      </div>}
       <div className="compass" role="button" tabIndex={0} aria-label="Reset north" onClick={() => sceneRef.current?.resetNorth()} onKeyDown={(e) => { if (e.key === 'Enter') sceneRef.current?.resetNorth(); }} title="Reset north">
         <svg width="36" height="36" viewBox="0 0 36 36" style={{ transform: `rotate(${cam.azimuth}deg)` }}>
           <path d="M18 9l4.5 14L18 20l-4.5 3z" fill="#fff" />
@@ -102,7 +110,7 @@ export function MapOverlays() {
         )}
         {layers.satellite && regional && satPass && (
           <span className="pill sat" title={`Copernicus Sentinel-2 L2A true colour, ${satPass.products.join(' + ')} (${satPass.cloud_cover_pct}% cloud). The latest pass before the timeline cursor.`}>
-            <Icon name="layers" size={12} /> SENTINEL-2 · {fmtWhen(Date.parse(satPass.time))} UTC{nowM - Date.parse(satPass.time) > 3 * 3600e3 ? ` · ${fmtAgo(nowM - Date.parse(satPass.time))} before the cursor` : ''}
+            <Icon name="layers" size={12} /> SENTINEL-2 · {visiblePass!==satIdx?(missing.some(m=>m.startsWith('Sentinel-2'))?'Unavailable · ':'Loading · '):''}{fmtWhen(Date.parse(satPass.time))} UTC{nowM - Date.parse(satPass.time) > 3 * 3600e3 ? ` · ${fmtAgo(nowM - Date.parse(satPass.time))} before the cursor` : ''}
           </span>
         )}
         {layers.satellite && regional && firstSatPass && (
@@ -143,7 +151,7 @@ export function MapOverlays() {
       </div>
       {/* on a phone the credits fit one line; a tap shows them in full */}
       <div className={'attribution' + (attrOpen ? ' open' : '')} {...(phone ? { role: 'button', tabIndex: 0, 'aria-expanded': attrOpen, title: 'Show all credits', onClick: () => setAttrOpen(!attrOpen), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setAttrOpen(!attrOpen); } } } : {})}>
-        {incident?.attribution.join(' · ')} · {layers.terrain ? `DEM ×${exaggeration} vertical` : 'DEM flat (3D off)'}</div>
+        {sceneCredits(incident?.attribution,ortho,archive).join(' · ')} · {layers.terrain ? `DEM ×${exaggeration} vertical` : 'DEM flat (3D off)'}</div>
     </>
   );
 }

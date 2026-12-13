@@ -24,6 +24,8 @@ export function SceneView() {
       onUnitClick: (id) => { const s = useStore.getState(); if (id.startsWith('FT-')) { clearLocalVideo(); s.set({ selectedUnitId: id, feedOpen: true }); } else { s.set({ selectedUnitId: id }); } },
       onFollowEnd: () => useStore.getState().set({ follow: null }),
       onScenario: (sc) => useStore.getState().set({ scenario: sc }),
+      onSatellite: (visiblePass)=>useStore.getState().set({visiblePass}),
+      onMapStatus: (missing,archive,ortho)=>useStore.getState().set({mapStatus:{missing,archive,ortho}}),
       onProgress: (m) => useStore.getState().set({ loadMsg: m }),
       onReady: () => useStore.getState().set({ loadMsg: '' }),
     });
@@ -42,11 +44,17 @@ export function SceneView() {
     scene.setCompare(s.compare.on ? s.compare.before : null);
     scene.setTime(s.time);
     incidentBase().then((base) => scene.load(s.incident!, src, base)).then(async () => {
+      if (scene!==sceneRef.current) return;
       const st = useStore.getState(), inc = st.incident!;
       if (inc.progression) {
         // the reconstructed arrival-time field lives next to the incident files
         const url = `${await incidentBase()}${inc.progression.image}`;
-        await scene.setProgression(inc.progression, url).catch((e) => console.warn(e));
+        await scene.mapLayer('Arrival times and severity',async()=>{
+          await scene.setProgression(inc.progression!,url);
+          scene.setTime(useStore.getState().time);
+          updateProfile();
+        });
+        if(scene!==sceneRef.current)return;
       }
       const ctx = simCtxFor(inc, st.timeline, st.t0, st.t1);
       if (ctx) scene.setSim(ctx);
@@ -60,7 +68,7 @@ export function SceneView() {
       if (st.view === '2d') scene.set2D(true, !/[?&]cam=/.test(location.search));
       scene.setTime(useStore.getState().time);
       updateProfile();
-    }).catch((e) => useStore.getState().set({ loadError: String(e) }));
+    }).catch((e) => { if (scene===sceneRef.current) useStore.getState().set({ loadError: String(e) }); });
 
     let lastFrameKey = '', lastWind = '';
     const wind = (w: WeatherResponse | null, t: number) => {

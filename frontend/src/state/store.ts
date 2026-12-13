@@ -9,6 +9,8 @@ export type EventReviewStatus = 'confirmed' | 'dismissed';
 export interface LayerDef { id: keyof SceneLayers; label: string; swatch: string; opacity?: boolean; provenance?: string }
 
 interface State {
+  visiblePass: number;
+  mapStatus: { missing:string[]; archive:boolean; ortho:boolean };
   loaded: boolean;
   loadError: string | null;
   loadMsg: string;
@@ -55,6 +57,8 @@ interface State {
 
 let toastTimer = 0;
 export const useStore = create<State>((set, get) => ({
+  visiblePass: -1,
+  mapStatus: { missing:[], archive:false, ortho:false },
   loaded: false, loadError: null, loadMsg: 'Connecting',
   incident: null, sources: [], timeline: null, features: [], hotspots: [], events: [], manifest: null, incidents: [], toast: null, weather: null,
   t0: 0, t1: 1, time: 0, playing: false, speed: 8, win: null,

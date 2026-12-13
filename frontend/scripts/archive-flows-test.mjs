@@ -178,7 +178,7 @@ try {
     )
     const expChip = page.locator('.fa-chip.expanded')
     assert.equal(await expChip.getAttribute('aria-pressed'), 'false')
-    assert.equal(await expChip.locator('b').innerText(), 'Off')
+    assert.equal(await expChip.locator('b').innerText(), 'Hidden')
     assert.equal(await page.getByRole('group', { name: 'Regional archive sources' }).count(), 0)
 
     // Activate Regional archives
@@ -337,7 +337,7 @@ try {
     })
     await page.mouse.move(cemsPt.x, cemsPt.y)
     await page.locator('.fa-tip').waitFor()
-    assert.match(await page.locator('.fa-tip').innerText(), /Villanueva de Viver[\s\S]*regional record/)
+    assert.match(await page.locator('.fa-tip').innerText(), /Villanueva de Viver[\s\S]*National and regional archives/)
     await page.mouse.click(cemsPt.x, cemsPt.y)
     await page.waitForURL(/pick=EMSR656_/)
     await page.locator('.fa-selected h2').waitFor()
@@ -380,7 +380,7 @@ try {
       () => window.__atlas.fx.enabled && window.__atlas.map.getLayer('case-fx-ground') && window.__atlas.map.getLayer('case-fx-flames'),
     )
     assert.equal(await page.evaluate(() => window.__atlas.fx.broken), false)
-    await page.locator('.fa-fx-note button').click()
+    await page.getByRole('button', {name:'Turn off the illustrated fire'}).click()
     await page.waitForFunction(() => !window.__atlas.fx.enabled && !window.__atlas.map.getLayer('case-fx-flames'))
     await page.getByRole('button', { name: '2D' }).click()
     await page.getByRole('button', { name: '3D', exact: true }).click()
@@ -439,6 +439,7 @@ try {
       'search with Regional archives OFF must never download points/*.bin',
     )
 
+    const beforeUnlocated = await page.locator('.fa-map').boundingBox()
     // Choose unlocated record from search -> WithoutLocation + rich dossier -> Back restores map canvas
     await runSearch(page, 'feds-BorealNA|10396.0|2026-08-09T00:00:00', /BorealNA #10396[\s\S]*Record only/)
     await page.locator('.fa-hit').first().click()
@@ -449,8 +450,8 @@ try {
     await checkNoOverflow(page, 'desktop-unlocated-feds')
     await page.getByRole('button', { name: 'Back to the atlas' }).click()
     await page.locator('.fa-panel').waitFor()
-    const boxAfterBack = await page.locator('.fa-map canvas').boundingBox()
-    assert.ok(boxAfterBack && boxAfterBack.width >= 1000 && boxAfterBack.height >= 500, 'map canvas must resize cleanly after returning from unlocated record')
+    assert.ok(beforeUnlocated.width >= 760 && beforeUnlocated.height >= 500)
+    await restored(page, beforeUnlocated)
 
     // Direct open of all 3 unlocated sources (EN / ES / PT) + ?pick= on unlocated record
     await page.goto(url + '?case=1999_AZ-PHD-Y760_SHIRTTAIL&lang=es')
@@ -517,7 +518,7 @@ try {
     await page.mouse.move(caPt.x, caPt.y)
     await page.locator('.fa-tip').waitFor()
     const tip = await page.locator('.fa-tip').innerText()
-    assert.match(tip, /YT-9990-999009012[\s\S]*Undated · 50 ha · regional record/)
+    assert.match(tip, /YT-9990-999009012[\s\S]*Undated · 50 ha · National and regional archives/)
     await done(page)
   }
 
@@ -594,6 +595,7 @@ try {
       formatCount(bySource.nbac.positioned),
     )
 
+    const beforeMobile = await page.locator('.fa-map').boundingBox()
     // Collapse sheet -> mobile search by alias (2014070010604 -> Borba) -> auto-opens sheet with Selected card -> Open in 3D -> Back
     await page.locator('.fa-sheet-h').click()
     await page.waitForFunction(() => !document.querySelector('.fa-sheet.open'))
@@ -621,8 +623,8 @@ try {
     await checkNoOverflow(page, 'mobile-unlocated')
     await page.getByRole('button', { name: 'Back to the atlas' }).click()
     await page.locator('.fa-sheet').waitFor()
-    const mobCanvas = await page.locator('.fa-map canvas').boundingBox()
-    assert.ok(mobCanvas && mobCanvas.width >= 350 && mobCanvas.height >= 500, 'mobile map canvas must resize cleanly after returning from unlocated record')
+    assert.ok(beforeMobile.width >= 350 && beforeMobile.height >= 250)
+    await restored(page, beforeMobile)
 
     // Mobile dossier link to GlobFire with year + incomplete date checks
     await page.goto(url + '?case=pt-icnf-ardida_2019-78652&tool=dossier')
@@ -661,3 +663,17 @@ if (failure) {
 } else console.log('Archive flow checks passed · ' + elapsed())
 await Promise.all([process.stdout, process.stderr].map((stream) => new Promise((resolveDone) => stream.write('', resolveDone))))
 process.exit(failure ? 1 : 0)
+
+// The plate has real side margins and an independent mobile sheet.
+// Check the entire map cell and the current WebGL backing viewport.
+async function restored(page, before) {
+  await page.waitForFunction(({width,height}) => {
+    const el = document.querySelector('.fa-map')
+    const canvas = el?.querySelector('canvas')
+    if (!canvas) return false
+    const c = canvas.getBoundingClientRect(), box = el.getBoundingClientRect()
+    return box.width >= width - 1 && box.height >= height - 1 &&
+      ['x','y','width','height'].every(k=>Math.abs(c[k]-box[k])<=1) &&
+      canvas.width >= c.width-1 && canvas.height >= c.height-1
+  },before)
+}

@@ -701,3 +701,6 @@ a.brand {color:inherit;text-decoration:none} a.brand:hover {color:#973419}
 .events .ev .t { grid-column:2; font-size:11px; }
 .events :is(.muted,.future,.future .t) { color:var(--ink-2); }
 .events .ev.future { border-left:1px dashed var(--muted); }
+
+.map-degraded { position:absolute; z-index:6; left:50%; top:50px; transform:translateX(-50%); background:var(--paper,#f4f1e8); color:var(--ink); display:flex; align-items:center; gap:8px; padding:5px 8px; border:1px solid var(--ink); font-size:12px; width:max-content; max-width:calc(100% - 36px); }
+.map-degraded button { font:inherit; text-decoration:underline; }
