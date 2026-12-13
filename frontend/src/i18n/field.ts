@@ -8,4 +8,7 @@ export const utc = (time: number | string) => {
   return Number.isFinite(+date) ? date.toISOString().slice(0, 16).replace('T', ' ') + 'Z' : '—'
 }
 export const number = (locale: Locale, value?: number | null, digits = 0) =>
-  value == null ? '—' : value.toLocaleString(locale, { maximumFractionDigits: digits })
+  value == null ? '—' : value.toLocaleString(locale, { maximumFractionDigits: digits, useGrouping: true })
+
+export const hectares = (ha:number,locale:Locale) =>
+  ha>0 ? (ha<0.01 ? '<'+number(locale,0.01,2):number(locale,ha,ha<10?2:0))+' ha':'—'

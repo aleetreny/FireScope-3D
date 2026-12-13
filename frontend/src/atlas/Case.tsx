@@ -1,3 +1,5 @@
+import { Charts,Events } from './caseSeries'
+import { pad2, day, hm, stamp, shortSeries, droneFrames, seconds, when2, utc, unitName, mapNumber, extentWord, areaOf, dmy, num, tickHours, weatherAt, interval } from './caseFormat'
 import { useFootprintLocator } from './map/useFootprintLocator'
 import { capabilities, recordLabel } from './capabilities'
 import { LoadNotice } from './LoadNotice'
@@ -7,7 +9,7 @@ import { LoadNotice } from './LoadNotice'
 import { Fragment, lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { create } from 'zustand'
 import { Icon } from '../components/Icon'
-import { MiniChart, type Pt } from '../components/MiniChart'
+import { type Pt } from '../components/MiniChart'
 import { currentLayout, useLayout } from '../lib/layout'
 import { downloadCsv, useDismiss } from '../lib/ui'
 import { Credits, type Go } from './Atlas'
@@ -38,13 +40,11 @@ import {
   type Analysis,
   type Benchmark,
   type Box,
-  type Context,
   type DateQA,
   type EffisProfile,
   type EffisScene,
   type Entry,
   type Point,
-  type Step,
 } from './data'
 import { RAMP, type CaseHover, type CaseLayer, type Engine, type Hotspot, type ImageId } from './map/engine'
 import { anchor, centroid, compass, growthBearing, head, perimeterKm } from './map/geo'
@@ -199,40 +199,6 @@ const setLayer = (key: LayerKey, p: Partial<Layer>) => {
 }
 
 // ---------------------------------------------------------------- formatting
-const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
-const pad2 = (v: number) => String(v).padStart(2, '0')
-const calendarLabels = {
-  es: new Intl.DateTimeFormat('es', { day:'numeric', month:'short', timeZone:'UTC' }),
-  pt: new Intl.DateTimeFormat('pt', { day:'numeric', month:'short', timeZone:'UTC' }),
-}
-const day = (ms: number, locale:Locale='en') => {
-  if (locale!=='en') return calendarLabels[locale].format(ms)
-  const d = new Date(ms)
-  return MON[d.getUTCMonth()] + ' ' + d.getUTCDate()
-}
-const hm = (ms: number) => {
-  const d = new Date(ms)
-  return pad2(d.getUTCHours()) + ':' + pad2(d.getUTCMinutes())
-}
-const stamp = (ms: number) => day(ms) + ' ' + hm(ms)
-/** A step time as the source states it: burn days have no time of day. */
-const shortSeries = (d: Data) => d.dated && d.end - d.start < H
-const droneFrames = (d: Data) => capabilities(d.entry).sequence==='video'
-const seconds = (ms: number) => ':' + pad2(new Date(ms).getUTCSeconds())
-const when2 = (d: Data, ms: number, locale:Locale='en') => day(ms,locale) + (d.unit === 'day' ? '' : ' '+hm(ms) + (shortSeries(d) ? seconds(ms) : ''))
-const utc = (d: Data) => (d.unit === 'day' ? '' : ' UTC')
-const unitName = (d: Data, locale:Locale) => {
-  const t=translate(locale)
-  return { map:t('Mapa','Map','Mapa'),hour:t('Hora','Hour','Hora'),day:t('Día','Day','Dia') }[d.unit]
-}
-// Capture numbers remain stable when a late product changes its delivery rank.
-const mapNumber = (data:Data,k:number) => (data.order?.[k] ?? k) + 1
-const extentWord = (d: Data) => (d.unit === 'map' ? 'map' : d.unit === 'hour' ? 'extent' : 'burn day')
-/** Approximate areas (cell shares of the recorded area) say so. */
-const areaOf = (d: Data, ha: number) => (d.approx ? '≈ ' : '') + area(ha)
-/** '2022-08-02' → '2 Aug 2022' */
-const dmy = (d: string) => Number(d.slice(8, 10)) + ' ' + MON[Number(d.slice(5, 7)) - 1] + ' ' + d.slice(0, 4)
-const num = (v: number | null | undefined, digits = 0) => (v == null || !Number.isFinite(v) ? '—' : v.toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits }))
 const speedLabel = (s: number) => (s === 0 ? 'Map by map' : s < 1 / 60 ? Math.round(s * 3600) + '×' : s < 1 ? Math.round(s * 60) + ' min/s' : s + ' h/s')
 const SPEEDS = [0.25, 0.5, 1, 2, 3, 6, 12, 24, 48, 96]
 const shortSpeeds = [1, 4, 8, 16, 32, 48, 60, 120].map(s => s / 3600)
@@ -243,35 +209,10 @@ function duration(h: number) {
   return num(h / 24, 1) + ' days'
 }
 /** Spacing of the time labels for a span in hours. */
-const tickHours = (h: number) => (h <= 8 ? 1 : h <= 30 ? 6 : h <= 24 * 6 ? 24 : h <= 24 * 24 ? 48 : h <= 24 * 60 ? 24 * 7 : 24 * 30)
-/** Wall-clock length of a replay, from seconds. */
 const playTime = (sec: number) => (sec < 90 ? Math.round(sec) + ' s' : Math.round(sec / 60) + ' min')
 const rampCss = 'linear-gradient(90deg,' + RAMP.map(([p, c]) => c + ' ' + p * 100 + '%').join(',') + ')'
 
 // weather rows: indices of the ERA5 fields
-function weatherAt(ctx: Context | undefined, t: number) {
-  const w = ctx?.weather
-  if (!w?.rows?.length) return null
-  const f = w.fields ?? ['temperature_2m', 'relative_humidity_2m', 'wind_speed_10m', 'wind_direction_10m', 'precipitation']
-  const i = Math.floor((t - Date.parse(w.start)) / H)
-  if (i < 0 || i >= w.rows.length) return null
-  const r = w.rows[i]
-  const at = (name: string) => {
-    const j = f.indexOf(name)
-    return j >= 0 ? (r[j] ?? null) : null
-  }
-  return { time: Date.parse(w.start) + i * H, temp: at('temperature_2m'), rh: at('relative_humidity_2m'), wind: at('wind_speed_10m'), dir: at('wind_direction_10m'), rain: at('precipitation') }
-}
-function weatherSeries(ctx: Context | undefined, field: string) {
-  const w = ctx?.weather
-  if (!w?.rows?.length) return []
-  const f = w.fields ?? ['temperature_2m', 'relative_humidity_2m', 'wind_speed_10m', 'wind_direction_10m', 'precipitation']
-  const j = f.indexOf(field)
-  if (j < 0) return []
-  const t0 = Date.parse(w.start)
-  return w.rows.map((r, i) => ({ t: t0 + i * H, v: r[j] ?? null }))
-}
-
 // ---------------------------------------------------------------- the slots
 interface Props {
   retry?:()=>void
@@ -858,6 +799,8 @@ function Stage({ engine, locale, reference, contrast, retry }: { retry?:()=>void
       L.set('cur', { el, at: anchors[k]!, prio: 10 })
     }
     for (const [i, v] of m) {
+      // The event list navigates the whole series, the map only shows evidence already reached.
+      v.el.hidden = i > k
       v.el.classList.toggle('future', i > k)
       v.el.classList.toggle('sel', i === k)
       v.el.firstElementChild?.classList.toggle('alert', i === k)
@@ -874,6 +817,7 @@ function Stage({ engine, locale, reference, contrast, retry }: { retry?:()=>void
       const placed: { x: number; y: number }[] = []
       const width = engine.map.getContainer().clientWidth
       for (const it of [...live.current.values()].sort((a, b) => b.prio - a.prio)) {
+        if (it.el.hidden) continue
         const p = engine.map.project(it.at)
         const flip = p.x > width - 144 && p.x > width / 2
         it.el.classList.toggle('label-left', flip)
@@ -1224,7 +1168,7 @@ function CaseControls({ engine, phone, locale }: { engine: Engine; phone: boolea
           if (!terrainOn) setLayer('terrain', { on: true })
           set({ playing: false, orbit: false, sheet: null, hover: null, flight: true })
         }}>
-          <Icon name="drone" size={15} /> {phone ? t('Vuelo', 'Fly', 'Voo') : flight}
+          <Icon name="drone" size={15} /> <span className="flight-full">{flight}</span><span className="flight-short">{t('Vuelo', 'Fly', 'Voo')}</span>
         </button>
       </div>}
       <div className="ctlgrp" role="group" aria-label="View">
@@ -1256,8 +1200,8 @@ function CaseControls({ engine, phone, locale }: { engine: Engine; phone: boolea
       </div>
       {!!data?.steps.length && (
         <div className="ctlgrp" role="group" aria-label="Rendering">
-          <button className={'fa-fx-btn' + (fx ? ' on' : '')} aria-pressed={fx} onClick={() => setLayer('fx', { on: !fx })} title={'Illustrated fire: ' + FX_NOTE(data)} aria-label="Illustrated fire">
-            <Icon name="flame" size={14} />
+          <button className={'fa-fx-btn' + (fx ? ' on' : '')} aria-pressed={fx} onClick={() => setLayer('fx', { on: !fx })} title={'Illustrated fire: ' + FX_NOTE(data)} aria-label={t('Fuego ilustrado','Illustrated fire','Fogo ilustrado')}>
+            {t('Fuego','Fire','Fogo')} <span className="fa-fx-state" aria-hidden="true" data-state={fx?t('sí','on','sim'):t('no','off','não')} />
           </button>
         </div>
       )}
@@ -1299,9 +1243,9 @@ function Bottom({ engine, locale }: { engine: Engine; locale: Locale }) {
     <div className="bottom fa-bottom">
       <div className="tl">
         <Timeline locale={locale} data={data} />
-        <Charts data={data} />
+        <CaseCharts data={data} locale={locale} />
       </div>
-      <Events data={data} />
+      <CaseEvents data={data} locale={locale} />
     </div>
   )
 }
@@ -1375,14 +1319,22 @@ function Timeline({ data, compact, locale }: { data: Data; compact?: boolean; lo
   const times = activeTimes(data, delivery)
   const span = Math.max(1, data.end - data.start)
   const x = (t: number) => ((t - data.start) / span) * 100
+  const [width,setWidth]=useState(0)
+  useEffect(()=>{
+    if(!track.current)return
+    const observer=new ResizeObserver(([item])=>setWidth(Math.floor(item.contentRect.width)))
+    observer.observe(track.current)
+    return ()=>observer.disconnect()
+  },[compact])
   const ticks = useMemo(() => {
     const out: { t: number; label: string; sub?: string }[] = []
     const hours = span / H
-    const stepH = tickHours(hours)
+    const step = tickHours(hours)
+    const stepH=step*Math.max(1,Math.ceil(hours/step/Math.max(1,Math.floor(width/62))))
     const first = Math.ceil(data.start / (stepH * H)) * stepH * H
     for (let t = first; t <= data.end; t += stepH * H) out.push({ t, label: stepH < 24 ? hm(t) : day(t,locale), sub: stepH < 24 && new Date(t).getUTCHours() === 0 ? day(t,locale) : undefined })
     return out
-  }, [data, span, locale])
+  }, [data, span, locale, width])
   // detections along the track, binned
   const bins = useMemo(() => {
     if (!data.hotspots.length && !data.signals?.length) return []
@@ -1502,7 +1454,7 @@ function Timeline({ data, compact, locale }: { data: Data; compact?: boolean; lo
             <span key={i} className={'fa-map-mk' + (i <= k ? ' past' : '') + (i === k ? ' cur' : '')} style={{ left: x(t) + '%' }} title={unitName(data,locale)+' ' + mapNumber(data,i) + ' · ' + when2(data,t,locale) + utc(data) + ' · ' + area(data.steps[i].ha)} />
           ))}
           <div className="handle" style={{ left: x(clock) + '%' }} />
-          <div className="bubble" style={{ left: `clamp(62px, ${x(clock)}%, calc(100% - 62px))` }}>
+          <div className="bubble" style={{ left: width<146 ? '50%':`clamp(73px, ${x(clock)}%, calc(100% - 73px))` }}>
             {data.unit === 'day' ? day(clock,locale) + tr(' · día ',' · day ',' · dia ') + (k + 1) : when2(data,clock,locale) + ' UTC'}
           </div>
           {!compact && (
@@ -1521,239 +1473,16 @@ function Timeline({ data, compact, locale }: { data: Data; compact?: boolean; lo
   )
 }
 
-type Third = 'frp' | 'wind' | 'rh' | 'temp' | 'det' | 'peak'
-function Charts({ data }: { data: Data }) {
-  const clock = useCase((s) => s.clock)
-  const delivery = useCase((s) => s.delivery)
-  const compare = useCase((s) => s.compare)
-  const times = activeTimes(data, delivery)
-  const x0 = data.start
-  const hx = (t: number) => (t - x0) / H
-  const domain: [number, number] = [0, (data.end - data.start) / H]
-  const xTicks = useMemo(() => {
-    const hours = domain[1]
-    const stepH = tickHours(hours) * (hours > 24 * 5 ? 2 : 1)
-    const out: { x: number; label: string }[] = []
-    for (let t = Math.ceil(x0 / (stepH * H)) * stepH * H; t <= data.end; t += stepH * H) out.push({ x: hx(t), label: stepH < 24 ? hm(t) : day(t) })
-    return out
-  }, [data]) // eslint-disable-line react-hooks/exhaustive-deps
-  const areaPts = useMemo(() => {
-    const p: Pt[] = []
-    data.steps.forEach((s, i) => {
-      if (i) p.push({ x: hx(times[i]) - 1e-6, y: data.steps[i - 1].ha })
-      p.push({ x: hx(times[i]), y: s.ha })
-    })
-    if (times[times.length - 1] < data.end) p.push({ x: domain[1], y: data.steps[data.steps.length - 1].ha })
-    return p
-  }, [data, delivery]) // eslint-disable-line react-hooks/exhaustive-deps
-  // burn days have no time of day: growth per day, not per hour
-  const per = data.unit === 'day' ? 24 : 1
-  const growth = useMemo(() => {
-    const p: Pt[] = []
-    for (let i = 1; i < data.steps.length; i++) {
-      const gap = (data.times[i] - data.times[i - 1]) / H / per
-      const change = data.steps[i].ha - data.steps[i - 1].ha
-      const v = delivery ? change : gap > 0 ? Math.max(0, change) / gap : null
-      p.push({ x: hx(times[i - 1]), y: v }, { x: hx(times[i]) - 1e-6, y: v })
-    }
-    return p
-  }, [data, delivery]) // eslint-disable-line react-hooks/exhaustive-deps
-  const cmpPts = useMemo(() => (compare ? compare.pts.map((p) => ({ x: p.x + hx(data.times[0]), y: p.y })).filter((p) => p.x <= domain[1] * 1.02) : null), [compare, data]) // eslint-disable-line react-hooks/exhaustive-deps
-  const hasFire = data.hotspots.length > 0
-  const hasWx = !!data.context?.weather?.rows?.length
-  const hasDays = !!data.signals?.length
-  const [requested, setThird] = useState<Third>()
-  const third = requested && (requested === 'det' || requested === 'peak' ? hasDays : requested === 'frp' ? hasFire : hasWx)
-    ? requested : hasDays ? 'det' : hasFire ? 'frp' : 'wind'
-  const thirdPts = useMemo((): Pt[] => {
-    if (third === 'det' || third === 'peak') {
-      // one bar per UTC day with FIRMS detections inside the perimeter
-      const t0 = Date.parse(data.entry.start.slice(0, 10) + 'T00:00:00Z')
-      const out: Pt[] = []
-      for (const [d, , , , count, peak] of data.signals ?? []) {
-        const x = hx(t0 + d * 24 * H)
-        out.push({ x: x - 1e-6, y: 0 }, { x, y: third === 'det' ? count : peak }, { x: x + 24 - 1e-6, y: third === 'det' ? count : peak }, { x: x + 24, y: 0 })
-      }
-      return out
-    }
-    if (third === 'frp') {
-      // summed fire radiative power per 3 h window
-      const w = domain[1] > 72 ? 6 : domain[1] > 24 ? 3 : 1
-      const nb = Math.ceil(domain[1] / w) + 1
-      const sum = new Array(nb).fill(0)
-      for (const p of data.hotspots) {
-        const i = Math.floor(hx(data.origin + p.h * H) / w)
-        if (i >= 0 && i < nb) sum[i] += p.frp
-      }
-      return sum.map((v, i) => ({ x: i * w + w / 2, y: v }))
-    }
-    const field = third === 'wind' ? 'wind_speed_10m' : third === 'rh' ? 'relative_humidity_2m' : 'temperature_2m'
-    return weatherSeries(data.context, field)
-      .filter((r) => r.t >= data.start - H && r.t <= data.end + H)
-      .map((r) => ({ x: hx(r.t), y: r.v }))
-  }, [third, data]) // eslint-disable-line react-hooks/exhaustive-deps
-  const cursor = hx(clock)
-  const thirdMeta: Record<Third, [string, string, string, string]> = {
-    frp: ['Fire power', 'MW · FIRMS', 'EXTERNAL', '#d9822b'],
-    wind: ['Wind', 'km/h · ERA5', 'EXTERNAL', '#3b82c4'],
-    rh: ['Humidity', '% · ERA5', 'EXTERNAL', '#4f7a3a'],
-    temp: ['Temperature', '°C · ERA5', 'EXTERNAL', '#c2410c'],
-    det: ['Detections', 'per day · FIRMS', 'EXTERNAL', '#d9822b'],
-    peak: ['Peak detection', 'MW · FIRMS', 'EXTERNAL', '#c2410c'],
-  }
-  const tm = thirdMeta[third]
-  const dateOf = (s: Step) => delivery && s.delivered ? s.delivered : s.time
-  const save = (name: string, header: string[], rows: (string | number | null)[][]) => downloadCsv(data.entry.id + '-' + name + '.csv', header, rows)
-  return (
-    <div className="charts">
-      <div className="chart">
-        <div className="chart-h">
-          <span>
-            Mapped area <small>{data.approx ? '(ha, ≈ cell share)' : '(ha)'}</small> <span className={'prov ' + (data.approx ? 'derived' : 'real')}>{data.approx ? 'DERIVED' : 'MAPPED'}</span>
-          </span>
-          <button className="fa-dl" aria-label="Download mapped areas" onClick={() => save('areas', [delivery ? 'delivery_utc' : 'time_utc', 'mapped_ha'], data.steps.map((s) => [dateOf(s), s.ha]))}>
-            <Icon name="download" size={12} />
-          </button>
-        </div>
-        <MiniChart pts={areaPts} pts2={cmpPts} color2="#2b8fb3" cursor={cursor} color="#d2402a" kind="area" xTicks={xTicks} domain={domain} label="Mapped area at each map" />
-      </div>
-      <div className="chart">
-        <div className="chart-h">
-          <span>
-            {delivery ? 'Delivered change' : 'Net growth'} <small>{delivery ? '(ha)' : data.unit === 'day' ? '(ha/day)' : data.unit === 'hour' ? '(ha/h)' : '(ha/h between maps)'}</small> <span className="prov derived">DERIVED</span>
-          </span>
-          <button
-            className="fa-dl"
-            aria-label="Download growth"
-            onClick={() => save('growth', delivery
-              ? ['from_delivery_utc', 'to_delivery_utc', 'net_ha', 'hours_between_deliveries']
-              : ['from_utc', 'to_utc', 'net_ha', 'hours', 'ha_per_hour'], data.steps.slice(1).map((s, i) => {
-                const gap = (times[i + 1] - times[i]) / H
-                const change = s.ha - data.steps[i].ha
-                const row = [dateOf(data.steps[i]), dateOf(s), +change.toFixed(3), +gap.toFixed(3)]
-                return delivery ? row : [...row, gap > 0 ? +(change / gap).toFixed(3) : null]
-              }))}
-          >
-            <Icon name="download" size={12} />
-          </button>
-        </div>
-        <MiniChart pts={growth} cursor={cursor} color="#ea7a2c" kind="area" xTicks={xTicks} domain={domain} label={delivery ? 'Change in mapped area between deliveries, hectares' : 'Net mapped growth per hour'} />
-      </div>
-      <div className="chart">
-        <div className="chart-h">
-          <span className="fa-third">
-            {hasFire || hasWx || hasDays ? (
-              <select aria-label="Third chart" value={third} onChange={(e) => setThird(e.target.value as Third)}>
-                {hasDays && <option value="det">Detections</option>}
-                {hasDays && <option value="peak">Peak detection</option>}
-                {hasFire && <option value="frp">Fire power</option>}
-                {hasWx && <option value="wind">Wind</option>}
-                {hasWx && <option value="rh">Humidity</option>}
-                {hasWx && <option value="temp">Temperature</option>}
-              </select>
-            ) : (
-              tm[0]
-            )}{' '}
-            <small>({tm[1]})</small> <span className="prov">{tm[2]}</span>
-          </span>
-          <button className="fa-dl" disabled={!thirdPts.some(p => p.y != null)} aria-label="Download series" onClick={() => save(third, ['hours_from_start', third], thirdPts.map((p) => [+p.x.toFixed(3), p.y]))}>
-            <Icon name="download" size={12} />
-          </button>
-        </div>
-        {hasFire || hasWx || hasDays ? (
-          <MiniChart pts={thirdPts} cursor={cursor} color={tm[3]} kind={third === 'frp' || third === 'det' || third === 'peak' ? 'area' : 'line'} zero={third !== 'temp'} xTicks={xTicks} domain={domain} label={tm[0]} />
-        ) : (
-          <p className="fa-nochart">No satellite detections or weather published for this record.</p>
-        )}
-      </div>
-    </div>
-  )
+function CaseCharts({data,locale}: {data:Data;locale:Locale}) {
+ const clock=useCase(s=>s.clock)
+ const delivery=useCase(s=>s.delivery)
+ const compare=useCase(s=>s.compare)
+ return <Charts data={data} locale={locale} clock={clock} delivery={delivery} compare={compare}/>
 }
-
-interface Ev {
-  t: number
-  icon: string
-  title: string
-  color?: string
-}
-function useEvents(data: Data) {
-  const delivery = useCase((s) => s.delivery)
-  return useMemo(() => {
-    const times = activeTimes(data, delivery)
-    const out: Ev[] = []
-    const st = data.steps
-    const pre = data.approx ? '≈' : ''
-    out.push({ t: times[0], icon: 'map', title: 'First ' + extentWord(data) + ' · ' + pre + haShort(st[0].ha) })
-    for (const th of [100, 1000, 10000, 50000]) {
-      const i = st.findIndex((s) => s.ha >= th)
-      if (i > 0 && st[0].ha < th) out.push({ t: times[i], icon: 'area', title: 'Passes ' + n(th) + ' ha' })
-    }
-    let best = -1,
-      gain = 0
-    for (let i = 1; i < st.length; i++)
-      if (st[i].ha - st[i - 1].ha > gain) {
-        gain = st[i].ha - st[i - 1].ha
-        best = i
-      }
-    if (best > 0 && st.length > 2) out.push({ t: times[best], icon: 'delta', title: 'Largest jump +' + pre + haShort(gain), color: '#d2402a' })
-    if (data.signals?.length) {
-      const t0 = Date.parse(data.entry.start.slice(0, 10) + 'T00:00:00Z')
-      const first = data.signals[0]
-      out.push({ t: t0 + first[0] * 24 * H + first[2] * 60000, icon: 'flame', title: 'First FIRMS detection', color: '#ea7a2c' })
-      // the peak carries no acquisition minute: it belongs to its day, not to an hour
-      const peak = data.signals.reduce((a, b) => ((b[5] ?? -1) > (a[5] ?? -1) ? b : a))
-      if (peak[5] != null && peak[5] > 0) out.push({ t: t0 + peak[0] * 24 * H, icon: 'flame', title: 'Peak detection ' + num(peak[5]) + ' MW (that day)', color: '#ea7a2c' })
-    }
-    if (data.hotspots.length) {
-      const first = data.hotspots.reduce((a, b) => (b.h < a.h ? b : a))
-      out.push({ t: data.origin + first.h * H, icon: 'flame', title: 'First detection · ' + first.sensor, color: '#ea7a2c' })
-      const peak = data.hotspots.reduce((a, b) => (b.frp > a.frp ? b : a))
-      if (peak.frp > 0) out.push({ t: data.origin + peak.h * H, icon: 'flame', title: 'Peak FRP ' + num(peak.frp) + ' MW', color: '#ea7a2c' })
-    }
-    const wx = data.context?.weather
-    if (wx?.rows?.length) {
-      const rh = weatherSeries(data.context, 'relative_humidity_2m').filter((r) => r.t >= data.times[0] && r.t <= data.times[times.length - 1] && r.v != null)
-      const wind = weatherSeries(data.context, 'wind_speed_10m').filter((r) => r.t >= data.times[0] && r.t <= data.times[times.length - 1] && r.v != null)
-      if (rh.length) {
-        const m = rh.reduce((a, b) => (b.v! < a.v! ? b : a))
-        out.push({ t: m.t, icon: 'tri', title: 'Driest hour · ' + m.v + '% RH', color: '#b8641c' })
-      }
-      if (wind.length) {
-        const m = wind.reduce((a, b) => (b.v! > a.v! ? b : a))
-        const w = weatherAt(data.context, m.t)
-        out.push({ t: m.t, icon: 'tri', title: 'Wind peak ' + num(m.v) + ' km/h' + (w?.dir != null ? ' ' + compass(w.dir) : ''), color: '#3b82c4' })
-      }
-    }
-    if (st.length > 1) out.push({ t: times[times.length - 1], icon: 'map', title: 'Last ' + extentWord(data) + ' · ' + pre + haShort(st[st.length - 1].ha) })
-    return out.sort((a, b) => a.t - b.t)
-  }, [data, delivery])
-}
-function Events({ data, flat }: { data: Data; flat?: boolean }) {
-  const clock = useCase((s) => s.clock)
-  const events = useEvents(data)
-  const cur = events.reduce((c, e, i) => (e.t <= clock ? i : c), -1)
-  const list = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    list.current?.querySelector('.ev.sel')?.scrollIntoView({ block: 'nearest' })
-  }, [cur])
-  return (
-    <div className={'events' + (flat ? ' flat' : '')}>
-      {!flat && (
-        <div className="events-h">
-          Key events <small className="muted">from the data</small>
-        </div>
-      )}
-      <div className="scroll" ref={list}>
-        {events.map((e, i) => (
-          <div key={i} className={'ev' + (i === cur ? ' sel' : '') + (e.t > clock ? ' future' : '')} role="button" tabIndex={0} onClick={() => seek(e.t)} onKeyDown={(ev) => ev.key === 'Enter' && seek(e.t)}>
-            <Icon name={e.icon} size={13} color={e.t > clock ? '#b9b1a5' : e.color ?? '#4a453e'} fill={e.icon === 'flame' || e.icon === 'tri'} />
-            <span className="ev-title">{e.title}</span>
-            <span className="t">{when2(data, e.t)}</span>
-          </div>
-        ))}
-      </div>
-    </div>
-  )
+function CaseEvents({data,locale,flat}: {data:Data;locale:Locale;flat?:boolean}) {
+ const clock=useCase(s=>s.clock)
+ const delivery=useCase(s=>s.delivery)
+ return <Events data={data} locale={locale} clock={clock} delivery={delivery} seek={seek} flat={flat}/>
 }
 
 function Single({ data, phone, engine, locale }: { data: Data; phone: boolean; engine: Engine; locale: Locale }) {
@@ -1883,10 +1612,10 @@ function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
     const body =
       sheet === 'charts' ? (
         <div className="sheet-body fa-sheet-charts">
-          <Charts data={data} />
+          <CaseCharts data={data} locale={locale} />
         </div>
       ) : sheet === 'events' ? (
-        <Events data={data} flat />
+        <CaseEvents data={data} locale={locale} flat />
       ) : (
         <TabBody tab={sheet as Tab} data={data} engine={engine} locale={locale} />
       )
@@ -1900,8 +1629,8 @@ function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
             <Icon name="x" size={13} />
           </button>
         </div>
-        {bar}
-        <div className="scroll" key={tool ?? sheet}>{active ?? body}</div>
+        {tool && bar}
+        <div className="scroll" key={tool ?? sheet}>{!tool && bar}{active ?? body}</div>
       </div>
     )
   }
@@ -1923,8 +1652,8 @@ function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
             </button>
           ))}
       </div>
-      {bar}
-      <div className="scroll" key={tool ?? tab}>{active ?? (data ? <TabBody tab={research || tab === 'about' ? tab : 'layers'} data={data} engine={engine} locale={locale} /> : <div className="fa-skel tall" />)}</div>
+      {tool && bar}
+      <div className="scroll" key={tool ?? tab}>{!tool && bar}{active ?? (data ? <TabBody tab={research || tab === 'about' ? tab : 'layers'} data={data} engine={engine} locale={locale} /> : <div className="fa-skel tall" />)}</div>
     </aside>
   )
 }
@@ -2068,7 +1797,7 @@ function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
             note="Spanish national orthophoto (IGN, latest coverage, up to 15 cm) from zoom 11. Its date is not the date of the fire. If IGN does not answer, the 2016 mosaic stays."
           />
         )}
-        <RegionalOrthoControl entry={data.entry} />
+        <RegionalOrthoControl locale={locale} entry={data.entry} />
         {!data.scene && !images.surface && !images.after && <PhotoButtons data={data} locale={locale} />}
         {(research || data.unit === 'hour' || !!data.scene?.before) && (
           <LayerRow
@@ -2148,7 +1877,7 @@ function Detections({ data }: { data: Data }) {
   return (
     <Section title="FIRMS inside the perimeter" sub="(by UTC day)" badge="EXTERNAL">
       {shown.length ? (
-        <div className="fa-table">
+        <div className="fa-table" tabIndex={0}>
           <table>
             <thead>
               <tr>
@@ -2205,7 +1934,7 @@ function saveJson(name: string, value: unknown) {
 
 function FirmsTable({ rows, label }: { rows: EffisProfile['firms'] & object; label: string }) {
   return (
-    <div className="fa-table" aria-label={label}>
+    <div className="fa-table" tabIndex={0} aria-label={label}>
       <table>
         <thead>
           <tr>
@@ -2687,7 +2416,7 @@ function AnalysisTab({ data }: { data: Data }) {
     benchmark().then(setBench)
   }, [])
   const rows = an?.steps ?? []
-  const cover = k >= 0 ? rows[k]?.coverPct : rows.at(-1)?.coverPct
+  const cover = k >= 0 ? rows[k]?.coverPct : undefined
   const sp = data.spectral
   const table = useRef<HTMLDivElement>(null)
   useEffect(() => {
@@ -2705,12 +2434,11 @@ function AnalysisTab({ data }: { data: Data }) {
               onClick={() =>
                 downloadCsv(
                   data.entry.id + '-analysis.csv',
-                  [...(delivery ? ['delivery_utc', 'capture_utc'] : ['time_utc']), 'mapped_ha', 'net_change_ha', 'interval_h', 'perimeter_km', 'mean_slope_deg', 'mean_elevation_m', 'wind_kmh', 'wind_from_deg', 'temp_c', 'rh_pct', 'rain_mm'],
+                  [...(delivery ? ['delivery_utc', 'capture_utc'] : [data.unit === 'day' ? 'date_utc':'time_utc']), 'mapped_ha', 'net_change_ha', data.unit === 'day' ? 'interval_days':'interval_h', 'perimeter_km', 'mean_slope_deg', 'mean_elevation_m', 'wind_kmh', 'wind_from_deg', 'temp_c', 'rh_pct', 'rain_mm'],
                   data.steps.map((s, i) => {
                     const a = rows[i]
-                    const delta = i ? +(s.ha - data.steps[i - 1].ha).toFixed(3) : null
-                    const gap = i ? +((times[i] - times[i - 1]) / H).toFixed(5) : null
-                    return [...(delivery ? [s.delivered!] : []), s.time, s.ha, delivery ? delta : a?.deltaHa ?? delta, delivery ? gap : a?.intervalH ?? gap, a?.perimeterKm ?? +perimeterKm(s.rings).toFixed(3), a?.meanSlopeDeg ?? null, a?.meanElevationM ?? null, a?.windKmh ?? null, a?.windFromDeg ?? null, a?.tempC ?? null, a?.rhPct ?? null, a?.rainMm ?? null]
+                    const item=interval(data,i)
+                    return [...(delivery ? [s.delivered!] : []), data.unit==='day'?s.time.slice(0,10):s.time, s.ha, item?.delta ?? null, item?.gap ?? null, a?.perimeterKm ?? (s.rings.length ? +perimeterKm(s.rings).toFixed(3) : null), a?.meanSlopeDeg ?? null, a?.meanElevationM ?? null, a?.windKmh ?? null, a?.windFromDeg ?? null, a?.tempC ?? null, a?.rhPct ?? null, a?.rainMm ?? null]
                   }),
                 )
               }
@@ -2719,28 +2447,29 @@ function AnalysisTab({ data }: { data: Data }) {
             </button>
           }
         >
-          <div className="fa-table" ref={table}>
+          <div className="fa-table" tabIndex={0} ref={table}>
             <table>
               <thead>
                 <tr>
                   <th>{delivery ? 'Delivered' : 'Map'}</th>
                   <th>Area</th>
                   <th>Net</th>
-                  {delivery ? <th>Gap (h)</th> : <th title="Net mapped change per hour since the previous map">ha/h</th>}
+                  {delivery ? <th>Gap (h)</th> : <th title="Net mapped change since the previous map">{data.unit==='day'?'ha/day':'ha/h'}</th>}
                   <th title="ERA5 wind at the map time">Wind</th>
                 </tr>
               </thead>
               <tbody>
                 {data.steps.map((s, i) => {
                   const a = rows[i]
-                  const gap = i ? (data.times[i] - data.times[i - 1]) / H : 0
-                  const d = i ? s.ha - data.steps[i - 1].ha : null
+                  const item=interval(data,i)
+                  const d=item?.delta
+                  const value=delivery?item?.gap:item?.rate
                   return (
                     <tr key={i} className={(i === k ? 'sel' : '') + (i > k ? ' future' : '')} onClick={() => seek(times[i])}>
-                      <td>{stamp(times[i])}</td>
+                      <td><button onClick={e=>{e.stopPropagation();seek(times[i])}}>{when2(data,times[i])}</button></td>
                       <td>{haShort(s.ha).replace(' ha', '')}</td>
                       <td className={d != null && d < 0 ? 'neg' : ''}>{d == null ? '—' : (d >= 0 ? '+' : '') + num(d, Math.abs(d) < 10 ? 1 : 0)}</td>
-                      <td>{delivery ? (i ? num(gap, 2) : '—') : d != null && gap > 0 ? num(d / gap, Math.abs(d / gap) < 10 ? 1 : 0) : '—'}</td>
+                      <td>{value==null?'—':num(value,delivery?2:Math.abs(value)<10?1:0)}</td>
                       <td>{a?.windKmh != null ? num(a.windKmh, 0) + (a.windFromDeg != null ? ' ' + compass(a.windFromDeg) : '') : '—'}</td>
                     </tr>
                   )

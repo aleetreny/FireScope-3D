@@ -1,3 +1,6 @@
+import { translate,number,hectares } from '../i18n/field'
+import { perimeterKm } from './map/geo'
+import {Credits} from './Atlas'
 import type { Locale } from '../contracts/atlasV2'
 import { capabilities, opensDirectly, recordLabel } from './capabilities'
 import { LoadNotice } from './LoadNotice'
@@ -6,24 +9,22 @@ import { EvidenceFilters } from './EvidenceFilters'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Icon } from '../components/Icon'
 import { useLayout } from '../lib/layout'
-import { corpus, type CorpusFilter, type Hist, type LayerId, type ListRow, type Totals } from './corpus'
-import { area, bounds, country, getStudy, haShort, json, n, range, short, type Entry } from './data'
+import { corpus, progress, type Progress, type CorpusFilter, type Hist, type LayerId, type ListRow, type Totals } from './corpus'
+import { bounds, country, getStudy, json, range, type Entry } from './data'
 import { EXPANDED_SOURCES } from './expanded'
 import type { Engine, Hover } from './map/engine'
 import type { Go } from './Atlas'
 
-const LAYERS: { id: LayerId; label: string; sub: string; hint: string }[] = [
-  { id: 'replay', label: 'Dated replays', sub: 'Research sequences · hourly · 3D', hint: 'Fires with dated maps you can play on 3D terrain' },
-  { id: 'scar', label: 'Burn scars', sub: 'EFFIS · Spanish archives', hint: 'EFFIS, Spanish archives and single research perimeters' },
-  { id: 'event', label: 'Satellite events', sub: 'GlobFire MODIS · 24 years, 2002–2025', hint: 'GlobFire: every MODIS burned-area event of one year, worldwide' },
-  { id: 'expanded', label: 'Regional archives', sub: '9 sources · on demand', hint: 'ICNF, Canada, Australia, MTBS, NIFC, FEDS, NBAC, CEMS and ICS-209 (loaded on demand)' },
-]
-// One worked case carries every research tool: the Copernicus EMS deliveries over Ourense and Larouco (EMSR837).
-const BENCH: { tool: string; label: string; sub: string; icon: string; hint: string }[] = [
-  { tool: 'twoClocks', label: 'Copernicus', sub: 'timeline', icon: 'calendar', hint: 'Copernicus EMS maps by capture and delivery time' },
-  { tool: 'compare', label: 'Similar', sub: 'fires', icon: 'compare', hint: 'Analogue fires ranked by shape, size and season' },
-  { tool: 'lab', label: 'Prediction', sub: 'lab', icon: 'spark', hint: 'Spread models scored against the observed maps' },
-]
+const LAYERS:LayerId[]=['replay','scar','event','expanded']
+function atlasLabels(locale:Locale) {
+  const t=translate(locale)
+  return {
+   replay:[t('Incendios con mapas sucesivos','Fires with successive maps','Incêndios com mapas sucessivos'),t('Estudios y secuencias en 3D','Studies and 3D replays','Estudos e sequências em 3D')],
+   scar:[t('Áreas quemadas cartografiadas','Mapped burned areas','Áreas ardidas cartografadas'), t('Europa (EFFIS) y archivos españoles','Europe (EFFIS) and Spanish archives','Europa (EFFIS) e arquivos espanhóis')],
+   event:[t('Áreas quemadas vistas por satélite','Satellite views of burned areas','Áreas ardidas vistas por satélite'),t('Todo el mundo · GlobFire','Worldwide · GlobFire','Mundo · GlobFire')],
+   expanded:[t('Archivos de otros países','National and regional archives','Arquivos de outros países'),t('9 fuentes bajo demanda','9 sources on demand','9 fontes a pedido')]
+  }
+}
 const VALID_EXPANDED_SOURCES = new Set<string>(EXPANDED_SOURCES.map((s) => s.id))
 export const FIRST_YEAR = 2000,
   ARCHIVE_FIRST_YEAR = 1898,
@@ -32,7 +33,7 @@ export const FIRST_YEAR = 2000,
 
 export function parseLayers(q: URLSearchParams, phone: boolean): LayerId[] {
   const raw = q.get('layers')
-  if (raw != null) return LAYERS.map((l) => l.id).filter((id) => raw.split(',').includes(id))
+  if (raw != null) return LAYERS.filter((id) => raw.split(',').includes(id))
   const legacy = q.get('atlas')
   if (legacy === 'world') return ['replay', 'scar', 'event']
   return phone ? ['replay', 'scar'] : ['replay', 'scar', 'event']
@@ -102,30 +103,38 @@ export default function World({ engine, q, go, open, ready }: Props) {
   const lang=q.get('lang')
   const locale=lang==='es'||lang==='pt'?lang:'en'
   const [attempt,retry]=useState(0)
+  const t=translate(locale)
+  const labels=atlasLabels(locale)
+  const n=(value:number)=>number(locale,value)
+  const [retryIndex,reload]=useState(0)
   const pickedYear = q.get('gy')
   const [codes, setCodes] = useState<string[]>([])
   useEffect(() => {
     const cancel = new AbortController()
     json<string[]>('geography/countries.json', cancel.signal)
-      .then(rows => setCodes(rows.filter(c => /^[A-Z]{2}$/.test(c)).sort((a, b) => country(a).localeCompare(country(b)))))
+      .then(rows => setCodes(rows.filter(c => /^[A-Z]{2}$/.test(c)).sort((a, b) => country(a,locale).localeCompare(country(b,locale),locale))))
       .catch(() => { /* The atlas remains usable without the optional list. */ })
     return () => cancel.abort()
-  }, [])
+  }, [locale])
   const [selected, setSelected] = useState<{ id: string; row?: Entry; error?: string }>()
   const filterKey = JSON.stringify(filter)
   const sourcesKey = filter.expandedSources?.join(',') ?? ''
   const filterSeq = useRef(0)
   const moving = useRef(0)
 
-  // the floating cards cover part of the map: camera moves keep targets clear of them
+  // Insets are relative to the map cell, independent of the surrounding rails.
   useEffect(() => {
-    engine.setInsets(phone ? { top: 0, right: 0, bottom: 150, left: 0 } : { top: 0, right: 0, bottom: 108, left: layout === 'tablet' ? 312 : 352 })
-  }, [engine, phone, layout])
+    engine.setInsets({top:0,right:0,bottom:48,left:0})
+    engine.map.resize()
+  }, [engine, layout, sheet])
+  const margin = useRef<HTMLElement>(null)
+  useEffect(()=>{if(pick) margin.current?.scrollTo(0,0)},[pick,layout])
 
   // load the registers each visible layer needs
   useEffect(() => {
     if (!ready) return
-    const off = corpus.on((p) => {
+    const update = (p:Progress) => {
+      if(p.name==='world' && p.year!==gy)return
       const key = p.name === 'world' ? 'event' : p.name
       setLoading((s) => {
         const next = { ...s }
@@ -133,13 +142,14 @@ export default function World({ engine, q, go, open, ready }: Props) {
           next[key] =
             p.name === 'world'
               ? 'GlobFire ' + p.year
+              : p.name==='hourly'?'GOFER'
               : p.name === 'effis'
-                ? 'EFFIS burn scars'
+                ? 'EFFIS'
                 : p.name === 'spain'
-                  ? 'Spanish archives'
+                  ? 'España'
                   : p.name === 'expanded'
-                    ? 'regional archives'
-                    : 'records'
+                    ? 'ICNF · NFDB · FEDS'
+                    : 'Fireline Atlas'
         else if (p.state === 'error') next[key] = 'error: ' + p.message
         else delete next[key]
         return next
@@ -147,7 +157,10 @@ export default function World({ engine, q, go, open, ready }: Props) {
       if (p.hist) setHist(p.hist)
       if (p.totals) setTotals(p.totals)
       if (p.state === 'ready') refresh()
-    })
+    }
+    const off=corpus.on(update)
+    if(progress.hourly && progress.hourly.state!=='ready') update(progress.hourly)
+    if(retryIndex && progress.hourly?.state==='error')corpus.load('hourly').catch(()=>{})
     if (layers.includes('scar')) {
       corpus.load('effis').catch(() => {})
       corpus.load('spain').catch(() => {})
@@ -162,7 +175,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
         return next
       })
     return off
-  }, [ready, layers.join(), gy, sourcesKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, layers.join(), gy, sourcesKey,retryIndex]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!ready) return
@@ -180,7 +193,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
       setHist({})
       refresh()
     })
-  }, [ready, filterKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready, filterKey,retryIndex]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // the clustered corpus follows the camera
   const layersRef = useRef(layers)
@@ -276,7 +289,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
       .then(async (row) => {
         if (c.signal.aborted) return
         if (!row) {
-          setSelected({ id: pick, error: 'This record is absent from the loaded registers.' })
+          setSelected({ id: pick, error: translate(locale)('No se encuentra la ficha en esta edición.','This record is absent from this edition.','Registo ausente nesta edição.') })
           return
         }
         setSelected({ id: pick, row })
@@ -289,6 +302,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
           }
         }
         if (c.signal.aborted) return
+        if(rings && !row.rings) setSelected({id:pick,row:{...row,rings}})
         const hasPos = Number.isFinite(row.lon) && Number.isFinite(row.lat)
         engine.select(rings ?? null, hasPos ? [row.lon, row.lat] : undefined)
         const b = rings && bounds([{ rings, time: '', ha: 0 }])
@@ -297,11 +311,11 @@ export default function World({ engine, q, go, open, ready }: Props) {
       })
       .catch((e) => !c.signal.aborted && setSelected({ id: pick, error: e.message }))
     return () => c.abort()
-  }, [ready, pick, pickedYear, engine, attempt])
+  }, [ready, pick, pickedYear, engine, attempt, locale])
 
   const toggle = (id: LayerId) => {
     const next = layers.includes(id) ? layers.filter((l) => l !== id) : [...layers, id]
-    go({ layers: LAYERS.map((l) => l.id).filter((l) => next.includes(l)).join(',') || 'none' }, true)
+    go({ layers: LAYERS.filter((l) => next.includes(l)).join(',') || 'none' }, true)
   }
   const toggleSource = (id: string) => {
     const current = filter.expandedSources ?? []
@@ -315,38 +329,34 @@ export default function World({ engine, q, go, open, ready }: Props) {
     else go(worldYr ? { pick: r.id, gy: String(worldYr) } : { pick: r.id })
   }
   const busyText = Object.values(loading).filter((v) => !v.startsWith('error'))
-  const failed = Object.values(loading).filter((v) => v.startsWith('error'))
+  const failed = Object.keys(loading).filter(key=>loading[key].startsWith('error')&&
+    (key==='event'?layers.includes('event'):key==='effis'||key==='spain'?layers.includes('scar'):true))
+  const failedSources:Record<string,string>={hourly:'GOFER',event:'GlobFire',effis:'EFFIS',spain:'España',expanded:labels.expanded[0],evidence:t('Filtros','Filters','Filtros')}
   const totalOf = (id: LayerId) => (id === 'event' ? (totals?.worldYear === gy ? totals.event : undefined) : totals?.[id])
   const expandedOn = layers.includes('expanded')
   const activeSources = filter.expandedSources ?? []
 
-  const panel = (
-    <>
-      {selected && <Selected retry={()=>retry(n=>n+1)} locale={locale} go={go} sel={selected} onClose={() => go({ pick: undefined, gy: q.get('gy') ?? undefined })} onOpen={(r) => open({ id: r.id, steps: r.steps, year: r.collection === 'world' ? r.year : undefined, incident: r.incident })} />}
-      <section className="fa-layers" aria-label="Map layers">
-        {LAYERS.map((l) => {
-          const on = layers.includes(l.id)
-          const total = totalOf(l.id)
-          return (
-            <button key={l.id} className={'fa-chip ' + l.id + (on ? ' on' : '')} aria-pressed={on} title={l.hint} onClick={() => toggle(l.id)}>
-              <i />
-              <span>
-                <span className="fa-chip-t">
-                  {l.label}
-                  {l.id === 'event' && <em> · {gy}</em>}
-                  {l.id === 'expanded' && on && activeSources.length > 0 && <em> · {activeSources.length}/{EXPANDED_SOURCES.length}</em>}
-                </span>
-                <small>{l.sub}</small>
-              </span>
-              <b>{on && view.counts[l.id] != null ? short(view.counts[l.id]!) : total != null ? short(total) : l.id === 'expanded' && !on ? 'Off' : '…'}</b>
-            </button>
-          )
+  const count=Object.values(view.counts).reduce((a,v)=>a+(v??0),0)
+  const [table,setTable]=useState(false)
+  const selection=selected?.id===pick && <Selected retry={()=>retry(n=>n+1)} locale={locale} go={go} sel={selected} onClose={() => go({ pick: undefined, gy: q.get('gy') ?? undefined })} onOpen={(r) => open({ id: r.id, steps: r.steps, year: r.collection === 'world' ? r.year : undefined, incident: r.incident })} />
+  const layersPanel=<><section className="fa-layers" aria-label={t('Capas','Map layers','Camadas')}>
+       <h2 className="plate-heading">{t('Qué se muestra en el mapa','On the map','O que se mostra no mapa')}<small>{t('Pulsa una fila para mostrarla u ocultarla','Choose a row to show or hide it','Selecione uma linha para a ver ou ocultar')}</small></h2>
+        {LAYERS.map(id=>{
+          const on=layers.includes(id)
+          const value=on?view.counts[id]:totalOf(id)
+          const [title,subtitle]=labels[id]
+          return <button key={id} className={'fa-chip '+id+(on?' on':'')} aria-pressed={on} onClick={()=>toggle(id)}>
+            <i className="fa-dot"/>
+            <span><span className="fa-chip-t">{title}{id==='expanded'&&on&&activeSources.length>0&&<em> · {activeSources.length}/{EXPANDED_SOURCES.length}</em>}</span>
+             <small><b>{!on?t('Oculto','Hidden','Oculto'):value===undefined?'…':n(value)}</b>{on&&value!==undefined?' '+(value===1?t('registro','record','registo'):t('registros','records','registos')):''} · {subtitle}{id==='event'&&<em> {gy}</em>}</small>
+            </span>
+          </button>
         })}
       </section>
       {expandedOn && (
         <div role="group" aria-label="Regional archive sources" className="fa-sources">
           <button className="fa-pill" aria-pressed={activeSources.length === 0} onClick={() => go({ sources: undefined }, true)}>
-            All 9
+            {t("Todas","All 9","Todas")}
           </button>
           {EXPANDED_SOURCES.map((s) => {
             const picked = activeSources.includes(s.id)
@@ -356,7 +366,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
                 key={s.id}
                 className="fa-pill"
                 aria-pressed={picked}
-                title={s.region + ' · ' + s.label + (cnt != null ? ' (' + n(cnt) + ' records)' : '')}
+                title={s.region + ' · ' + s.label + (cnt != null ? ' (' + n(cnt) + t(' registros)',' records)',' registos)') : '')}
                 onClick={() => toggleSource(s.id)}
               >
                 {s.label}
@@ -365,21 +375,19 @@ export default function World({ engine, q, go, open, ready }: Props) {
           })}
         </div>
       )}
-      <EvidenceFilters mask={filter.evidence ?? 0} layers={layers} go={go} lang={q.get('lang')} toggle={toggle} />
+   </>
+   const filters=<><EvidenceFilters mask={filter.evidence ?? 0} layers={layers} go={go} lang={q.get('lang')} toggle={toggle} />
       <div className="fa-filters">
-        <span className="fa-inview" aria-live="polite">
-          <b>{n(Object.entries(view.counts).reduce((a, [, v]) => a + (v ?? 0), 0))}</b> in view
-        </span>
         {(codes.length > 0 || filter.country) && (
-          <select aria-label="Country" className="fa-country" title={filter.country ? country(filter.country) : 'Any country'}
+          <select aria-label={t('País','Country','País')} className="fa-country" title={filter.country ? country(filter.country,locale) : t('Cualquier país','Any country','Qualquer país')}
             value={filter.country} onChange={e => go({ country: e.target.value || undefined, pick: undefined })}>
-            <option value="">All countries</option>
-            {filter.country && !codes.includes(filter.country) && <option value={filter.country}>{country(filter.country)}</option>}
-            {codes.map(code => <option key={code} value={code}>{country(code)}</option>)}
+            <option value="">{t('Todos los países','All countries','Todos os países')}</option>
+            {filter.country && !codes.includes(filter.country) && <option value={filter.country}>{country(filter.country,locale)}</option>}
+            {codes.map(code => <option key={code} value={code}>{country(code,locale)}</option>)}
           </select>
         )}
-        <select aria-label="Minimum area" value={filter.minHa} onChange={(e) => go({ min: e.target.value === '0' ? undefined : e.target.value })}>
-          <option value="0">Any size</option>
+        <select aria-label={t('Área mínima','Minimum area','Área mínima')} value={filter.minHa} onChange={(e) => go({ min: e.target.value === '0' ? undefined : e.target.value })}>
+          <option value="0">{t('Cualquier área','Any size','Qualquer área')}</option>
           {[10, 100, 1000, 10000].map((a) => (
             <option key={a} value={a}>
               ≥ {n(a)} ha
@@ -387,208 +395,196 @@ export default function World({ engine, q, go, open, ready }: Props) {
           ))}
         </select>
       </div>
-      <div className="fa-list" role="list" aria-label="Records in view">
-        {!view.list.length && <p className="fa-empty">{busyText.length ? 'Loading records…' : 'No records here with these filters. Zoom out or change the year.'}</p>}
-        {view.list.map((r) => (
-          <Row locale={locale} key={r.ref} r={r} onOpen={openRow} engine={engine} />
-        ))}
+    </>
+    const index=<><div className="fa-inview" aria-live="polite"><b>{n(count)}</b> {count===1?t('registro en esta parte del mapa','record in this part of the map','registo nesta parte do mapa'):t('registros en esta parte del mapa','records in this part of the map','registos nesta parte do mapa')}
+      <small>{t('Un incendio puede figurar en varias fuentes.','Several sources may cover the same fire.','Um incêndio pode constar de várias fontes.')}</small></div>
+      <div className="fa-list" role="region" aria-label={t('Registros visibles','Records in view','Registos visíveis')}>
+        {!view.list.length && <p className="fa-empty">{busyText.length ? t('Cargando registros…','Loading records…','A carregar registos…') : t('Sin resultados. Aleja el mapa o cambia los filtros.','No records here. Zoom out or adjust filters.','Sem resultados. Afaste o mapa ou altere os filtros.')}</p>}
+        {!!view.list.length && (table && !phone ?
+          <table className="plate-register">
+            <thead><tr><th scope="col">{t('Registro','Record','Registo')}</th><th scope="col">{t('Fuente','Source','Fonte')}</th><th scope="col">{t('Área','Area','Área')}</th></tr></thead>
+            <tbody>{view.list.map(r=><tr key={r.ref}>
+              <th scope="row"><button onClick={()=>openRow(r)}>{r.name}</button><small>{r.country?country(r.country,locale)+' · ':''}{range(r,locale)}</small></th>
+              <td>{r.source.split(' · ')[0]}</td>
+              <td>{hectares(r.ha,locale)}<small>{recordLabel(r,locale,true)}</small></td>
+            </tr>)}</tbody>
+          </table> :
+          <div role="list">{view.list.map((r) => (
+            <div key={r.ref} role="listitem"><Row locale={locale} r={r} onOpen={openRow} engine={engine} /></div>
+          ))}</div>)}
         {view.list.length >= limit && (
           <button className="fa-more" onClick={() => setLimit(limit + 60)}>
-            Show more in view
+            {t('Ver más registros','Show more in view','Ver mais registos')}
           </button>
         )}
       </div>
     </>
-  )
-
-  const bench = <Bench go={go} />
-
+    const years=<Years locale={locale} hist={hist} filter={filter} go={go} gy={gy} layers={layers} />
+    const intro=<header className="plate-intro">
+      <h1>{t('Incendios forestales del pasado en el mapa','Explore wildfire history','Incêndios florestais do passado no mapa')}</h1>
+      <p>{t('Mira qué superficie quemó cada incendio, en qué fechas y, si hay mapas de varios días, cómo avanzó sobre el relieve. Cada dato indica de dónde sale.', 'See how much land burned and when. Follow changes across the terrain where successive maps exist. Each record identifies its sources.', 'Veja a área ardida, as datas e, quando há vários mapas, como o incêndio avançou sobre o relevo. Cada dado indica a sua origem.')}</p>
+      <ol><li>{t('Busca un lugar o mueve el globo.','Search for a place or move the globe.','Procure um lugar ou mova o globo.')}</li>
+      <li>{t('Pulsa un punto para ver su ficha.','Select a point to open its record.','Selecione um ponto para abrir a ficha.')}</li>
+      <li>{t('Los puntos rojos se reproducen en 3D.','Red points open 3D replays.','Os pontos vermelhos têm reprodução 3D.')}</li></ol>
+      <small>{t('Archivo histórico sin alertas ni predicciones en tiempo real.','Historical archive without live alerts or forecasts.','Arquivo histórico sem alertas nem previsões em tempo real.')}</small>
+    </header>
+    const key=<>{layersPanel}<Guide locale={locale}/>{!selection && <Bench go={go} locale={locale}/>}</>
+    const credits=<footer className="plate-attribution"><strong>{t('Mapa base','Basemap','Mapa base')}</strong> <Credits phone={false}/></footer>
+    const listing=<>{filters}{index}</>
+    const tablet=layout==='tablet'
   return (
     <>
       {(busyText.length > 0 || failed.length > 0) && (
         <div className="fa-toast" role="status">
           {failed.length ? (
-            <>Could not load part of the corpus. <button onClick={() => location.reload()}>Retry</button></>
+            <>{t('Faltan registros.','Some records did not load.','Faltam registos.')} {failed.map(key=>failedSources[key]).join(' · ')} <button onClick={() => reload(n=>n+1)}>{t('Reintentar','Retry','Tentar novamente')}</button></>
           ) : (
             <>
-              <span className="fa-spin" /> Loading {busyText.join(' · ')}…
+              <span className="fa-spin" /> {t("Cargando","Loading","A carregar")} {busyText.join(' · ')}…
             </>
           )}
         </div>
       )}
-      {hover && !phone && <Tip h={hover} />}
-      {phone ? (
-        <div className={'fa-sheet' + (sheet ? ' open' : '')}>
-          <button className="fa-sheet-h" onClick={() => setSheet(!sheet)} aria-expanded={sheet}>
-            <span className="fa-grip" />
-            <b>{selected?.row ? selected.row.name : 'Explore fires'}</b>
-            <small>{n(Object.entries(view.counts).reduce((a, [, v]) => a + (v ?? 0), 0))} in view</small>
+      {hover && !phone && <Tip h={hover} locale={locale} />}
+      {phone ? <section className={'fa-sheet'+(sheet?' open':'')}>
+         <button className="fa-sheet-h" onClick={()=>setSheet(!sheet)} aria-expanded={sheet}>
+          <b>{selected?.row?.name??t('Explorar el archivo','Explore fires','Explorar o arquivo')}</b>
+          <small>{n(count)} {count===1?t('registro','record','registo'):t('registros','records','registos')} {sheet?'↓':'↑'}</small>
+         </button>
+         <section className="fa-sheet-body" ref={margin}>{selection}{!selection && intro}{years}{key}{listing}</section>
+        </section>:<>
+        <aside className={'fa-panel'+(table?' is-table':'')} ref={tablet?margin:undefined} aria-label={t('Explorar','Explore','Explorar')}>
+          {tablet&&selection}
+          {!table && <>{intro}{tablet && key}{filters}</>}
+          {index}
+          <button className="plate-toggle" aria-pressed={table} onClick={()=>{setTable(!table);margin.current?.scrollTo(0,0)}}>
+           {table?t('Volver a los filtros','Back to filters','Voltar aos filtros'):t('Ver la lista en tabla','View as a table','Ver a lista em tabela')} →
+           <small>{Math.min(view.list.length,count)} {t('de','of','de')} {n(count)}</small>
           </button>
-          <Years hist={hist} filter={filter} go={go} gy={gy} layers={layers} />
-          <div className="fa-sheet-body">
-            {!selected && bench}
-            {panel}
-          </div>
-        </div>
-      ) : (
-        <>
-          <aside className="fa-panel" aria-label="Explore">
-            <header>
-              <h1>Fire history, mapped</h1>
-              <p>
-                {totals ? n(totals.research - 1) : '258'} dated studies{totals?.hourly ? ', ' + totals.hourly + ' hourly reconstructions' : ''}, {totals?.effis ? n(totals.effis) : '109,675'} EFFIS records,{' '}
-                {totals?.spain ? n(totals.spain) : '10,956'} Spanish records, 12.6M GlobFire perimeters and nine regional archives. Open a red marker to replay it in 3D.
-              </p>
-              {bench}
-            </header>
-            {panel}
-          </aside>
-          <Years hist={hist} filter={filter} go={go} gy={gy} layers={layers} />
-        </>
-      )}
+          {tablet&&credits}
+        </aside>
+        {years}
+        {!tablet && <aside ref={margin} className="fa-key" aria-label={t('Leyenda','Legend','Legenda')}>{selection}{key}{credits}</aside>}
+        </>}
     </>
   )
 }
 
-function Bench({ go }: { go: Go }) {
-  return (
-    <nav className="fa-bench" aria-label="Research bench">
-      <div className="fa-bench-h">
-        <b>Research bench</b>
-        <small>Ourense 2025 · Copernicus EMSR837</small>
-      </div>
-      <div className="fa-bench-g">
-        {BENCH.map((b) => (
-          <a
-            key={b.tool}
-            href={'?case=ourense&tool=' + b.tool}
-            title={b.hint}
-            onClick={(event) => {
-              if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-              event.preventDefault()
-              go({ case: 'ourense', tool: b.tool, pick: undefined, gy: undefined })
-            }}
-          >
-            <Icon name={b.icon} size={15} />
-            <span>
-              {b.label}
-              <small>{b.sub}</small>
-            </span>
-          </a>
-        ))}
-      </div>
-    </nav>
-  )
+function Guide({locale}:{locale:Locale}){
+ const t=translate(locale)
+ return <section className="plate-guide">
+ <h2 className="plate-heading">{t('Cómo leer el globo','Reading the globe','Como ler o globo')}</h2>
+ <div><i>54</i>{t('Varios registros. Acércate para separarlos.','Multiple records. Zoom in to separate them.','Vários registos. Aproxime para os separar.')}</div>
+ <div><i/>{t('Un incendio con mapas sucesivos.','A fire with successive maps.','Um incêndio com mapas sucessivos.')}</div>
+ <div><i/>{t('El registro que tienes abierto.','The selected record.','O registo selecionado.')}</div>
+ </section>
+}
+function Bench({ go,locale }: { go: Go;locale:Locale }) {
+  const t=translate(locale)
+  const tools=[
+   ['twoClocks',t('Cuándo se publicó cada mapa','When each map was published','Quando se publicou cada mapa'),'Copernicus'],
+   ['compare',t('Incendios similares','Similar fires','Incêndios semelhantes'),t('Por forma','By shape','Pela forma')],
+   ['lab',t('Evaluación de modelos','Model evaluation','Avaliação de modelos'),t('Resultados','Scores','Resultados')]
+  ]
+  return <nav className="fa-bench" aria-label={t('Análisis','Research tools','Análise')}>
+    <h2 className="plate-heading">{t('Herramientas de análisis','Analysis tools','Ferramentas de análise')}<small>Ourense 2025 · Copernicus EMSR837</small></h2>
+    <div className="fa-bench-g ruled-list">{tools.map(([tool,label,note])=>
+      <a key={tool} href={'?case=ourense&tool='+tool+'&lang='+locale} onClick={event=>{
+       if(event.metaKey||event.ctrlKey||event.altKey||event.shiftKey)return
+       event.preventDefault()
+       go({case:'ourense',tool,pick:undefined,gy:undefined})
+      }}>{label}<small>{note}</small></a>)}</div>
+   </nav>
 }
 
 function Row({ r, onOpen, engine, locale }: { locale: Locale; r: ListRow; onOpen: (r: ListRow) => void; engine: Engine }) {
+  const t=translate(locale)
   const replay = capabilities(r).mode==='sequence'
   const hasPos = Number.isFinite(r.lon) && Number.isFinite(r.lat)
   return (
     <button
       className={'fa-row ' + r.layer}
-      role="listitem"
+
       onClick={() => onOpen(r)}
       onMouseEnter={() => hasPos && engine.highlight([r.lon, r.lat], replay ? 9 : 5)}
       onMouseLeave={() => engine.highlight(null)}
       onFocus={() => hasPos && engine.highlight([r.lon, r.lat], 6)}
       onBlur={() => engine.highlight(null)}
-      title={replay ? 'Open the 3D replay' : 'Show this record'}
+      title={replay ? t('Ver en 3D','Open the 3D replay','Ver em 3D') : t('Ver ficha','Show this record','Ver ficha')}
     >
       <i className="fa-dot" />
       <span className="fa-row-main">
         <b>{r.name}</b>
         <small>
-          {r.collection !== 'spain' && r.country ? country(r.country) + ' · ' : ''}
-          {range(r as unknown as Entry)}
+          {r.collection !== 'spain' && r.country ? country(r.country,locale) + ' · ' : ''}
+          {range(r,locale)}
         </small>
         <small className="fa-src">
-          {r.incident ? '3D reconstruction · ' + r.source.split(' · ')[0] : r.collection === 'gofer' ? n(r.steps) + ' hourly extents · ' + r.source : r.collection === 'world' ? r.source : r.source.split(' · ')[0]}
-          {r.report ? ' · official report' : r.sequence ? ' · has a replay' : ''}
+          {t('Fuente','Source','Fonte')} · {r.source.split(' · ')[0]}
+          {r.report?t(' · informe',' · report',' · relatório'):r.sequence?t(' · secuencia',' · replay',' · sequência'):''}
         </small>
       </span>
       <span className="fa-row-side">
-        <b>{r.ha ? haShort(r.ha) : '—'}</b>
+        <b>{hectares(r.ha,locale)}</b>
         <small>{recordLabel(r,locale,true)}</small>
       </span>
     </button>
   )
 }
 
-function Tip({ h }: { h: Hover }) {
-  const what =
-    h.layer === 'replay'
-      ? ['dated replay', 'dated replays']
-      : h.layer === 'scar'
-        ? ['burn scar', 'burn scars']
-        : h.layer === 'expanded'
-          ? ['regional record', 'regional records']
-          : ['satellite event', 'satellite events']
-  return (
-    <div className="hovertip fa-tip" style={{ left: h.x, top: h.y }}>
-      {h.n > 1 ? (
-        <>
-          <div>
-            <b>{n(h.n)}</b> {what[1]}
-          </div>
-          <div className="c">{haShort(h.ha)} mapped · click to zoom in</div>
-        </>
-      ) : (
-        <>
-          <div>
-            <b>{h.name}</b>
-          </div>
-          <div className="c">
-            {h.date || 'Undated'} · {h.ha ? area(h.ha) : 'area unavailable'} · {what[0]}
-          </div>
-        </>
-      )}
-    </div>
-  )
+function Tip({h,locale}:{h:Hover;locale:Locale}){
+ const t=translate(locale)
+ return <div className="hovertip fa-tip" style={{left:h.x,top:h.y}}>
+  <b>{h.n>1?number(locale,h.n)+' '+atlasLabels(locale)[h.layer][0]:h.name}</b>
+  <div className="c">{h.n>1?t('Pulsa para acercarte','Select to zoom in','Selecione para aproximar'):(h.date||t('Sin fecha','Undated','Sem data'))+' · '+hectares(h.ha,locale)+' · '+atlasLabels(locale)[h.layer][0]}</div>
+ </div>
 }
 
 function Selected({ sel, onClose, onOpen, go, locale, retry }: { locale:Locale; retry:()=>void; go: Go; sel: { id: string; row?: Entry; error?: string }; onClose: () => void; onOpen: (r: Entry) => void }) {
   const r = sel.row
+  const t=translate(locale)
+  const km=useMemo(()=>r?.rings && perimeterKm(r.rings),[r?.rings])
+  const angle=(v:number,positive:string,negative:string)=> number(locale,Math.abs(v),3)+'° '+(v>=0?positive:negative)
   return (
-    <section className="fa-selected" aria-label="Selected record">
+    <section className="fa-selected" aria-label={t('Ficha seleccionada','Selected record','Ficha selecionada')}>
       <div className="fa-line">
-        <small>{r ? recordLabel(r,locale) : 'Record'}</small>
-        <button aria-label="Close record" onClick={onClose}>
+        <small>{r ? recordLabel(r,locale) : t('Ficha','Record','Ficha')}</small>
+        <button aria-label={t('Cerrar ficha','Close record','Fechar ficha')} onClick={onClose}>
           <Icon name="x" size={12} />
         </button>
       </div>
       {sel.error ? (
-        <p role="alert">{sel.error}</p>
+        <p role="alert">{sel.error} <button onClick={retry}>{t('Reintentar','Retry','Tentar novamente')}</button></p>
       ) : !r ? (
-        <p>Reading record…</p>
+        <p>{t('Abriendo ficha…','Reading record…','A abrir a ficha…')}</p>
       ) : (
         <>
           <h2>{r.name}</h2>
           <LoadNotice issues={r.issues} locale={locale} retry={retry} />
           <p className="fa-meta">
-            {r.collection !== 'spain' && r.country ? country(r.country) + ' · ' : ''}
-            {range(r)}
+            {r.collection !== 'spain' && r.country ? country(r.country,locale) + ' · ' : ''}
+            {range(r,locale)}
           </p>
           <div className="fa-kv">
             <span>
-              Area<b>{area(r.ha)}</b>
+              {t('Superficie','Area','Área')}<b>{hectares(r.ha,locale)}</b>
             </span>
             <span>
-              Source<b>{r.source.split(' · ')[0]}</b>
+              {t('Fuente','Source','Fonte')}<b>{r.source.split(' · ')[0]}</b>
             </span>
-            <span>
-              Position<b>{Number.isFinite(r.lat) && Number.isFinite(r.lon) ? r.lat.toFixed(3) + '°, ' + r.lon.toFixed(3) + '°' : 'Unavailable'}</b>
-            </span>
+            {km!=null&&km>0&&<span>{t('Borde aproximado','Approx. outline','Contorno aprox.')}<b>{number(locale,km,km<1?3:1)} km</b></span>}
+            <span>{t('Coordenadas','Position','Coordenadas')}<b>{Number.isFinite(r.lat)&&Number.isFinite(r.lon)?angle(r.lat,'N','S')+' · '+angle(r.lon,'E',locale==='en'?'W':'O'):t('No disponibles','Unavailable','Indisponíveis')}</b></span>
           </div>
+          {capabilities(r).mode==='perimeter'&&!r.issues?.length&&r.collection!=='world'&&!r.sequence&&<p className="fa-note">{t('Un único contorno muestra el área cartografiada. El avance se desconoce.','One outline shows the mapped area. The timing of spread is unknown.','Um único contorno mostra a área cartografada. Desconhece-se a progressão.')}</p>}
           {r.notes && <p className="fa-note">{r.notes}</p>}
           <div className="fa-actions">
             {['perimeter','sequence'].includes(capabilities(r).mode) ? (
               <button className="btn-red" onClick={() => onOpen(r)}>
-                <Icon name="layers" size={13} /> Open in 3D
+                <Icon name="layers" size={13} /> {t('Ver en el relieve 3D','Open in 3D','Ver no relevo 3D')}
               </button>
             ) : r.collection === 'expanded' || (Number.isFinite(r.lat) && Number.isFinite(r.lon)) ? (
               <button className="btn-red" onClick={() => onOpen(r)}>
-                <Icon name="layers" size={13} /> Open record
+                <Icon name="layers" size={13} /> {t('Ver ficha','Open record','Ver ficha')}
               </button>
             ) : null}
             {r.sequence && (
@@ -597,16 +593,16 @@ function Selected({ sel, onClose, onOpen, go, locale, retry }: { locale:Locale; 
                 event.preventDefault()
                 go({ case: r.sequence, fx: '1', pick: undefined, gy: undefined, step: undefined, time: undefined, against: undefined })
               }}>
-                Replay the dated sequence →
+                {t('Reproducir la secuencia →','Replay the dated sequence →','Reproduzir a sequência →')}
               </a>
             )}
             {r.report && (
               <a className="btn-ghost" href={r.report} target="_blank" rel="noreferrer">
-                Official report ↗
+                {t('Informe oficial ↗','Official report ↗','Relatório oficial ↗')}
               </a>
             )}
             {r.url && <a className="btn-ghost" href={r.url} target="_blank" rel="noreferrer">
-              Source ↗
+              {t('Datos de origen ↗','Source ↗','Dados de origem ↗')}
             </a>}
           </div>
         </>
@@ -615,7 +611,7 @@ function Selected({ sel, onClose, onOpen, go, locale, retry }: { locale:Locale; 
   )
 }
 
-function Years({ hist, filter, go, gy, layers }: { hist: Hist; filter: CorpusFilter; go: Go; gy: number; layers: LayerId[] }) {
+function Years({ hist, filter, go, gy, layers,locale }: { locale:Locale; hist: Hist; filter: CorpusFilter; go: Go; gy: number; layers: LayerId[] }) {
   const years = useMemo(() => Array.from({ length: LAST_YEAR - FIRST_YEAR + 1 }, (_, i) => FIRST_YEAR + i), [])
   const expandedOn = layers.includes('expanded')
   const total = (y: number) => (layers.includes('scar') ? (hist.scar?.[y] ?? 0) : 0) +
@@ -623,16 +619,19 @@ function Years({ hist, filter, go, gy, layers }: { hist: Hist; filter: CorpusFil
   const peak = Math.max(1, ...years.map(total))
   const events = layers.includes('event') && !(filter.evidence && (filter.country || filter.minHa)) && (!filter.evidence || !!Object.values(hist.event ?? {}).some(Boolean))
   const ePeak = Math.max(1, ...years.map((y) => hist.event?.[y] ?? 0))
-  const label = filter.year ?? 'All years'
+  const t=translate(locale)
+  const n=(v:number)=>number(locale,v)
+  const all=t('Todos los años','All years','Todos os anos')
+  const label = filter.year ?? all
   return (
-    <nav className="fa-years" aria-label="Year">
+    <nav className="fa-years" aria-label={t('Año','Year','Ano')}>
       <div className="fa-years-h">
         <b>{label}</b>
-        <small>{filter.year ? n(total(filter.year)) + ' records' + (events && hist.event?.[filter.year] ? ' · ' + short(hist.event[filter.year]) + ' GlobFire events' : '') : events ? 'GlobFire ' + gy + ' on the globe' : 'Pick a year'}</small>
+        <small>{filter.year ? n(total(filter.year)) + t(' registros',' records',' registos') + (events && hist.event?.[filter.year] ? ' · ' + n(hist.event[filter.year]) + ' GlobFire' : '') : t('Pulsa una barra para filtrar','Select a bar to filter','Selecione uma barra para filtrar')}</small>
         {events && !filter.year && (
           <span className="fa-years-key" aria-hidden="true">
             <i className="r" />
-            Records
+            {t("Registros","Records","Registos")}
             <i className="g" />
             GlobFire
           </span>
@@ -647,7 +646,7 @@ function Years({ hist, filter, go, gy, layers }: { hist: Hist; filter: CorpusFil
               })
             }
           >
-            All years ×
+            {all} ×
           </button>
         )}
       </div>
@@ -658,7 +657,7 @@ function Years({ hist, filter, go, gy, layers }: { hist: Hist; filter: CorpusFil
             aria-hidden="true"
             style={{ left: (100 * (WORLD_YEARS[0] - FIRST_YEAR)) / years.length + '%', width: (100 * (WORLD_YEARS[1] - WORLD_YEARS[0] + 1)) / years.length + '%' }}
           >
-            <span>GlobFire · {WORLD_YEARS[1] - WORLD_YEARS[0] + 1} years</span>
+            <span>GlobFire · {WORLD_YEARS.join("–")} · {t("en el globo","on globe","no globo")} {gy}</span>
           </em>
         )}
         {years.map((y) => {
@@ -668,15 +667,15 @@ function Years({ hist, filter, go, gy, layers }: { hist: Hist; filter: CorpusFil
             <button
               key={y}
               aria-pressed={on}
-              aria-label={y + ' · ' + n(v) + ' records'}
-              title={y + ' · ' + n(v) + ' records' + (layers.includes('replay') && hist.replay?.[y] ? ' · ' + hist.replay[y] + ' replays' : '') + (events && hist.event?.[y] ? ' · ' + n(hist.event[y]) + ' satellite events' : '')}
+              aria-label={y + ' · ' + n(v) + t(' registros',' records',' registos')}
+              title={y + ' · ' + n(v) + t(' registros',' records',' registos') + (layers.includes('replay') && hist.replay?.[y] ? ' · ' + hist.replay[y] + t(' secuencias',' replays',' sequências') : '') + (events && hist.event?.[y] ? ' · ' + n(hist.event[y]) + ' GlobFire' : '')}
               className={(on ? 'on' : '') + (events && y === gy && !filter.year ? ' gy' : '')}
               onClick={() => go({ year: on ? undefined : String(y), gy: undefined })}
             >
               {events && hist.event?.[y] ? <s style={{ height: 'calc((100% - 38px) * ' + Math.sqrt((hist.event[y] ?? 0) / ePeak).toFixed(3) + ')' }} /> : null}
               <i style={{ height: v ? Math.max(5, 100 * Math.sqrt(v / peak)) + '%' : 0 }} />
               {hist.replay?.[y] ? <u /> : null}
-              <span>{y % 5 === 0 || y === LAST_YEAR ? y : ''}</span>
+              <span>{y % 5 === 0 ? y : ''}</span>
             </button>
           )
         })}

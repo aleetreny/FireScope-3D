@@ -244,24 +244,19 @@ export function RegionalOrtho({ engine, entry, base, locale = 'en' }: { engine: 
         </a>
       )}
     </>,
-    engine.map.getContainer(),
+    engine.map.getContainer().closest('.fa-stage') ?? engine.map.getContainer(),
   )
 }
 
 // ---------- control row (sibling of the LayerRow entries) ----------
 
-const STATUS_TEXT: Record<OrthoStatus, string> = {
-  off: '',
-  below: 'zoom in',
-  away: 'out of view',
-  loading: 'loading',
-  refining: 'loading detail',
-  limited: 'limited detail',
-  ok: '',
-  failed: 'unavailable',
-}
-
-export function RegionalOrthoControl({ entry }: { entry: Entry }) {
+export function RegionalOrthoControl({ entry,locale='en' }: { entry: Entry;locale?:Locale }) {
+  const t=translate(locale)
+  const statuses:Record<OrthoStatus,string>={
+    off:'',below:t('acerca el mapa','zoom in','aproxime o mapa'),away:t('fuera de vista','out of view','fora da vista'),
+    loading:t('cargando','loading','a carregar'),refining:t('cargando detalle','loading detail','a carregar detalhe'),
+    limited:t('detalle limitado','limited detail','detalhe limitado'),ok:'',failed:t('no disponible','unavailable','indisponível')
+  }
   const region = orthoRegionFor(entry)
   const s = usePhoto()
   if (!region) return null
@@ -271,13 +266,13 @@ export function RegionalOrthoControl({ entry }: { entry: Entry }) {
     `${region.product}, ${region.provider}. ${region.gsd} per pixel, ${region.period}; ${region.licence}. ` +
     `Shown from zoom ${ORTHO_MINZOOM}. A geographic reference: its date is not the date of the fire. ` +
     'If the provider does not answer, the current basemap stays.'
-  const hint = available ? STATUS_TEXT[s.status] : 'satellite only'
+  const hint = available ? statuses[s.status] : t('solo satélite','satellite only','só satélite')
   return (
     <div className="fa-rortho">
       <label className={'layer' + (on ? '' : ' off') + (available ? '' : ' na')} title={note}>
         <input type="checkbox" className="cb" checked={on} disabled={!available} onChange={(e) => patch({ on: e.target.checked })} />
         <span className="sw" style={{ background: region.swatch }} />
-        <span>{region.label}</span>
+        <span>{region.label.replace('Orthophoto',t('Ortofoto','Orthophoto','Ortofoto')).replace('latest',t('reciente','latest','recente'))}</span>
         <input
           type="range"
           className="rng"
@@ -286,13 +281,13 @@ export function RegionalOrthoControl({ entry }: { entry: Entry }) {
           step={0.05}
           value={s.opacity}
           disabled={!on}
-          aria-label="Orthophoto opacity"
+          aria-label={t('Opacidad de la ortofoto','Orthophoto opacity','Opacidade da ortofoto')}
           onChange={(e) => patch({ opacity: Number(e.target.value) })}
         />
         <span className="pct">{Math.round(s.opacity * 100)}%</span>
       </label>
       <p className={'fa-rortho-meta' + (s.status === 'failed' && on ? ' bad' : '')}>
-        <span className="tag">Reference</span>
+        <span className="tag">{t('Referencia','Reference','Referência')}</span>
         <span className="src">
           {region.gsd} · {region.period} ·{' '}
           <a href={region.link} target="_blank" rel="noreferrer">

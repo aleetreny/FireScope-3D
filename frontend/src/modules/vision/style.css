@@ -24,7 +24,6 @@
   color: inherit;
   background: var(--card);
   border: 1px solid var(--line);
-  border-radius: 6px;
   padding: 7px;
   cursor: pointer;
 }
@@ -66,8 +65,7 @@
   display: none;
 }
 .fa-vision canvas {
-  background: #26231f;
-  border-radius: 8px;
+  background: var(--ink);
   max-height: 320px;
   object-fit: contain;
 }
@@ -99,7 +97,6 @@
 }
 .fv-quality {
   background: #ebe7da;
-  border-radius: 7px;
   padding: 8px;
   font-size: 12px;
 }
@@ -116,7 +113,7 @@
 }
 .fv-warn {
   color: #8b341b;
-  border-left: 3px solid #ae4924;
+  border-left: 1px solid var(--line);
   padding-left: 10px;
 }
 .fa-vision summary,

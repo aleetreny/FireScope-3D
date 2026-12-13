@@ -10,7 +10,6 @@
   color: inherit;
   border: 1px solid var(--line);
   background: var(--card);
-  border-radius: 6px;
   min-height: 36px;
   max-width: 100%;
   min-width: 0;

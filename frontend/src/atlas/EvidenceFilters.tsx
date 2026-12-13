@@ -31,21 +31,25 @@ export function EvidenceFilters({ mask, layers, go, lang, toggle }: {
             const value = Number(e.target.value)
             choose(value === REPORT ? REPORT : value | (mask & HEAT) | (value === DATED || !value ? mask & IMAGES : 0))
           }}>
-          <option value={0}>{t('Toda evidencia','All evidence','Toda a evidência')}</option>
-          <option value={DATED}>{t('Con secuencia','Time series','Com sequência')}</option>
-          <option value={HOURLY}>{t('Por hora · GOFER','Hourly · GOFER','Por hora · GOFER')}</option>
-          <option value={LINKED}>{t('Cruces GlobFire','GlobFire links','Com GlobFire')}</option>
-          <option value={PRIORITY}>{t('Cruces estrictos','Strict criteria','Critério estrito')}</option>
-          <option value={COVERED}>{t('Con medición','Measured pairs','Com medição')}</option>
-          <option value={UNRESOLVED}>{t('Sin medición','Unmeasured pairs','Sem medição')}</option>
-          <option value={COMPOSITE}>{t('Nuevas medidas','Gap recovery','Novas medições')}</option>
-          <option value={OPTICAL}>{t('Landsat inicial','Initial Landsat','Landsat inicial')}</option>
-          <option value={REVISIT}>{t('Revisión óptica','Optical revisit','Revisão ótica')}</option>
-          <option value={REPORT}>{t('Con punto oficial','Reported location','Com ponto oficial')}</option>
-          <option value={RECURRENT}>{t('Huella repetida','Repeated footprint','Perímetro repetido')}</option>
+          <option value={0}>{t('Datos disponibles · cualquiera','Available data · any','Dados disponíveis · todos')}</option>
+          <optgroup label={t('Para todos','General','Para todos')}>
+           <option value={DATED}>{t('Con mapas sucesivos','With successive maps','Com mapas sucessivos')}</option>
+           <option value={HOURLY}>{t('Avance por hora (California)','Hourly spread (California)','Avanço horário (Califórnia)')}</option>
+           <option value={RECURRENT}>{t('Zona que volvió a arder','Repeated footprint','Área que voltou a arder')}</option>
+           <option value={REPORT}>{t('Con ubicación oficial','Reported location','Com localização oficial')}</option>
+          </optgroup>
+          <optgroup label={t('Para investigación','For research','Para investigação')}>
+           <option value={LINKED}>{t('Coincidencia con GlobFire','GlobFire links','Coincidência com GlobFire')}</option>
+           <option value={PRIORITY}>{t('Coincidencia estricta con GlobFire','Strict GlobFire match','Coincidência estrita com GlobFire')}</option>
+           <option value={COVERED}>{t('Con cambio espectral medido','Measured spectral change','Com alteração espectral medida')}</option>
+           <option value={UNRESOLVED}>{t('Sin medición fiable','Without reliable measurement','Sem medição fiável')}</option>
+           <option value={COMPOSITE}>{t('Medición recuperada','Recovered measurement','Medição recuperada')}</option>
+           <option value={OPTICAL}>{t('Cambio visto por Landsat','Change seen by Landsat','Alteração vista pelo Landsat')}</option>
+           <option value={REVISIT}>{t('Revisión con otras imágenes','Other image pairs','Revisão com outras imagens')}</option>
+          </optgroup>
         </select>
-        {mode!==REPORT && optional(HEAT, 'FIRMS', t('Con detecciones térmicas','Has thermal detections','Com deteções térmicas'))}
-        {!linked && mode !== HOURLY && optional(IMAGES, t('Pre/post','Pre/post','Pré/pós'), t('Par de imágenes en la ficha','Paired images in the record','Par de imagens na ficha'))}
+        {mode!==REPORT && optional(HEAT,t('Con focos de calor por satélite','With satellite heat detections','Com focos de calor por satélite'),'NASA FIRMS')}
+        {!linked && mode !== HOURLY && optional(IMAGES, t('Con imágenes de antes y después','With before and after images','Com imagens de antes e depois'), t('Par de imágenes en la ficha','Paired images in the record','Par de imagens na ficha'))}
         {!!mask && <button className="ev-reset" aria-label={t('Quitar filtro de evidencia','Clear evidence filter','Limpar filtro de evidência')} onClick={() => choose(0)}>×</button>}
       </div>
       {!!mask && <div className="ev-note">

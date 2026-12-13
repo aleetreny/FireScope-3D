@@ -4,7 +4,6 @@ import type { CaseToolsProps, Locale, ToolId } from '../contracts/atlasV2'
 import { translate } from '../i18n/field'
 import { assetUrl } from '../lib/edition'
 import { useDossier } from '../modules/dossier/record'
-import { Icon } from '../components/Icon'
 import './tools.css'
 
 const labels: Record<ToolId, [string, string, string]> = {
@@ -17,27 +16,35 @@ const labels: Record<ToolId, [string, string, string]> = {
   vision: ['Drone vision', 'Visión con drones', 'Visão com drones'],
   lab: ['Prediction lab', 'Laboratorio de predicción', 'Laboratório de previsão'],
 }
-// the shelf names each tool in a word and an icon; the full name stays in its tooltip and accessible name
-const shelf: Record<ToolId, [string, string, string, string]> = {
-  dossier: ['db', 'File', 'Expediente', 'Dossiê'],
-  twoClocks: ['calendar', 'Copernicus', 'Copernicus', 'Copernicus'],
-  compare: ['compare', 'Similar', 'Similares', 'Similares'],
-  twin3d: ['layers', 'Terrain', 'Relieve', 'Terreno'],
-  analyst: ['search', 'Analyst', 'Analista', 'Analista'],
-  proTools: ['download', 'Export', 'Exportar', 'Exportar'],
-  vision: ['drone', 'Drones', 'Drones', 'Drones'],
-  lab: ['spark', 'Prediction', 'Predicción', 'Previsão'],
+const subject: Record<ToolId, [string, string, string]> = {
+  dossier: ['Sources', 'Fuentes', 'Fontes'],
+  twoClocks: ['Delivery', 'Entregas', 'Entregas'],
+  compare: ['Shape', 'Forma', 'Forma'],
+  twin3d: ['3D', '3D', '3D'],
+  analyst: ['Queries', 'Consultas', 'Consultas'],
+  proTools: ['GIS · PDF', 'SIG · PDF', 'SIG · PDF'],
+  vision: ['Video', 'Vídeo', 'Vídeo'],
+  lab: ['Tests', 'Pruebas', 'Testes'],
 }
 const dictionary = {
   en: ['Research tools', 'Return to details', 'Loading…', 'This tool could not load.', 'Reload', 'Tool language'],
   es: ['Herramientas', 'Volver a la ficha', 'Cargando…', 'No se pudo cargar la herramienta.', 'Recargar', 'Idioma de las herramientas'],
-  pt: ['Ferramentas', 'Voltar aos detalhes', 'A carregar…', 'Não foi possível carregar a ferramenta.', 'Recarregar', 'Idioma das ferramentas'],
+  pt: [
+    'Ferramentas',
+    'Voltar aos detalhes',
+    'A carregar…',
+    'Não foi possível carregar a ferramenta.',
+    'Recarregar',
+    'Idioma das ferramentas',
+  ],
 }
-const modules = import.meta.glob<{default: ComponentType<CaseToolsProps>}>('../modules/*/index.tsx')
-const available = new Map((Object.keys(labels) as ToolId[]).flatMap(id => {
-  const load = modules['../modules/' + id + '/index.tsx']
-  return load ? [[id, lazy(load)] as const] : []
-}))
+const modules = import.meta.glob<{ default: ComponentType<CaseToolsProps> }>('../modules/*/index.tsx')
+const available = new Map(
+  (Object.keys(labels) as ToolId[]).flatMap((id) => {
+    const load = modules['../modules/' + id + '/index.tsx']
+    return load ? [[id, lazy(load)] as const] : []
+  }),
+)
 
 export function toolFrom(q?: URLSearchParams) {
   const id = q?.get('tool') as ToolId
@@ -55,34 +62,42 @@ export function ToolBar({ tool, locale, go, choose }: Nav) {
   const idx = locale === 'es' ? 1 : locale === 'pt' ? 2 : 0
   const copy = dictionary[locale]
   const language = (
-    <select value={locale} aria-label={copy[5]} onChange={e => go({lang:e.target.value}, true)}>
-      <option value="en">EN</option><option value="es">ES</option><option value="pt">PT</option>
+    <select value={locale} aria-label={copy[5]} onChange={(e) => go({ lang: e.target.value }, true)}>
+      <option value="en">EN</option>
+      <option value="es">ES</option>
+      <option value="pt">PT</option>
     </select>
   )
-  // nothing open: every tool is in sight at once, two rows of four, instead of hidden in a menu
-  if (!tool) return (
-    <div className="fa-tool-bar shelf" lang={locale}>
-      <span className="fa-shelf-h">{copy[0]} · {available.size}</span>
-      {language}
-      <div className="fa-shelf" role="group" aria-label={copy[0]}>
-        {[...available.keys()].map(id => (
-          <button key={id} type="button" title={labels[id][idx]} aria-label={labels[id][idx]} onClick={() => choose(id)}>
-            <Icon name={shelf[id][0]} size={15} />
-            <span aria-hidden="true">{shelf[id][idx + 1]}</span>
-          </button>
-        ))}
+  if (!tool)
+    return (
+      <div className="fa-tool-bar shelf" lang={locale}>
+        <span className="fa-shelf-h">
+          {copy[0]} · {available.size}
+        </span>
+        {language}
+        <div className="fa-shelf ruled-list" role="group" aria-label={copy[0]}>
+          {[...available.keys()].map((id) => (
+            <button key={id} type="button" title={labels[id][idx]} aria-label={labels[id][idx]} onClick={() => choose(id)}>
+              <span>{labels[id][idx]}</span>
+              <small aria-hidden="true" data-note={subject[id][idx]} />
+            </button>
+          ))}
+        </div>
       </div>
-    </div>
-  )
+    )
   return (
     <div className="fa-tool-bar" lang={locale}>
       {/* with a tool open the way back is a compact arrow, so the tool's own name is never cut */}
       <button type="button" title={copy[1]} aria-label={copy[1]} className="back" onClick={() => choose(undefined)}>
         <span aria-hidden="true">←</span>
       </button>
-      <select value={tool} aria-label={copy[0]} onChange={e => choose((e.target.value || undefined) as ToolId | undefined)}>
+      <select value={tool} aria-label={copy[0]} onChange={(e) => choose((e.target.value || undefined) as ToolId | undefined)}>
         <option value="">{copy[1]}</option>
-        {[...available.keys()].map(id => <option key={id} value={id}>{labels[id][idx]}</option>)}
+        {[...available.keys()].map((id) => (
+          <option key={id} value={id}>
+            {labels[id][idx]}
+          </option>
+        ))}
       </select>
       {language}
     </div>
@@ -91,39 +106,83 @@ export function ToolBar({ tool, locale, go, choose }: Nav) {
 
 class ToolBoundary extends Component<{ children: ReactNode; locale: Locale }, { failed: boolean }> {
   state = { failed: false }
-  static getDerivedStateFromError() { return { failed: true } }
+  static getDerivedStateFromError() {
+    return { failed: true }
+  }
   render() {
     const copy = dictionary[this.props.locale]
-    if (this.state.failed) return <div className="section" role="alert">{copy[3]} <button className="btn-ghost" onClick={() => location.reload()}>{copy[4]}</button></div>
+    if (this.state.failed)
+      return (
+        <div className="section" role="alert">
+          {copy[3]}{' '}
+          <button className="btn-ghost" onClick={() => location.reload()}>
+            {copy[4]}
+          </button>
+        </div>
+      )
     return this.props.children
   }
 }
 
 type Bound = Omit<CaseToolsProps, 'assetUrl' | 'setLocale' | 'dossier'> & { tool: ToolId }
-export function Retrieval({state,retry,locale}:{state:CaseToolsProps['dossierState'];retry:()=>void;locale:Locale}) {
-  const t=translate(locale)
-  return <div data-dossier-state={state} role="status">
-    {state==='pending' && <p className="section">{t('Comprobando fuentes adicionales…','Checking additional sources…','A verificar fontes adicionais…')}</p>}
-    {(state==='error'||state==='partial') && <div className="section fa-load-notice">
-      <span>{state==='error'?t('Expediente incompleto. Solo hay datos locales.','Incomplete record. Local data only.','Registo incompleto. Apenas dados locais.'):
-        t('Falta una fuente complementaria.','Supplementary source unavailable.','Falta uma fonte complementar.')}</span>
-      <button type="button" onClick={retry}>{t('Reintentar','Retry','Repetir')}</button></div>}
-  </div>
+export function Retrieval({ state, retry, locale }: { state: CaseToolsProps['dossierState']; retry: () => void; locale: Locale }) {
+  const t = translate(locale)
+  return (
+    <div data-dossier-state={state} role="status">
+      {state === 'pending' && (
+        <p className="section">
+          {t('Comprobando fuentes adicionales…', 'Checking additional sources…', 'A verificar fontes adicionais…')}
+        </p>
+      )}
+      {(state === 'error' || state === 'partial') && (
+        <div className="section fa-load-notice">
+          <span>
+            {state === 'error'
+              ? t(
+                  'Expediente incompleto. Solo hay datos locales.',
+                  'Incomplete record. Local data only.',
+                  'Registo incompleto. Apenas dados locais.',
+                )
+              : t('Falta una fuente complementaria.', 'Supplementary source unavailable.', 'Falta uma fonte complementar.')}
+          </span>
+          <button type="button" onClick={retry}>
+            {t('Reintentar', 'Retry', 'Repetir')}
+          </button>
+        </div>
+      )}
+    </div>
+  )
 }
 
 export function ToolBody({ tool, ...p }: Bound) {
   const Tool = available.get(tool)!
   const { go, locale, entry } = p
   const key = [tool, entry.year, entry.id].join('/')
-  const setLocale = useCallback((lang: Locale) => go({lang}, true), [go])
-  const base = useMemo(() => ({ entry, steps:p.steps, context:p.context, spectral:p.spectral, analysis:p.analysis,
-    profile:p.profile, hotspots:p.hotspots }), [entry, p.steps, p.context, p.spectral, p.analysis, p.profile, p.hotspots])
-  const {dossier,dossierState,retry} = useDossier(base, tool !== 'twoClocks' && tool !== 'compare')
+  const setLocale = useCallback((lang: Locale) => go({ lang }, true), [go])
+  const base = useMemo(
+    () => ({
+      entry,
+      steps: p.steps,
+      context: p.context,
+      spectral: p.spectral,
+      analysis: p.analysis,
+      profile: p.profile,
+      hotspots: p.hotspots,
+    }),
+    [entry, p.steps, p.context, p.spectral, p.analysis, p.profile, p.hotspots],
+  )
+  const { dossier, dossierState, retry } = useDossier(base, tool !== 'twoClocks' && tool !== 'compare')
   return (
     <div className="fa-tool-body" data-tool={tool} lang={locale}>
       <ToolBoundary key={key} locale={locale}>
-        <Suspense fallback={<p className="section" role="status">{dictionary[locale][2]}</p>}>
-           {dossier && <Retrieval state={dossierState} retry={retry} locale={locale}/>}
+        <Suspense
+          fallback={
+            <p className="section" role="status">
+              {dictionary[locale][2]}
+            </p>
+          }
+        >
+          {dossier && <Retrieval state={dossierState} retry={retry} locale={locale} />}
           <Tool {...p} dossier={dossier} dossierState={dossierState} assetUrl={assetUrl} setLocale={setLocale} />
         </Suspense>
       </ToolBoundary>

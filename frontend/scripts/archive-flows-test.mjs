@@ -53,8 +53,7 @@ const bytes = (p) => {
   return b[0] === 0x1f && b[1] === 0x8b ? gunzipSync(b) : b
 }
 const read = (p) => JSON.parse(bytes(p))
-const short = (v) =>
-  v >= 1e6 ? (v / 1e6).toFixed(v >= 1e7 ? 0 : 1) + 'M' : v >= 1e4 ? Math.round(v / 1e3) + 'k' : v >= 1000 ? (v / 1e3).toFixed(1) + 'k' : String(Math.round(v))
+const formatCount = (v) => v.toLocaleString('en-US')
 
 // Derive all count expectations dynamically from the published expanded manifest.
 const manifest = read('v2/expanded/index.json')
@@ -192,7 +191,7 @@ try {
     assert.equal(await sourceGroup.getByRole('button', { name: 'All 9', exact: true }).getAttribute('aria-pressed'), 'true')
     await page.waitForFunction(
       (want) => document.querySelector('.fa-chip.expanded b')?.textContent === want,
-      short(manifest.positioned),
+      formatCount(manifest.positioned),
     )
     await page.waitForFunction(
       () => window.__atlas.map.queryRenderedFeatures({ layers: ['expanded-cluster', 'expanded-point'] }).length > 0,
@@ -207,7 +206,7 @@ try {
     assert.match(await expChip.innerText(), /· 1\/9/)
     await page.waitForFunction(
       (want) => document.querySelector('.fa-chip.expanded b')?.textContent === want,
-      short(bySource.cems.positioned),
+      formatCount(bySource.cems.positioned),
     )
 
     await sourceGroup.getByRole('button', { name: 'NBAC', exact: true }).click()
@@ -215,7 +214,7 @@ try {
     assert.match(await expChip.innerText(), /· 2\/9/)
     await page.waitForFunction(
       (want) => document.querySelector('.fa-chip.expanded b')?.textContent === want,
-      short(bySource.cems.positioned + bySource.nbac.positioned),
+      formatCount(bySource.cems.positioned + bySource.nbac.positioned),
     )
 
     // Country & minimum area filters on CEMS
@@ -246,7 +245,7 @@ try {
     await page.waitForFunction(() => !new URLSearchParams(location.search).has('sources'))
     await page.waitForFunction(
       (want) => document.querySelector('.fa-chip.expanded b')?.textContent === want,
-      short(manifest.positioned),
+      formatCount(manifest.positioned),
     )
 
     // Turn Regional archives OFF -> pills disappear & expanded features clear -> turn ON again
@@ -284,7 +283,7 @@ try {
     await mapReady(page)
     await page.waitForFunction(
       (want) => document.querySelector('.fa-chip.expanded b')?.textContent === want,
-      short(bySource.nbac.positioned),
+      formatCount(bySource.nbac.positioned),
     )
     const fetchedBins = reqs.filter((r) => r.includes('v2/expanded/points/'))
     assert.deepEqual(fetchedBins, ['atlas/v2/expanded/points/nbac.bin'], 'single-source URL must fetch only that source binary')
@@ -584,7 +583,7 @@ try {
     await sourceGroup.waitFor()
     await page.waitForFunction(
       (want) => document.querySelector('.fa-chip.expanded b')?.textContent === want,
-      short(manifest.positioned),
+      formatCount(manifest.positioned),
     )
     await checkNoOverflow(page, 'mobile-expanded-all9')
 
@@ -592,7 +591,7 @@ try {
     await page.waitForURL(/sources=nbac(?:&|$)/)
     await page.waitForFunction(
       (want) => document.querySelector('.fa-chip.expanded b')?.textContent === want,
-      short(bySource.nbac.positioned),
+      formatCount(bySource.nbac.positioned),
     )
 
     // Collapse sheet -> mobile search by alias (2014070010604 -> Borba) -> auto-opens sheet with Selected card -> Open in 3D -> Back

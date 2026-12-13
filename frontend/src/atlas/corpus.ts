@@ -58,7 +58,7 @@ export interface Totals {
 }
 export type Request =
   | { type: 'init'; id: number; base?: string }
-  | { type: 'load'; id: number; name: 'research' | 'effis' | 'spain' | 'world' | 'expanded'; year?: number; sources?: string[] }
+  | { type: 'load'; id: number; name: 'research' | 'hourly' | 'effis' | 'spain' | 'world' | 'expanded'; year?: number; sources?: string[] }
   | { type: 'filter'; id: number; filter: CorpusFilter }
   | { type: 'view'; id: number; bbox: [number, number, number, number]; zoom: number; layers: LayerId[]; limit: number }
   | { type: 'expand'; id: number; layer: LayerId; cluster: number }
@@ -171,7 +171,7 @@ function record(key: string, year?: number) {
 let applyingFilter: Promise<unknown> | undefined
 export const corpus = {
   init,
-  load: (name: 'effis' | 'spain' | 'world' | 'expanded', year?: number, sources?: string[]) => {
+  load: (name: 'hourly' | 'effis' | 'spain' | 'world' | 'expanded', year?: number, sources?: string[]) => {
     if (name === 'world') selectYear(year)
     return ask<Totals>({ type: 'load', name, year, sources })
   },

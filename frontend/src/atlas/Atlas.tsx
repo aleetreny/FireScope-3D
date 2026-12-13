@@ -4,11 +4,12 @@ import { Icon, Logo } from '../components/Icon'
 import { useLayout } from '../lib/layout'
 import { useDismiss } from '../lib/ui'
 import { corpus, type LayerId, type ListRow } from './corpus'
-import { country, haShort, range, type Box, type Entry } from './data'
+import { country, range, type Box, type Entry } from './data'
 import { Engine, orthoStore, type Status } from './map/engine'
 import { ATTRIBUTION, PNOA_CREDIT, PNOA_LINK, type Base } from './map/style'
 import { evidenceMask } from './evidence'
-import { translate } from '../i18n/field'
+import type {Locale} from '../contracts/atlasV2'
+import { translate, hectares } from '../i18n/field'
 import World, { parseLayers, type Pick } from './World'
 import './atlas.css'
 
@@ -47,13 +48,12 @@ function migrate(raw: URLSearchParams) {
   for (const k of ['cell', 'bin', 'with', 'sort', 'against'].filter((k) => k !== 'against' || !q.has('case'))) q.delete(k)
   return { q, hint }
 }
-function camera(q: URLSearchParams) {
+function camera(q: URLSearchParams, host:HTMLElement) {
   const at = (q.get('at') ?? '').split(',').map(Number)
   if (at.length >= 3 && at.every(Number.isFinite)) return { center: [at[0], at[1]] as [number, number], zoom: at[2], bearing: at[3] ?? 0, pitch: at[4] ?? 0 }
   // the whole globe, as large as the free part of the screen allows
-  const h = innerHeight - 48,
-    w = innerWidth < 700 ? innerWidth * 1.1 : innerWidth - 380
-  const zoom = Math.min(2.4, Math.max(0.8, Math.log2((Math.min(h * 0.8, w * 0.92) * Math.PI) / 512)))
+  const {clientHeight:h,clientWidth:w}=host
+  const zoom = Math.min(2.4, Math.max(0, Math.log2((Math.min(h * 0.87, w * 0.91) * Math.PI) / 512)))
   return { center: [2, 32] as [number, number], zoom, bearing: 0, pitch: 0 }
 }
 
@@ -123,7 +123,7 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
   useEffect(() => {
     const restore=resume.current?.id===caseId ? resume.current.camera : undefined
     resume.current=undefined
-    const e = new Engine(host.current!, base, restore ?? camera(q), !!caseId)
+    const e = new Engine(host.current!, base, restore ?? camera(q,host.current!), !!caseId)
     if(restore && caseId)e.restoredCase=caseId
     const onLoss=()=>{
       e.retiring=true
@@ -257,6 +257,12 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
   const lang = q.get('lang')
   const locale = lang === 'es' || lang === 'pt' ? lang : 'en'
   const t = translate(locale)
+  useEffect(() => {
+    const root=document.documentElement
+    const previous=root.lang
+    root.lang=locale
+    return ()=>{root.lang=previous}
+  }, [locale])
   const [copied, copy] = useState('')
   const share = async () => {
     try {
@@ -274,7 +280,7 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
   const separateClock = inCase && q.get('tool') === 'twoClocks'
   useEffect(()=>{
     if (engine && !unlocated) engine.map.resize()
-  },[engine,unlocated])
+  },[engine,unlocated,inCase,layout])
   return (
     <div className={'fa ' + layout + (inCase ? ' in-case' : ' in-world')}>
       <header className="topbar fa-top">
@@ -304,6 +310,9 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
             scope={evidenceMask(q) ? parseLayers(q, phone).join(',') : undefined} />
         )}
         <div className="tb-right">
+        {!entry&&<select className="plate-lang" aria-label={t('Idioma','Language','Idioma')} value={locale} onChange={e=>go({lang:e.target.value},true)}>
+         <option value="en">EN</option><option value="es">ES</option><option value="pt">PT</option>
+        </select>}
           {entry && !phone && !unlocated && !separateClock && (
             <button className="tb-menu fa-feature" onClick={() => go({tool: 'vision'}, true)} title={t('Analiza tu vídeo en este dispositivo, sin subirlo','Analyze your own footage here, without uploading it','Analise o vídeo neste dispositivo, sem o enviar')}>
               <Icon name="video" />
@@ -330,7 +339,7 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
             </div>}
             {!ready && (
               <div className="fa-boot" role="status">
-                {bootFailed ? <>Atlas data unavailable. <button className="btn-ghost" onClick={() => location.reload()}>Retry</button></> : <><span className="fa-spin" /> Loading the atlas…</>}
+                {bootFailed ? <>{t('Datos no disponibles.','Atlas data unavailable.','Dados indisponíveis.')} <button className="btn-ghost" onClick={() => location.reload()}>{t('Reintentar','Retry','Tentar novamente')}</button></> : <><span className="fa-spin" /> {t('Cargando el atlas…','Loading the atlas…','A carregar o atlas…')}</>}
               </div>
             )}
             {status && (status.imagery === 'fallback' || status.vector === 'fallback' || status.terrain === 'off' || status.terrainDetail) && (
@@ -347,8 +356,8 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
                  {separateClock ? <Credits phone={phone} /> : <CaseView slot="stage" retry={retryRecord} engine={engine} q={q} />}
               </Suspense>
             )}
-            {engine && !inCase && <MapControls engine={engine} base={base} setBase={setBase} />}
-            {!inCase && <Credits phone={phone} />}
+            {engine && !inCase && <MapControls locale={locale} engine={engine} base={base} setBase={setBase} />}
+            {!inCase && phone && <Credits phone={phone} />}
           </div>
           {inCase && !unlocated && !separateClock && engine && (
             <Suspense fallback={<div className="fa-bottom-load" />}>
@@ -371,7 +380,8 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
   )
 }
 
-function MapControls({ engine, base, setBase }: { engine: Engine; base: Base; setBase: (b: Base) => void }) {
+function MapControls({ engine, base, setBase,locale }: {locale:Locale; engine: Engine; base: Base; setBase: (b: Base) => void }) {
+  const t=translate(locale)
   const [bearing, setBearing] = useState(0)
   const [pitch, setPitch] = useState(0)
   useEffect(() => {
@@ -388,28 +398,28 @@ function MapControls({ engine, base, setBase }: { engine: Engine; base: Base; se
   }, [engine])
   return (
     <div className="mapctl fa-ctl">
-      <div className="ctlgrp" role="group" aria-label="Basemap">
+      <div className="ctlgrp" role="group" aria-label={t('Mapa base','Basemap','Mapa base')}>
         <button className={base === 'satellite' ? 'on' : ''} aria-pressed={base === 'satellite'} onClick={() => setBase('satellite')}>
-          Satellite
+          {t('Satélite','Satellite','Satélite')}
         </button>
         <button className={base === 'map' ? 'on' : ''} aria-pressed={base === 'map'} onClick={() => setBase('map')}>
-          Map
+          {t('Mapa','Map','Mapa')}
         </button>
       </div>
       <div className="ctlgrp">
-        <button aria-pressed={pitch > 10} className={pitch > 10 ? 'on' : ''} onClick={() => engine.map.easeTo({ pitch: pitch > 10 ? 0 : 58, duration: 900 })} title="Tilt the view">
+        <button aria-pressed={pitch > 10} className={pitch > 10 ? 'on' : ''} onClick={() => engine.map.easeTo({ pitch: pitch > 10 ? 0 : 58, duration: 900 })} title={t('Inclinar el mapa','Tilt the view','Inclinar o mapa')}>
           3D
         </button>
       </div>
       <div className="ctlgrp">
-        <button onClick={() => engine.zoomBy(-1)} aria-label="Zoom out">
+        <button onClick={() => engine.zoomBy(-1)} aria-label={t('Alejar','Zoom out','Afastar')}>
           −
         </button>
-        <button onClick={() => engine.zoomBy(1)} aria-label="Zoom in">
+        <button onClick={() => engine.zoomBy(1)} aria-label={t('Acercar','Zoom in','Aproximar')}>
           +
         </button>
       </div>
-      <button className="fa-north" onClick={() => engine.resetNorth()} aria-label="Reset north" title="Reset north" style={{ opacity: Math.abs(bearing) > 0.5 ? 1 : 0.7 }}>
+      <button className="fa-north" onClick={() => engine.resetNorth()} aria-label={t('Orientar al norte','Reset north','Orientar a norte')} title={t('Orientar al norte','Reset north','Orientar a norte')} style={{ opacity: Math.abs(bearing) > 0.5 ? 1 : 0.7 }}>
         <svg width="30" height="30" viewBox="0 0 36 36" style={{ transform: `rotate(${-bearing}deg)` }}>
           <path d="M18 7l4.5 14L18 18l-4.5 3z" fill="#fff" />
           <path d="M18 7v11l-4.5 3z" fill="#d8d2c8" />
@@ -478,7 +488,8 @@ export function Credits({ phone, extra }: { phone: boolean; extra?: string[] }) 
 const TRY = ['Larouco', 'Pinhão', 'Monchique', 'EMSR656']
 function Search({ go, open, phone, scope, lang }: { go: Go; open: (p: Pick) => void; phone: boolean; scope?: string; lang: string | null }) {
   const scoped = scope !== undefined
-  const t = translate(lang === 'pt' || lang === 'es' ? lang : 'en')
+  const locale=lang==='pt'||lang==='es'?lang:'en'
+  const t=translate(locale)
   const hint = t('Búsqueda limitada a las capas y filtros activos.', 'Searching active layers and filters.', 'Pesquisa nas camadas e filtros ativos.')
   const [revision, refresh] = useState(0)
   useEffect(() => {
@@ -527,7 +538,7 @@ function Search({ go, open, phone, scope, lang }: { go: Go; open: (p: Pick) => v
   }
   if (!expanded)
     return (
-      <button className="tb-menu" aria-label="Search fires" onClick={() => expand(true)}>
+      <button className="tb-menu" aria-label={t('Buscar incendios','Search fires','Pesquisar incêndios')} onClick={() => expand(true)}>
         <Icon name="search" />
       </button>
     )
@@ -536,8 +547,8 @@ function Search({ go, open, phone, scope, lang }: { go: Go; open: (p: Pick) => v
       <Icon name="search" />
       <input
         type="search"
-        aria-label="Search fires, places or IDs"
-        placeholder="Search a fire, place, province or ID"
+        aria-label={t('Buscar incendios, lugares o códigos','Search fires, places or IDs','Pesquisar incêndios, lugares ou códigos')}
+        placeholder={t('Busca un incendio, municipio, provincia o código','Search a fire, place, province or ID','Pesquise um incêndio, local, distrito ou código')}
         value={text}
         autoFocus={phone}
         onFocus={() => show(true)}
@@ -580,21 +591,21 @@ function Search({ go, open, phone, scope, lang }: { go: Go; open: (p: Pick) => v
         </div>
       )}
       {shown && text.trim().length >= 2 && (
-        <div className="fa-hits" role="listbox" aria-label="Search results">
+        <div className="fa-hits" role="listbox" aria-label={t('Resultados de búsqueda','Search results','Resultados da pesquisa')}>
           {scoped && <p>{hint}</p>}
           {pending && <p role="status">{t('Buscando…', 'Searching…', 'A pesquisar…')}</p>}
-          {!pending && !hits.length && <p>{scoped ? t('Sin resultados con estos filtros.', 'No match with these filters.', 'Sem resultados com estes filtros.') : 'No match in the loaded registers yet.'}</p>}
+          {!pending && !hits.length && <p>{scoped ? t('Sin resultados con estos filtros.', 'No match with these filters.', 'Sem resultados com estes filtros.') : t('Sin coincidencias en los archivos cargados.','No match in the loaded registers yet.','Sem resultados nos arquivos carregados.')}</p>}
           {!pending && hits.map((r, i) => (
             <button key={r.layer + ':' + r.id} role="option" aria-selected={i === active} className={'fa-hit ' + r.layer} onMouseEnter={() => setActive(i)} onClick={() => choose(r)}>
               <i className="fa-dot" />
               <span>
                 <b>{r.name}</b>
                 <small>
-                  {recordLabel(r,lang==='pt'||lang==='es'?lang:'en',true)} · {r.incident ? '' : r.collection === 'world' ? 'GlobFire · ' : r.source ? r.source.split(' · ')[0] + ' · ' : ''}{r.country ? country(r.country) + ' · ' : ''}
-                  {r.start.slice(0, 4) || 'Undated'}
+                  {recordLabel(r,locale,true)} · {r.incident ? '' : r.collection === 'world' ? 'GlobFire · ' : r.source ? r.source.split(' · ')[0] + ' · ' : ''}{r.country ? country(r.country,locale) + ' · ' : ''}
+                  {r.start.slice(0, 4) || t('Sin fecha','Undated','Sem data')}
                 </small>
               </span>
-              <em>{r.ha ? haShort(r.ha) : ''}</em>
+              <em>{r.ha ? hectares(r.ha,locale) : ''}</em>
             </button>
           ))}
         </div>

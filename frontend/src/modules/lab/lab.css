@@ -7,8 +7,8 @@
   max-width: 430px;
   margin: 0 auto;
   padding: 16px clamp(12px, 3vw, 18px) 24px;
-  background: var(--panel, #f3f0ea);
-  color: var(--ink, #26231f);
+  background: var(--panel, var(--panel));
+  color: var(--ink, var(--ink));
   font: 13px/1.45 'Inter Variable', system-ui, sans-serif;
   font-variant-numeric: tabular-nums;
   overflow-wrap: anywhere;
@@ -19,15 +19,15 @@
 .prediction-lab button { background: transparent; border: none; color: #973419; font-weight: 650; padding: 0; }
 .prediction-lab h2 { font-size: 19px; line-height: 1.2; letter-spacing: -.025em; margin: 0; text-wrap: balance; }
 .prediction-lab h3 { font-size: 15px; line-height: 1.3; margin: 0 0 8px; letter-spacing: -.014em; }
-.prediction-lab p { margin: 8px 0 12px; color: var(--ink-2, #4a453e); }
+.prediction-lab p { margin: 8px 0 12px; color: var(--ink-2, var(--ink-2)); }
 .prediction-lab .pl-warning, .prediction-lab .pl-abstain { color: #903616; font-weight: 550; }
 .prediction-lab section { margin: 16px 0; padding-top: 14px; border-top: 1px solid var(--edge); }
-.prediction-lab .pl-switch { display: flex; background: var(--panel-2, #ebe6de); border-radius: 7px; padding: 3px; margin: 12px 0; }
-.prediction-lab .pl-switch button { flex: 1; border-radius: 5px; color: inherit; min-height: 36px; }
-.prediction-lab .pl-switch button[aria-pressed=true] { color: var(--card, #f7f5f1); background: var(--ink, #26231f); }
+.prediction-lab .pl-switch { display: flex; background: var(--panel-2, #ebe6de); padding: 3px; margin: 12px 0; }
+.prediction-lab .pl-switch button { flex: 1; color: inherit; min-height: 36px; }
+.prediction-lab .pl-switch button[aria-pressed=true] { color: var(--card, var(--card)); background: var(--ink, var(--ink)); }
 .prediction-lab .pl-selects { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; }
 .prediction-lab label { font-size: 12px; font-weight: 550; }
-.prediction-lab select { box-sizing: border-box; display: block; width: 100%; border: 1px solid #b3ab9f; background: var(--card, #f7f5f1); color: inherit; font-size: 13px; padding: 6px; border-radius: 5px; min-height: 38px; margin-top: 4px; text-overflow: ellipsis; }
+.prediction-lab select { box-sizing: border-box; display: block; width: 100%; border: 1px solid #b3ab9f; background: var(--card, var(--card)); color: inherit; font-size: 13px; padding: 6px; min-height: 38px; margin-top: 4px; text-overflow: ellipsis; }
 .prediction-lab figure { margin: 14px 0 6px; }
 .prediction-lab svg { background: #e3ddd2; display: block; width: 100%; height: auto; margin-bottom: 4px; }
 .prediction-lab .pl-grids { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 9px; text-align: center; font-weight: 600; font-size: 12px; }
@@ -54,7 +54,7 @@
 .prediction-lab td small { display: block; color: #62584b; font-size: 11px; margin-top: 2px; }
 .prediction-lab .pl-selected { background: #d6e6df; }
 .prediction-lab .pl-meter { height: 8px; background: #dcd4c7; position: relative; margin: 10px 0; }
-.prediction-lab .pl-meter::after { content: '80%'; position: absolute; left: 80%; bottom: -2px; border-left: 2px solid #26231f; height: 13px; font-size: 0; }
+.prediction-lab .pl-meter::after { content: '80%'; position: absolute; left: 80%; bottom: -2px; border-left: 1px solid var(--line); height: 13px; font-size: 0; }
 .prediction-lab .pl-meter i { display: block; height: 100%; background: var(--teal); }
 .prediction-lab .pl-region { display: grid; grid-template-columns: 33% 1fr; align-items: center; gap: 12px; }
 .prediction-lab a { display: block; padding: 10px 0; color: #973419; text-underline-offset: 3px; }

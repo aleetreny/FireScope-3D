@@ -307,11 +307,11 @@ export function AirOpsLog() {
       <div className="events-h"><span>Air Ops Log <span className="badge" style={{ marginLeft: 4 }}>{drops.length}</span></span><span className="sim-tag">SIM</span></div>
       <div className="scroll">
         {drops.map((d, i) => (
-          <div key={i} className="ev" onClick={() => { set({ selectedUnitId: d.unitId, follow: null, playing: false }); setTime(d.t); }}>
+          <button type="button" key={i} className="ev" onClick={() => { set({ selectedUnitId: d.unitId, follow: null, playing: false }); setTime(d.t); }}>
             <span style={{ width: 9, height: 9, borderRadius: 2, background: d.kind === 'retardant' ? '#c0392b' : '#3b82f6', display: 'inline-block' }} />
             <span className="ev-title">{d.unitId} · {d.gal.toLocaleString()} gal {d.kind}</span>
             <span className="t">{fmtWhen(d.t)}</span>
-          </div>
+          </button>
         ))}
         {!drops.length && <div className="muted" style={{ padding: 10, fontSize: 12 }}>No drops yet at this time.</div>}
       </div>
@@ -329,11 +329,11 @@ export function KeyEvents() {
       </div>
       <div className="scroll">
         {list.map((e) => (
-          <div key={e.event_id} className={'ev' + (e.event_id === selectedEventId ? ' sel' : '') + (Date.parse(e.timestamp) > time ? ' future' : '')} onClick={() => selectEvent(e.event_id)} title={e.description}>
+          <button type="button" key={e.event_id} className={'ev' + (e.event_id === selectedEventId ? ' sel' : '') + (Date.parse(e.timestamp) > time ? ' future' : '')} onClick={() => selectEvent(e.event_id)} title={e.description}>
             {eventIcon(e.event_type, e.severity)}
             <span className="ev-title">{e.title}</span>
             <span className="t">{fmtWhen(Date.parse(e.timestamp))}</span>
-          </div>
+          </button>
         ))}
         {!list.length && <div className="muted" style={{ padding: 10, fontSize: 12 }}>No events yet.</div>}
       </div>

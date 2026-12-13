@@ -270,7 +270,7 @@ export function perimeterKm(rings: Point[][]) {
       const [x0, y0] = r[i - 1],
         [x1, y1] = r[i]
       const cos = Math.cos((((y0 + y1) / 2) * Math.PI) / 180)
-      m += Math.hypot((x1 - x0) * cos, y1 - y0) * 111.195
+      m += Math.hypot((((x1 - x0 + 540) % 360) - 180) * cos, y1 - y0) * 111.195
     }
   return m
 }

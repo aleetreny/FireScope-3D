@@ -519,7 +519,7 @@ function readStudies() {
 }
 const loaded = new Set<string>()
 const loading = new Map<string, Promise<void>>()
-function load(name: 'research' | 'effis' | 'spain' | 'world' | 'expanded', year?: number, sources?: string[]): Promise<void> {
+function load(name: 'research' | 'hourly' | 'effis' | 'spain' | 'world' | 'expanded', year?: number, sources?: string[]): Promise<void> {
   if (name === 'expanded') {
     const wanted = sources?.length ? [...new Set(sources)].sort() : []
     const key = 'expanded:' + (wanted.length ? wanted.join(',') : 'all')
@@ -558,9 +558,11 @@ function load(name: 'research' | 'effis' | 'spain' | 'world' | 'expanded', year?
     const task = (async () => {
       post({ type: 'progress', name, year, state: 'loading' })
       if (name === 'research') {
-        const [rows, hourly] = await Promise.all([readStudies(), gofer().catch(() => [])])
-        researchRows = rows
-        goferRows = hourly.map(goferEntry)
+        researchRows = await readStudies()
+        rebuildReplays()
+      }
+      if (name === 'hourly') {
+        goferRows = (await gofer()).map(goferEntry)
         rebuildReplays()
       }
       if (name === 'effis') {
@@ -574,7 +576,7 @@ function load(name: 'research' | 'effis' | 'spain' | 'world' | 'expanded', year?
       }
       // EFFIS rows in the Spanish register duplicate the EFFIS points: they stay reachable by ID only.
       if (name === 'spain') spainMap()
-      rebuildScars()
+      if(name!=='hourly')rebuildScars()
       loaded.add(key)
       post({ type: 'progress', name, year, state: 'ready', hist: histogram(), totals: totals() })
     })()
@@ -804,6 +806,8 @@ self.onmessage = async (ev: MessageEvent<Request & { base?: string }>) => {
       expandedStore.setBase(m.base, new URL(site + 'corrections/', self.location.href).href)
     }
     if (m.type === 'init') {
+      // A stalled optional provider must not block the other archives.
+      void load('hourly').catch(()=>{}) // load reports failure via progress
       await load('research')
       post({ type: 'reply', id: m.id, value: true })
     } else if (m.type === 'load') {

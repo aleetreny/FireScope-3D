@@ -177,7 +177,7 @@ const carolina = (() => {
 })()
 assert.equal(shapes25.toString('latin1', 0, 4), 'FLA1')
 assert.equal(shapes25.readUInt32LE(4), points25.length / 16, 'perimeters follow the point register')
-const short = (v) => (v >= 1e6 ? (v / 1e6).toFixed(v >= 1e7 ? 0 : 1) + 'M' : v >= 1e4 ? Math.round(v / 1e3) + 'k' : v >= 1000 ? (v / 1e3).toFixed(1) + 'k' : String(v))
+const formatCount = (v) => v.toLocaleString('en-US')
 
 section('launching Chrome' + (offlineRun ? ' · external services blocked' : ''))
 const browser = await chromium.launch({
@@ -291,10 +291,10 @@ try {
   await mapReady(page)
   const chip = (id) => page.locator('.fa-chip.' + id + ' b')
   await page.waitForFunction((n) => document.querySelector('.fa-chip.replay b')?.textContent === String(n), replays)
-  await page.waitForFunction((n) => document.querySelector('.fa-chip.event b')?.textContent === n, short(points25.length / 16))
+  await page.waitForFunction((n) => document.querySelector('.fa-chip.event b')?.textContent === n, formatCount(points25.length / 16))
   // burn scars count the research outlines first, then EFFIS and Spain once the worker has loaded them
-  await page.waitForFunction(() => /^\d+(\.\d)?k$/.test(document.querySelector('.fa-chip.scar b')?.textContent ?? ''))
-  assert.match(await chip('scar').innerText(), /^\d+(\.\d)?k$/)
+  await page.waitForFunction(() => /^\d{3},\d{3}$/.test(document.querySelector('.fa-chip.scar b')?.textContent ?? ''))
+  assert.match(await chip('scar').innerText(), /^\d{3},\d{3}$/)
   assert.ok((await page.locator('.fa-row').count()) >= 10, 'the list shows records in view')
   const research = page.locator('.fa-bench a')
   assert.deepEqual(await research.evaluateAll(links => links.map(link => new URL(link.href).searchParams.get('tool')).sort()),

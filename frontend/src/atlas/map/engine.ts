@@ -593,11 +593,22 @@ export class Engine {
   private addSelectionLayers() {
     const map = this.map
     map.addSource('sel', { type: 'geojson', data: empty })
-    map.addLayer({ id: 'sel-fill', type: 'fill', source: 'sel', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#ff6a2b', 'fill-opacity': 0.42 } })
-    map.addLayer({ id: 'sel-glow', type: 'line', source: 'sel', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'line-color': '#ff7b2c', 'line-width': 7, 'line-blur': 6, 'line-opacity': 0.8 } })
+    map.addLayer({ id: 'sel-fill', type: 'fill', source: 'sel', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#ff6a2b', 'fill-opacity': 0.22 } })
     map.addLayer({ id: 'sel-line', type: 'line', source: 'sel', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'line-color': '#ffe3b0', 'line-width': 1.6 } })
-    map.addLayer({ id: 'sel-point', type: 'circle', source: 'sel', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 7, 'circle-color': '#24201b', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2.4, 'circle-pitch-alignment': 'viewport' } })
-    map.addLayer({ id: 'sel-center', type: 'circle', source: 'sel', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 4, 'circle-color': '#ffb05e', 'circle-pitch-alignment': 'viewport' } })
+    const symbol=document.createElement('canvas')
+    symbol.width=symbol.height=40
+    const ink=symbol.getContext('2d')!
+    ink.strokeStyle='#26231f'
+    ink.lineWidth=8
+    ink.strokeRect(4,4,32,32)
+    ink.strokeStyle='#fff'
+    ink.lineWidth=4
+    ink.strokeRect(4,4,32,32)
+    ink.fillStyle='#ffb05e'
+    ink.fillRect(16,16,8,8)
+    map.addImage('selected-record',ink.getImageData(0,0,40,40),{pixelRatio:2})
+    map.addLayer({id:'sel-point',type:'symbol',source:'sel',filter:['==',['geometry-type'],'Point'],
+      layout:{'icon-image':'selected-record','icon-allow-overlap':true,'icon-ignore-placement':true}})
   }
   select(rings: Point[][] | null, at?: [number, number]) {
     const features: GeoJSON.Feature[] = []

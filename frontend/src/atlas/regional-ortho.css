@@ -7,20 +7,20 @@
 }
 .fa-rortho-meta .tag {
   font-size: 9.5px; font-weight: 650; letter-spacing: .04em; text-transform: uppercase;
-  padding: 0 5px; border-radius: 4px; background: var(--chip); color: var(--ink-2);
+  padding: 0 5px; background: var(--chip); color: var(--ink-2);
 }
 .fa-rortho-meta a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); }
 .fa-rortho-meta a:hover { color: var(--ink-2); }
-.fa-rortho-meta .st { margin-left: auto; color: var(--muted-2, var(--muted)); font-variant-numeric: tabular-nums; }
-.fa-rortho-meta.bad .st { color: var(--red); }
-.fa-rortho .layer.off + .fa-rortho-meta { opacity: .7; }
+.fa-rortho-meta .st { margin-left: auto; color: var(--muted); font-variant-numeric: tabular-nums; }
+.fa-rortho-meta.bad .st { color: #973419; }
+
 
 /* credit chip: inside the map container, above the attribution line and clear of the PNOA credit */
 .fa-rortho-credit {
   position: absolute; left: 10px; bottom: 26px; z-index: 3;
   max-width: calc(100% - 20px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
   font-size: 10.5px; line-height: 1; color: #fff; text-decoration: none;
-  background: rgba(38, 34, 30, .62); border-radius: 8px; padding: 4px 8px;
+  background: rgba(38, 34, 30, .62); padding: 4px 8px;
   pointer-events: auto;
 }
 .fa-rortho-credit:hover { background: rgba(38, 34, 30, .8); text-decoration: underline; }
@@ -34,7 +34,7 @@
 /* Inside the map so the status is also visible with the layer panel closed. */
 .fa-rortho-status {
   position: absolute; top: 58px; left: 12px; z-index: 3;
-  pointer-events: none; padding: 5px 9px; border-radius: 7px;
+  pointer-events: none; padding: 5px 9px;
   font-size: 11px; line-height: 1.3; color: #fff; background: rgba(38, 34, 30, .86);
 }
 .fa-rortho-status[data-status=loading], .fa-rortho-status[data-status=refining] {
@@ -45,8 +45,6 @@
   .fa-rortho-status { top: 89px; left: 10px; font-size: 10px; }
 }
 
-/* The scene and illustration occupy two more lines under the date. */
-.fa.phone .fa-stage:has(.fa-scene-date, .fa-fx-note) .fa-rortho-status {top:148px;}
 .fa-rortho-status button, .fa-offline button {
   pointer-events: auto; font: inherit; color: inherit; text-decoration: underline;
   border: 0; padding: 2px 4px; margin-left: 4px; background: none; cursor: pointer;

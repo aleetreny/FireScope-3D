@@ -3,7 +3,7 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 export interface Pt { x: number; y: number | null }
 
 /** Small area/line chart in the reference's style: solid to the cursor, faded after it. */
-export function MiniChart({ pts, cursor, color, kind = 'area', xTicks, yTicks, cursorY, fill, zero = true, bands = [], marks = [], label, pts2, color2 = '#8b5cf6', domain }: {
+export function MiniChart({ pts, cursor, color, kind = 'area', xTicks, yTicks, cursorY, fill, zero = true, bands = [], marks = [], label, pts2, color2 = '#926129', domain }: {
   zero?: boolean; pts: Pt[]; cursor?: number | null; color: string; kind?: 'area' | 'line'; xTicks: { x: number; label: string }[]; yTicks?: number[]; cursorY?: number | null; fill?: string;
   /** shaded x ranges drawn behind the series */ bands?: { x0: number; x1: number; color: string }[];
   /** labelled point markers on the x axis (e.g. the drone position) */ marks?: { x: number; label: string; color: string }[];

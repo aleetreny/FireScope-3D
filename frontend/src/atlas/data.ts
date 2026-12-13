@@ -310,16 +310,17 @@ export interface GoferStep {
   departed?: number
 }
 let goferIndex: Promise<GoferRecord[]> | undefined
-/** The California reconstructions, or none when the companion product is not published; transient failures are not cached. */
+// The pinned edition contains this index. Never turn an HTTP or decode failure
+// into a permanent empty catalogue, even if the response is a 404.
 export function gofer(): Promise<GoferRecord[]> {
   if (!goferIndex) {
-    const p = optionalStatus<{ records?: GoferRecord[] }>('lab/gofer/index.json').then(({ value, transient }) => {
-      if (transient && goferIndex === p) goferIndex = undefined
-      return Array.isArray(value?.records)
-        ? value.records.filter((r) => r && r.id && Array.isArray(r.bbox) && r.width > 0 && r.steps > 1)
-        : []
+    const job = json<{records:GoferRecord[]}>('lab/gofer/index.json').then(({records})=>{
+      if (!Array.isArray(records)||!records.length||!records.every(r=>r?.id && Array.isArray(r.bbox) && r.bbox.length===4 && r.width>0 && r.steps>1))
+        throw new Error('Invalid GOFER index')
+      return records
     })
-    goferIndex = p
+    goferIndex=job
+    job.catch(()=>{if(goferIndex===job)goferIndex=undefined})
   }
   return goferIndex
 }
@@ -415,10 +416,13 @@ export function when(s: string, locale = 'en') {
   })
   return s.includes('T') ? day + ' · ' + new Date(s).toISOString().slice(11, 16) + ' UTC' : day
 }
-export const range = (r: Entry, locale = 'en') =>
-  !r.end || r.start.slice(0, 10) === r.end.slice(0, 10)
-    ? when(r.start.slice(0, 10), locale)
-    : when(r.start.slice(0, 10), locale) + ' – ' + when(r.end.slice(0, 10), locale)
+export function range(r: Pick<Entry,'start'|'end'>,locale='en'){
+ const start=r.start.slice(0,10),end=r.end?.slice(0,10)
+ if(!end||start===end)return when(start,locale)
+ if(start.length===10&&end.length===10&&start.slice(0,7)===end.slice(0,7)&&Number.isFinite(Date.parse(start))&&Number.isFinite(Date.parse(end)))
+   return Number(start.slice(-2))+'–'+when(end,locale)
+ return when(start,locale)+' – '+when(end,locale)
+}
 export const year = (r: Entry) => Number(r.start.slice(0, 4))
 
 export const folders = { europe: 'euro-atlas/', spain: 'spain-atlas/', world: 'global-atlas/' }
