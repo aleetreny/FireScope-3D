@@ -88,6 +88,17 @@ def log():
 def run(label, *cmd, cwd=root, **params):
     start = time.monotonic()
     print("checking", label, flush=True)
+    # Only Chrome scripts using top-level await. Node test runners manage their
+    # own deferred callbacks and must control process lifetime themselves.
+    if cmd[0] == "node" and (
+        (
+            Path(cmd[1]).parent.name == "qa"
+            and label not in {"anchors", "cache", "parity", "global-edition"}
+        )
+        or label in {"field", "archive-flows-test"}
+        or label.startswith(("provider", "transport"))
+    ):
+        cmd = ("node", fe / "scripts/qa/chrome-run.mjs", *cmd[1:])
     path = logs / (label + ".log")
     with path.open("w") as stream:
         job = subprocess.run(
@@ -234,9 +245,10 @@ def main():
         # Finish the disk-intensive checks before timing the interactive flows.
         with ThreadPoolExecutor(max_workers=1) as pool:
             data_pass = pool.submit(check_edition)
+            unit_pass = pool.submit(units)
             screen()
             data_pass.result()
-        units()
+            unit_pass.result()
         journeys()
     if profile == "edition":
         check_edition()
@@ -249,6 +261,7 @@ def main():
         journeys()
     if profile == "live":
         orthos(True)
+        qa("specialist-live")
     results["complete"] = True
     log()
 

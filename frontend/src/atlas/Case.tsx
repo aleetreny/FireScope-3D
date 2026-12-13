@@ -1000,7 +1000,7 @@ function Legend({ data, locale }: { data: Data; locale: Locale }) {
   const fx = useCase(s => s.layers.fx.on && !s.photo)
   if (!data.steps.length) return null
   return (
-    <div className="fa-legend" aria-label={t('Leyenda','Legend','Legenda')}>
+    <div className="fa-legend" role="group" aria-label={t('Leyenda','Legend','Legenda')}>
       {fx ? (
         <>
           <div className="fa-fx-note fa-legend-h" role="note" title={FX_NOTE(data)}>
@@ -1934,7 +1934,7 @@ function saveJson(name: string, value: unknown) {
 
 function FirmsTable({ rows, label }: { rows: EffisProfile['firms'] & object; label: string }) {
   return (
-    <div className="fa-table" tabIndex={0} aria-label={label}>
+    <div className="fa-table" role="region" tabIndex={0} aria-label={label}>
       <table>
         <thead>
           <tr>

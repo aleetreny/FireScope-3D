@@ -72,6 +72,7 @@ try {
     else await page.goto(site + href)
     await audit(id, null, '.fa-tool-body[data-tool=' + id + '] > :not([role=status]):visible', '--panel', '.fa-tool-bar')
   }
+  await audit('unlocated', link('1999_AZ-PHD-Y760_SHIRTTAIL'), '.fd-unlocated .fd[data-rich=true]', '--panel', '.fa-top')
   await audit('methods', 'methods.html', '.mh', '--bg', 'body')
   await audit('larouco', '?incident=larouco-2025-08&t=280000&nointro', '.topbar', '--panel', '.topbar')
   await audit('pinhao', '?incident=pinhao-2019-03-01&t=240&nointro', '.topbar', '--panel', '.topbar')
@@ -84,4 +85,6 @@ for (const test of reports) {
   assert.notEqual(test.probe, test.start)
   assert.equal(test.restored, test.start)
   assert.deepEqual(test.violations, [], test.id)
+  assert(!test.manual.includes('bypass'), test.id + ' has no landmark or heading')
+  assert(!test.manual.includes('aria-prohibited-attr'), test.id + ' has an unsupported accessible name')
 }

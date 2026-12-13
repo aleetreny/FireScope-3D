@@ -329,7 +329,7 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
         </div>
       </header>
       {unlocated && <Suspense fallback={null}><WithoutLocation key={entry.id} go={go} entry={entry} locale={locale} /></Suspense>}
-      <div hidden={!!unlocated} style={unlocated?{display:'none'}:undefined} className={'fa-main' + (inCase ? ' case' : '') + (separateClock ? ' standalone-clock' : '')}>
+      <div role="main" hidden={!!unlocated} style={unlocated?{display:'none'}:undefined} className={'fa-main' + (inCase ? ' case' : '') + (separateClock ? ' standalone-clock' : '')}>
         <div className="fa-left">
           <div className="fa-stage">
             <div className="fa-map" ref={host} data-base={base} />
