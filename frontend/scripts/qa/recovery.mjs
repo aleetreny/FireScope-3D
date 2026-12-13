@@ -86,7 +86,7 @@ try {
           assert.match(notice, /perímetro/i)
         }
         if (id === days) {
-          if (fault !== 'atlas/signals/') assert.match(brief, /4228 detecciones/)
+          if (fault !== 'atlas/signals/') assert.match(brief, /4[.]228 detecciones/)
           if (['atlas/days/', 'atlas/shapes/'].includes(fault)) assert.doesNotMatch(brief + banner, /Un perímetro|Perímetro único/)
           if (fault === 'atlas/days/') assert.ok(geometry)
         }
@@ -112,7 +112,7 @@ try {
       rec.after = await snap(page)
       assert.ok(rec.after.map)
       if (id === archive) assert.ok(rec.after.geometry)
-      if (id === days) assert.match(rec.after.brief, /1767 con fecha.*4228 detecciones/s)
+      if (id === days) assert.match(rec.after.brief, /1[.]767 con fecha.*4[.]228 detecciones/s)
       assert.deepEqual(env.errors, [])
       if (partial) {
         const other = id === losse ? archive : losse
