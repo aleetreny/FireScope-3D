@@ -3,9 +3,9 @@ import { useCallback, useEffect, useState, useMemo, useRef } from 'react'
 import { Icon } from '../components/Icon'
 import { MiniChart, type Pt } from '../components/MiniChart'
 import { downloadCsv } from '../lib/ui'
-import { activeTimes, type Data } from './caseData'
+import { activeTimes, peakPower, type Data } from './caseData'
 import { translate } from '../i18n/field'
-import { n, haShort, type Step } from './data'
+import { haShort, type Step } from './data'
 import { compass } from './map/geo'
 import type { Locale } from '../contracts/atlasV2'
 const H = 3600000
@@ -90,10 +90,13 @@ export function Charts({ data, locale, clock, delivery, compare }: SeriesProps &
       // summed fire radiative power per 3 h window
       const w = domain[1] > 72 ? 6 : domain[1] > 24 ? 3 : 1
       const nb = Math.ceil(domain[1] / w) + 1
-      const sum = new Array(nb).fill(0)
+      const sum = new Array<number | null>(nb).fill(0)
       for (const p of data.hotspots) {
         const i = Math.floor(hx(data.origin + p.h * H) / w)
-        if (i >= 0 && i < nb) sum[i] += p.frp
+        if (i >= 0 && i < nb) {
+          const previous = sum[i]
+          sum[i] = p.frp == null || previous == null ? null : previous + p.frp
+        }
       }
       return sum.map((v, i) => ({ x: i * w + w / 2, y: v }))
     }
@@ -146,6 +149,7 @@ export function Charts({ data, locale, clock, delivery, compare }: SeriesProps &
           </button>
         </div>
         <MiniChart
+          locale={locale}
           pts={areaPts}
           pts2={cmpPts}
           color2="#2b8fb3"
@@ -196,6 +200,7 @@ export function Charts({ data, locale, clock, delivery, compare }: SeriesProps &
           </button>
         </div>
         <MiniChart
+          locale={locale}
           pts={growth}
           cursor={cursor}
           color="#ea7a2c"
@@ -248,6 +253,7 @@ export function Charts({ data, locale, clock, delivery, compare }: SeriesProps &
         </div>
         {hasFire || hasWx || hasDays ? (
           <MiniChart
+            locale={locale}
             pts={thirdPts}
             cursor={cursor}
             color={tm[3]}
@@ -284,10 +290,15 @@ function useEvents(data: Data, delivery: boolean, locale: Locale) {
     const t = translate(locale)
     const st = data.steps
     const pre = data.approx ? '≈' : ''
-    out.push({ t: times[0], icon: 'map', title: t('Inicio', 'First ' + extentWord(data), 'Início') + ' · ' + pre + haShort(st[0].ha) })
+    out.push({
+      t: times[0],
+      icon: 'map',
+      title: t('Inicio', 'First ' + extentWord(data), 'Início') + ' · ' + pre + haShort(st[0].ha, locale),
+    })
     for (const th of [100, 1000, 10000, 50000]) {
       const i = st.findIndex((s) => s.ha >= th)
-      if (i > 0 && st[0].ha < th) out.push({ t: times[i], icon: 'area', title: t('Supera ', 'Passes ', 'Supera ') + n(th) + ' ha' })
+      if (i > 0 && st[0].ha < th)
+        out.push({ t: times[i], icon: 'area', title: t('Supera ', 'Passes ', 'Supera ') + num(th, 0, locale) + ' ha' })
     }
     let best = -1,
       gain = 0
@@ -300,7 +311,7 @@ function useEvents(data: Data, delivery: boolean, locale: Locale) {
       out.push({
         t: times[best],
         icon: 'delta',
-        title: t('Mayor aumento +', 'Largest jump +', 'Maior aumento +') + pre + haShort(gain),
+        title: t('Mayor aumento +', 'Largest jump +', 'Maior aumento +') + pre + haShort(gain, locale),
         color: '#d2402a',
       })
     if (data.signals?.length) {
@@ -320,7 +331,7 @@ function useEvents(data: Data, delivery: boolean, locale: Locale) {
           icon: 'flame',
           title:
             t('Detección máxima ', 'Peak detection ', 'Deteção máxima ') +
-            num(peak[5]) +
+            num(peak[5], 0, locale) +
             t(' MW ese día', ' MW (that day)', ' MW nesse dia'),
           color: '#ea7a2c',
         })
@@ -333,12 +344,12 @@ function useEvents(data: Data, delivery: boolean, locale: Locale) {
         title: t('Primera detección · ', 'First detection · ', 'Primeira deteção · ') + first.sensor,
         color: '#ea7a2c',
       })
-      const peak = data.hotspots.reduce((a, b) => (b.frp > a.frp ? b : a))
-      if (peak.frp > 0)
+      const peak = peakPower(data.hotspots)
+      if (peak && peak.frp > 0)
         out.push({
           t: data.origin + peak.h * H,
           icon: 'flame',
-          title: t('Potencia máxima ', 'Peak FRP ', 'Potência máxima ') + num(peak.frp) + ' MW',
+          title: t('Potencia máxima ', 'Peak FRP ', 'Potência máxima ') + num(peak.frp, 0, locale) + ' MW',
           color: '#ea7a2c',
         })
     }
@@ -365,7 +376,11 @@ function useEvents(data: Data, delivery: boolean, locale: Locale) {
         out.push({
           t: m.t,
           icon: 'tri',
-          title: t('Viento máximo ', 'Wind peak ', 'Vento máximo ') + num(m.v) + ' km/h' + (w?.dir != null ? ' ' + compass(w.dir) : ''),
+          title:
+            t('Viento máximo ', 'Wind peak ', 'Vento máximo ') +
+            num(m.v, 0, locale) +
+            ' km/h' +
+            (w?.dir != null ? ' ' + compass(w.dir) : ''),
           color: '#3b82c4',
         })
       }
@@ -374,7 +389,7 @@ function useEvents(data: Data, delivery: boolean, locale: Locale) {
       out.push({
         t: times[times.length - 1],
         icon: 'map',
-        title: t('Final', 'Last ' + extentWord(data), 'Fim') + ' · ' + pre + haShort(st[st.length - 1].ha),
+        title: t('Final', 'Last ' + extentWord(data), 'Fim') + ' · ' + pre + haShort(st[st.length - 1].ha, locale),
       })
     return out.sort((a, b) => a.t - b.t)
   }, [data, delivery, locale])

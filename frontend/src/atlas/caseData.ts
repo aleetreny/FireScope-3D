@@ -11,6 +11,7 @@ import {
   type Point,
   type Analysis,
   type Step,
+  type Thermal,
   type Box,
   type LabFlags,
   type Spectral,
@@ -72,6 +73,27 @@ export function stepAt(times: number[], t: number) {
     else hi = m
   }
   return lo - 1
+}
+/** Unknown radiative power still describes a detection. Preserve it through
+ * hover, aggregation and export, without admitting it to the measured peak. */
+export function thermalPoints(rows: Thermal[], origin: number): Hotspot[] {
+  return rows
+    .map(([time, lon, lat, frp, sensor]) => ({
+      time,
+      lon,
+      lat,
+      frp: frp != null && Number.isFinite(frp) ? frp : null,
+      sensor,
+      h: (Date.parse(time) - origin) / H,
+    }))
+    .filter((p) => Number.isFinite(p.h))
+}
+export function peakPower(points: Hotspot[]) {
+  let best: (Hotspot & { frp: number }) | undefined
+  for (const p of points) {
+    if (p.frp != null && (!best || p.frp > best.frp)) best = { ...p, frp: p.frp }
+  }
+  return best
 }
 export const activeTimes = (d: Data, delivery: boolean) => (delivery && d.delivered ? d.delivered : d.times)
 export function onAxis(data: Data, delivery: boolean): Data {
@@ -188,9 +210,7 @@ export function assemble(
   const dated = capabilities(entry).mode === 'sequence' && steps.length > 1 && times.every(Number.isFinite)
   const origin = dated ? times[0] : Date.parse(entry.start)
   // satellite detections: hours from the first map; never shown before their acquisition time
-  const hotspots: Hotspot[] = (an?.thermal ?? study?.thermal ?? [])
-    .map(([time, lon, lat, frp, sensor]) => ({ time, lon, lat, frp: frp ?? 0, sensor, h: (Date.parse(time) - origin) / H }))
-    .filter((p) => Number.isFinite(p.h))
+  const hotspots = thermalPoints(an?.thermal ?? study?.thermal ?? [], origin)
   let start = dated ? times[0] : origin,
     end = dated ? times[times.length - 1] : origin
   if (dated && hotspots.length) {

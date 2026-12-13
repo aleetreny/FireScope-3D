@@ -3,8 +3,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from 'react';
 export interface Pt { x: number; y: number | null }
 
 /** Small area/line chart in the reference's style: solid to the cursor, faded after it. */
-export function MiniChart({ pts, cursor, color, kind = 'area', xTicks, yTicks, cursorY, fill, zero = true, bands = [], marks = [], label, pts2, color2 = '#926129', domain }: {
-  zero?: boolean; pts: Pt[]; cursor?: number | null; color: string; kind?: 'area' | 'line'; xTicks: { x: number; label: string }[]; yTicks?: number[]; cursorY?: number | null; fill?: string;
+export function MiniChart({ pts, cursor, color, kind = 'area', xTicks, yTicks, cursorY, fill, zero = true, bands = [], marks = [], label, pts2, color2 = '#926129', domain, locale = 'en' }: {
+  locale?: string; zero?: boolean; pts: Pt[]; cursor?: number | null; color: string; kind?: 'area' | 'line'; xTicks: { x: number; label: string }[]; yTicks?: number[]; cursorY?: number | null; fill?: string;
   /** shaded x ranges drawn behind the series */ bands?: { x0: number; x1: number; color: string }[];
   /** labelled point markers on the x axis (e.g. the drone position) */ marks?: { x: number; label: string; color: string }[];
   /** accessible description of the chart */ label?: string;
@@ -36,28 +36,43 @@ export function MiniChart({ pts, cursor, color, kind = 'area', xTicks, yTicks, c
     const y0 = Math.min(yt[0], ...ys), y1 = Math.max(yt[yt.length - 1], ...ys);
     const X = (x: number) => L + ((x - x0) / (x1 - x0 || 1)) * w;
     const Y = (y: number) => T + h - ((y - y0) / (y1 - y0 || 1)) * h;
-    const line = valid.map((p, i) => `${i ? 'L' : 'M'}${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join('');
-    const base = zero ? Math.max(0, y0) : y0;
-    const area = valid.length > 1 ? `${line}L${X(valid[valid.length - 1].x).toFixed(1)},${Y(base).toFixed(1)}L${X(valid[0].x).toFixed(1)},${Y(base).toFixed(1)}Z` : '';
-    const v2 = (pts2 ?? []).filter((p) => p.y != null) as { x: number; y: number }[];
-    const line2 = v2.map((p, i) => `${i ? 'L' : 'M'}${X(p.x).toFixed(1)},${Y(p.y).toFixed(1)}`).join('');
-    return { valid, x0, x1, yt, X, Y, line, area, line2 };
+    // Keep holes in both the line and its area. Filtering all nulls first
+    // would draw a continuous measurement across intervals without data.
+    const baseY = Y(zero ? Math.max(0, y0) : y0).toFixed(1);
+    function paths(points: Pt[]) {
+      let line = '', area = '', current = '', first = '', last = '';
+      const close = () => {
+        if (!current) return;
+        line += current;
+        if (first !== last) area += current + `L${last},${baseY}L${first},${baseY}Z`;
+        current = '';
+      };
+      for (const point of points) {
+        if (point.y == null) { close(); continue; }
+        last = X(point.x).toFixed(1);
+        if (!current) first = last;
+        current += (current ? 'L' : 'M') + last + ',' + Y(point.y).toFixed(1);
+      }
+      close();
+      return { line, area };
+    }
+    return { x0, x1, yt, X, Y, ...paths(pts), line2: pts2 ? paths(pts2).line : '' };
   }, [pts, pts2, w, h, zero, keyY, domain?.[0], domain?.[1]]);   // eslint-disable-line react-hooks/exhaustive-deps
   // thin the x labels by their real width ("12:33" or "Aug 14"): 9.5 px text ≈ 6 px a character, plus a gap
   const labW = Math.max(30, ...xTicks.map((t) => t.label.length * 6 + 14));
   const xStep = Math.max(1, Math.ceil((xTicks.length - 1) / Math.max(1, Math.floor(w / labW))));
   const statics = useMemo(() => g && (
     <>
-      {g.yt.map((v, i) => <g key={i}><line x1={L} x2={L + w} y1={g.Y(v)} y2={g.Y(v)} stroke="#e2dbd0" strokeWidth={1} /><text x={L - 5} y={g.Y(v) + 3} textAnchor="end">{fmtTick(v)}</text></g>)}
+      {g.yt.map((v, i) => <g key={i}><line x1={L} x2={L + w} y1={g.Y(v)} y2={g.Y(v)} stroke="#e2dbd0" strokeWidth={1} /><text x={L - 5} y={g.Y(v) + 3} textAnchor="end">{locale === 'en' ? fmtTick(v) : fmtTick(v).replace('.', ',')}</text></g>)}
       {bands.map((b, i) => <rect key={'b' + i} x={g.X(Math.max(g.x0, b.x0))} y={T} width={Math.max(0, g.X(Math.min(g.x1, b.x1)) - g.X(Math.max(g.x0, b.x0)))} height={h} fill={b.color} />)}
       {/* first/last tick labels hug the plot edges so they never run into the y-axis labels */}
       {/* a narrow chart keeps every other label (or fewer) so the times never run into each other */}
       {xTicks.map((t, i) => (i % xStep ? null : <text key={i} x={g.X(t.x)} y={T + h + 12} textAnchor={i === 0 && g.X(t.x) - L < 16 ? 'start' : i === xTicks.length - 1 && L + w - g.X(t.x) < 16 ? 'end' : 'middle'}>{t.label}</text>))}
     </>
-  ), [g, keyB, keyX, xStep]);   // eslint-disable-line react-hooks/exhaustive-deps
+  ), [g, keyB, keyX, xStep, locale]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!g) return <div className="cbody"><svg ref={ref} /></div>;
   const cx = cursor != null ? Math.min(L + w, Math.max(L, g.X(cursor))) : null;
-  const cy = cursorY ?? (cursor != null ? interp(g.valid, cursor) : null);
+  const cy = cursorY ?? (cursor != null ? interp(pts, cursor) : null);
   const gid = 'g' + color.replace(/[^a-z0-9]/gi, ''), cid = gid + Math.round(w) + kind;
   const split = cx ?? L + w;
   return (
@@ -87,10 +102,17 @@ export function MiniChart({ pts, cursor, color, kind = 'area', xTicks, yTicks, c
   );
 }
 
-function interp(p: { x: number; y: number }[], x: number) {
+function interp(p: Pt[], x: number) {
   if (!p.length) return null;
   if (x <= p[0].x) return p[0].y;
-  for (let i = 1; i < p.length; i++) if (p[i].x >= x) { const a = p[i - 1], b = p[i], k = (x - a.x) / (b.x - a.x || 1); return a.y + (b.y - a.y) * k; }
+  for (let i = 1; i < p.length; i++) {
+    const a = p[i - 1], b = p[i];
+    if (x === b.x) return b.y;
+    if (x < b.x) {
+      if (a.y == null || b.y == null) return null;
+      return a.y + (b.y - a.y) * (x - a.x) / (b.x - a.x || 1);
+    }
+  }
   return p[p.length - 1].y;
 }
 export function niceTicks(lo: number, hi: number, n = 3) {

@@ -41,11 +41,36 @@ export const extentWord = (d: Data) => (d.unit === 'map' ? 'map' : d.unit === 'h
 export const areaOf = (d: Data, ha: number) => (d.approx ? '≈ ' : '') + area(ha)
 /** '2022-08-02' → '2 Aug 2022' */
 export const dmy = (d: string) => Number(d.slice(8, 10)) + ' ' + MON[Number(d.slice(5, 7)) - 1] + ' ' + d.slice(0, 4)
-export const num = (v: number | null | undefined, digits = 0) =>
-  v == null || !Number.isFinite(v) ? '—' : v.toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits })
+export const num = (v: number | null | undefined, digits = 0, locale: Locale = 'en') =>
+  v == null || !Number.isFinite(v)
+    ? '—'
+    : v.toLocaleString(locale, { useGrouping: true, maximumFractionDigits: digits, minimumFractionDigits: digits })
 export const tickHours = (h: number) =>
   h <= 8 ? 1 : h <= 30 ? 6 : h <= 24 * 6 ? 24 : h <= 24 * 24 ? 48 : h <= 24 * 60 ? 24 * 7 : 24 * 30
-/** Wall-clock length of a replay, from seconds. */
+/** Elapsed time between observations is not the number of calendar dates. */
+export function duration(h: number, locale: Locale = 'en') {
+  if (h < 1 / 60) return Math.round(h * 3600) + ' s'
+  if (h < 1) return Math.round(h * 60) + ' min'
+  if (h < 48) return num(h, h < 10 ? 1 : 0, locale) + ' h'
+  return num(h / 24, 1, locale) + translate(locale)(' días', ' days', ' dias')
+}
+
+/** First and last distinct cell dates are inclusive, even across a year boundary. */
+export function dayWindow(times: number[], locale: Locale) {
+  const count = times.length
+  const span = Math.floor(times[count - 1] / (24 * H)) - Math.floor(times[0] / (24 * H)) + 1
+  const t = translate(locale)
+  return (
+    count + t(' de ', ' of ', ' de ') + span + t(' días con celdas fechadas', ' days with dated cells', ' dias com células datadas')
+  )
+}
+
+export function seriesRange(start: number, end: number, locale: Locale) {
+  const first = new Date(start).getUTCFullYear()
+  const last = new Date(end).getUTCFullYear()
+  return day(start, locale) + (first !== last ? ' ' + first : '') + ' – ' + day(end, locale) + ' ' + last
+}
+
 export function weatherAt(ctx: Context | undefined, t: number) {
   const w = ctx?.weather
   if (!w?.rows?.length) return null

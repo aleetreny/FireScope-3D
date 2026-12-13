@@ -1,6 +1,6 @@
 // Records, studies and the optional scientific layer of Fireline Atlas.
 // Everything here is static: files under atlas/ produced by the pipelines (see docs/ATLAS_DATA.md).
-import type { RecordEvidence, Resource } from '../contracts/atlasV2'
+import type { Locale, RecordEvidence, Resource } from '../contracts/atlasV2'
 import { assetUrl } from '../lib/edition'
 export type Point = [number, number]
 export type Box = [number, number, number, number]
@@ -387,11 +387,22 @@ export async function goferThermal(id: string, signal?: AbortSignal): Promise<{ 
 }
 
 export const n = (value: number) => Math.round(value).toLocaleString('en-US')
-export const area = (ha: number) =>
-  !ha ? 'Area unavailable' : (ha < 0.01 ? '<0.01' : ha < 1 ? ha.toFixed(2) : n(ha)) + ' ha'
-/** Short hectares for chips and labels: 1.2k ha, 3.1M ha. */
-export const haShort = (ha: number) =>
-  ha >= 1e6 ? (ha / 1e6).toFixed(ha >= 1e7 ? 0 : 1) + 'M ha' : ha >= 1e4 ? Math.round(ha / 1e3) + 'k ha' : ha >= 1000 ? (ha / 1e3).toFixed(1) + 'k ha' : area(ha)
+const decimal = (v: number, digits: number, locale: Locale) => {
+  const text = v.toFixed(digits)
+  return locale === 'en' ? text : text.replace('.', ',')
+}
+export function area(ha: number, locale: Locale = 'en') {
+  if (!ha) return locale === 'es' ? 'Área sin datos' : locale === 'pt' ? 'Área sem dados' : 'Area unavailable'
+  const label = ha < 0.01 ? '<' + decimal(0.01, 2, locale) : ha < 1 ? decimal(ha, 2, locale)
+    : Math.round(ha).toLocaleString(locale, { useGrouping: true })
+  return label + ' ha'
+}
+/** Short hectares for chips and labels. Tooltips retain the full area. */
+export function haShort(ha: number, locale: Locale = 'en') {
+  if (ha < 1000) return area(ha, locale)
+  const factor = ha >= 1e6 ? 1e6 : 1000
+  return decimal(ha / factor, ha / factor < 10 ? 1 : 0, locale) + (factor === 1e6 ? 'M ha' : 'k ha')
+}
 export const short = (v: number) =>
   v >= 1e6 ? (v / 1e6).toFixed(v >= 1e7 ? 0 : 1) + 'M' : v >= 1e4 ? Math.round(v / 1e3) + 'k' : v >= 1000 ? (v / 1e3).toFixed(1) + 'k' : String(Math.round(v))
 const names = new Intl.DisplayNames('en', { type: 'region' })

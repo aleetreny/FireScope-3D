@@ -46,7 +46,7 @@ export interface Hotspot {
   lon: number
   lat: number
   h: number
-  frp: number
+  frp: number | null
   sensor: string
   time: string
 }
@@ -847,7 +847,7 @@ export class Engine {
       source: 'case-fire',
       filter: ['<=', ['get', 'h'], -1e9],
       paint: {
-        'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, ['interpolate', ['linear'], ['get', 'frp'], 0, 1.6, 100, 3.2], 14, ['interpolate', ['linear'], ['get', 'frp'], 0, 4, 100, 8]],
+        'circle-radius': ['interpolate', ['linear'], ['zoom'], 8, ['interpolate', ['linear'], ['coalesce', ['get', 'frp'], 0], 0, 1.6, 100, 3.2], 14, ['interpolate', ['linear'], ['coalesce', ['get', 'frp'], 0], 0, 4, 100, 8]],
         'circle-color': ['interpolate', ['linear'], age, 0, '#fff3b0', 3, '#ffb02e', 12, '#e0461c', 48, '#5a2614'],
         'circle-opacity': ['interpolate', ['linear'], age, 0, 1, 48, 0.55],
         'circle-stroke-color': 'rgba(40,12,4,0.65)',
@@ -1056,8 +1056,8 @@ export class Engine {
     if (this.map.getLayer('case-fire')) {
       this.map.setPaintProperty('case-fire', 'circle-radius', [
         'interpolate', ['linear'], ['zoom'],
-        8, ['interpolate', ['linear'], ['get', 'frp'], 0, 1.2 * scale, 100, 2.1 * scale],
-        14, ['interpolate', ['linear'], ['get', 'frp'], 0, 2 * scale, 100, 4 * scale],
+        8, ['interpolate', ['linear'], ['coalesce', ['get', 'frp'], 0], 0, 1.2 * scale, 100, 2.1 * scale],
+        14, ['interpolate', ['linear'], ['coalesce', ['get', 'frp'], 0], 0, 2 * scale, 100, 4 * scale],
       ])
       // dense pixel grids read as heat at regional scale; single dots come back when zoomed in
       this.map.setPaintProperty('case-fire-glow', 'circle-radius', ['interpolate', ['linear'], ['zoom'], 8, this.fireDense ? 4 : 7, 14, this.fireDense ? 12 : 22])

@@ -145,6 +145,8 @@ def screen():
         "interrupt",
         "catalogue-failures",
         "signed-change",
+        "calendar",
+        "thermal",
     )
     for name in ("survey", "reserved"):
         run(name, "node", fe / "scripts/qa/survey.mjs", QA_SET=name, QA_JOBS="3")

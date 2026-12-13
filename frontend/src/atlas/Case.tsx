@@ -1,5 +1,5 @@
 import { Charts,Events } from './caseSeries'
-import { pad2, day, hm, stamp, shortSeries, droneFrames, seconds, when2, utc, unitName, mapNumber, extentWord, areaOf, dmy, num, tickHours, weatherAt, interval } from './caseFormat'
+import { pad2, day, hm, stamp, shortSeries, droneFrames, seconds, when2, utc, unitName, mapNumber, extentWord, areaOf, dmy, num, duration, dayWindow, seriesRange, tickHours, weatherAt, interval } from './caseFormat'
 import { useFootprintLocator } from './map/useFootprintLocator'
 import { capabilities, recordLabel } from './capabilities'
 import { LoadNotice } from './LoadNotice'
@@ -15,7 +15,7 @@ import { downloadCsv, useDismiss } from '../lib/ui'
 import { Credits, type Go } from './Atlas'
 import { nearDateLineGap } from './map/mosaic'
 import { isoInstant, parseInstant } from '../modules/twoClocks/clock'
-import { loadGeometry, assemble, activeTimes, onAxis, stepAt, type Data } from './caseData'
+import { loadGeometry, assemble, thermalPoints, peakPower, activeTimes, onAxis, stepAt, type Data } from './caseData'
 import { corpus } from './corpus'
 import { dailySeries, EDITION_URL, METHODS_URL, workedCase } from './daily'
 import {
@@ -46,7 +46,7 @@ import {
   type Entry,
   type Point,
 } from './data'
-import { RAMP, type CaseHover, type CaseLayer, type Engine, type Hotspot, type ImageId } from './map/engine'
+import { RAMP, type CaseHover, type CaseLayer, type Engine, type ImageId } from './map/engine'
 import { anchor, centroid, compass, growthBearing, head, perimeterKm } from './map/geo'
 import { padBox, RingsField } from './map/firefx'
 import { inSpain } from './map/spain'
@@ -202,13 +202,6 @@ const setLayer = (key: LayerKey, p: Partial<Layer>) => {
 const speedLabel = (s: number) => (s === 0 ? 'Map by map' : s < 1 / 60 ? Math.round(s * 3600) + '×' : s < 1 ? Math.round(s * 60) + ' min/s' : s + ' h/s')
 const SPEEDS = [0.25, 0.5, 1, 2, 3, 6, 12, 24, 48, 96]
 const shortSpeeds = [1, 4, 8, 16, 32, 48, 60, 120].map(s => s / 3600)
-function duration(h: number) {
-  if (h < 1 / 60) return Math.round(h * 3600) + ' s'
-  if (h < 1) return Math.round(h * 60) + ' min'
-  if (h < 48) return num(h, h < 10 ? 1 : 0) + ' h'
-  return num(h / 24, 1) + ' days'
-}
-/** Spacing of the time labels for a span in hours. */
 const playTime = (sec: number) => (sec < 90 ? Math.round(sec) + ' s' : Math.round(sec / 60) + ' min')
 const rampCss = 'linear-gradient(90deg,' + RAMP.map(([p, c]) => c + ' ' + p * 100 + '%').join(',') + ')'
 
@@ -365,9 +358,8 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
             const cur = useCase.getState().data
             if (c.signal.aborted || !cur || cur.entry.id !== rec.id) return
             if(!th)return report('thermal')
-            const spots: Hotspot[] = th.thermal
-              .map(([time, lon, lat, frp, sensor]) => ({ time, lon, lat, frp: frp ?? 0, sensor, h: (Date.parse(time) - origin) / H }))
-              .filter((p) => Number.isFinite(p.h) && p.h >= (cur.start - origin) / H - 24 && p.h <= (cur.end - origin) / H)
+            const spots = thermalPoints(th.thermal, origin)
+              .filter((p) => p.h >= (cur.start - origin) / H - 24 && p.h <= (cur.end - origin) / H)
             engine.setThermal(spots, 0.55)
             engine.setThermalClock((useCase.getState().clock - origin) / H, 18)
             set({ data: { ...cur, hotspots: spots, analysis: cur.analysis && { ...cur.analysis, thermalSources: th.sources } } })
@@ -772,7 +764,7 @@ function Stage({ engine, locale, reference, contrast, retry }: { retry?:()=>void
       if (!at) return
       const el = document.createElement('div')
       el.className = 'scene-label fa-mark'
-      el.innerHTML = `<div class="lbl-event"><span class="ring"></span><span class="txt"><b>${when2(data, times[i], locale)}</b><span class="full">${unitName(data,locale)} ${mapNumber(data,i)} · ${haShort(data.steps[i].ha)}</span></span></div>`
+      el.innerHTML = `<div class="lbl-event"><span class="ring"></span><span class="txt"><b>${when2(data, times[i], locale)}</b><span class="full">${unitName(data,locale)} ${mapNumber(data,i)} · ${haShort(data.steps[i].ha,locale)}</span></span></div>`
       el.onclick = () => seek(times[i])
       m.set(i, { el, off: engine.marker(el, at, 'top-left') })
       L.set('m' + i, { el, at, prio: i === data.steps.length - 1 ? 3 : i === 0 ? 2 : 1 })
@@ -794,7 +786,7 @@ function Stage({ engine, locale, reference, contrast, retry }: { retry?:()=>void
     if (data.dated && k >= 0 && !m.has(k) && anchors[k]) {
       const el = document.createElement('div')
       el.className = 'scene-label fa-mark sel'
-      el.innerHTML = `<div class="lbl-event alert"><span class="ring"></span><span class="txt"><b>${when2(data, times[k], locale)}</b><span class="full">${unitName(data,locale)} ${mapNumber(data,k)} · ${haShort(data.steps[k].ha)}</span></span></div>`
+      el.innerHTML = `<div class="lbl-event alert"><span class="ring"></span><span class="txt"><b>${when2(data, times[k], locale)}</b><span class="full">${unitName(data,locale)} ${mapNumber(data,k)} · ${haShort(data.steps[k].ha,locale)}</span></span></div>`
       extra = engine.marker(el, anchors[k], 'top-left')
       L.set('cur', { el, at: anchors[k]!, prio: 10 })
     }
@@ -849,7 +841,7 @@ function Stage({ engine, locale, reference, contrast, retry }: { retry?:()=>void
     const offs = peaks.map((p, i) => {
       const el = document.createElement('div')
       el.className = 'lbl-peak fa-peak'
-      el.innerHTML = `<span>▲</span><div>${i === 0 ? label('Cumbre','Summit','Cume') : label('Pico','Peak','Pico')}<b>${n(p.m)} m</b></div>`
+      el.innerHTML = `<span>▲</span><div>${i === 0 ? label('Cumbre','Summit','Cume') : label('Pico','Peak','Pico')}<b>${num(p.m,0,locale)} m</b></div>`
       L.set('p' + i, { el, at: [p.lon, p.lat], prio: 0.5 - i * 0.1 })
       return engine.marker(el, [p.lon, p.lat], 'top-left')
     })
@@ -941,7 +933,7 @@ function Stage({ engine, locale, reference, contrast, retry }: { retry?:()=>void
         <div className="fa-cmp-pill">
           <i />
           <span>
-            Equal scale: <b>{compare.entry.name}</b> · {haShort(compare.ha)}
+            Equal scale: <b>{compare.entry.name}</b> · {haShort(compare.ha,locale)}
           </span>
           <button aria-label="Remove comparison" onClick={() => go?.({ against: undefined }, true)}>
             <Icon name="x" size={11} />
@@ -1074,7 +1066,7 @@ function CaseTip({ h, data, locale }: { h: CaseHover; data: Data; locale:Locale 
             <b>{h.hotspot.sensor} · {t('detección','detection','deteção')}</b>
           </div>
           <div>
-            {when(h.hotspot.time.length === 17 ? h.hotspot.time.replace('Z', ':00Z') : h.hotspot.time, locale)} · {num(h.hotspot.frp, 1)} MW
+            {when(h.hotspot.time.length === 17 ? h.hotspot.time.replace('Z', ':00Z') : h.hotspot.time, locale)} · {num(h.hotspot.frp, 1,locale)} MW
           </div>
         </>
       ) : h.step != null ? (
@@ -1094,7 +1086,7 @@ function CaseTip({ h, data, locale }: { h: CaseHover; data: Data; locale:Locale 
       ) : null}
       <div className="c">
         {h.elevation != null ? n(h.elevation) + ' m · ' : ''}
-        {h.lngLat[1].toFixed(4)}°, {h.lngLat[0].toFixed(4)}°
+        {num(h.lngLat[1],4,locale)}°, {num(h.lngLat[0],4,locale)}°
       </div>
     </div>
   )
@@ -1192,7 +1184,7 @@ function CaseControls({ engine, phone, locale }: { engine: Engine; phone: boolea
             set({ exaggeration: exs[(exs.indexOf(ex) + 1) % exs.length] ?? 1.6 })
           }}
         >
-          {terrainOn ? ex.toFixed(1) + '×' : 'flat'}
+          {terrainOn ? num(ex,1,locale) + '×' : t('plano','flat','plano')}
         </button>
         <button onClick={() => engine.zoomBy(1)} aria-label="Zoom in">
           +
@@ -1390,12 +1382,12 @@ function Timeline({ data, compact, locale }: { data: Data; compact?: boolean; lo
               </span>
             )}
             <small className="fa-tl-sub" title={data.unit==='day' ? tr('MODIS sin hora','MODIS dates, no time of day','MODIS sem hora') : tr('Sin interpolación','No interpolation','Sem interpolação')}>
-              {day(data.start,locale)} – {day(data.end,locale)}, {new Date(data.end).getUTCFullYear()} ·{' '}
+              {seriesRange(data.start,data.end,locale)} ·{' '}
               {data.unit === 'hour'
-                ? n(data.steps.length) + tr(' mapas horarios en ',' hourly extents over ',' mapas horários em ') + duration(span0) + tr(' · reconstrucción horaria',' · each hour as reconstructed',' · reconstrução horária')
+                ? num(data.steps.length,0,locale) + tr(' mapas horarios en ',' hourly extents over ',' mapas horários em ') + duration(span0,locale) + tr(' · reconstrucción horaria',' · each hour as reconstructed',' · reconstrução horária')
                 : data.unit === 'day'
-                  ? data.steps.length + tr(' días de quema en ',' burn days over ',' dias de queima em ') + duration(span0) + tr(' · MODIS sin hora',' · MODIS dates, no time of day',' · MODIS sem hora')
-                  : data.steps.length + tr(' mapas fechados en ',' dated maps over ',' mapas datados em ') + duration(span0) + tr(' · sin interpolación',' · nothing is drawn between maps',' · sem interpolação')}
+                  ? dayWindow(data.times,locale) + tr(' · MODIS sin hora',' · MODIS dates, no time of day',' · MODIS sem hora')
+                  : data.steps.length + tr(' mapas fechados en ',' dated maps over ',' mapas datados em ') + duration(span0,locale) + tr(' · sin interpolación',' · nothing is drawn between maps',' · sem interpolação')}
             </small>
           </span>
         </div>
@@ -1451,7 +1443,7 @@ function Timeline({ data, compact, locale }: { data: Data; compact?: boolean; lo
             <div className="fill" style={{ width: x(clock) + '%' }} />
           </div>
           {data.unit !== 'hour' && times.length <= 120 && times.map((t, i) => (
-            <span key={i} className={'fa-map-mk' + (i <= k ? ' past' : '') + (i === k ? ' cur' : '')} style={{ left: x(t) + '%' }} title={unitName(data,locale)+' ' + mapNumber(data,i) + ' · ' + when2(data,t,locale) + utc(data) + ' · ' + area(data.steps[i].ha)} />
+            <span key={i} className={'fa-map-mk' + (i <= k ? ' past' : '') + (i === k ? ' cur' : '')} style={{ left: x(t) + '%' }} title={unitName(data,locale)+' ' + mapNumber(data,i) + ' · ' + when2(data,t,locale) + utc(data) + ' · ' + area(data.steps[i].ha,locale)} />
           ))}
           <div className="handle" style={{ left: x(clock) + '%' }} />
           <div className="bubble" style={{ left: width<146 ? '50%':`clamp(73px, ${x(clock)}%, calc(100% - 73px))` }}>
@@ -1499,20 +1491,20 @@ function Single({ data, phone, engine, locale }: { data: Data; phone: boolean; e
       <div className="fa-single">
         <div className="kpis fa-kpis">
           <div>
-            <div className="v">{prof?.areaHa != null ? num(prof.areaHa, prof.areaHa < 10 ? 2 : prof.areaHa < 100 ? 1 : 0) + ' ha' : e.ha ? haShort(e.ha) : '—'}</div>
-            <div className="l">{prof?.areaHa != null ? phone ? t('Área medida','Geometry area','Área medida') : t('Área medida · EFFIS ≈ ', 'Geometry area · EFFIS ', 'Área medida · EFFIS ≈ ') + n(e.ha) + (locale === 'en' ? ' ha rounded' : ' ha') : last ? t('Área cartografiada', 'Mapped area', 'Área cartografada') : t('Área publicada', 'Reported area', 'Área publicada')}</div>
+            <div className="v">{prof?.areaHa != null ? num(prof.areaHa, prof.areaHa < 10 ? 2 : prof.areaHa < 100 ? 1 : 0,locale) + ' ha' : e.ha ? haShort(e.ha,locale) : '—'}</div>
+            <div className="l">{prof?.areaHa != null ? phone ? t('Área medida','Geometry area','Área medida') : t('Área medida · EFFIS ≈ ', 'Geometry area · EFFIS ', 'Área medida · EFFIS ≈ ') + num(e.ha,0,locale) + (locale === 'en' ? ' ha rounded' : ' ha') : last ? t('Área cartografiada', 'Mapped area', 'Área cartografada') : t('Área publicada', 'Reported area', 'Área publicada')}</div>
           </div>
           <div>
-            <div className="v">{perim ? (perim < 1 ? num(perim * 1000) + ' m' : num(perim, perim < 10 ? 1 : 0) + ' km') : '—'}</div>
+            <div className="v">{perim ? (perim < 1 ? num(perim * 1000,0,locale) + ' m' : num(perim, perim < 10 ? 1 : 0,locale) + ' km') : '—'}</div>
             <div className="l">{prof?.perimeterM != null ? t('Perímetro geodésico','Geodesic perimeter','Perímetro geodésico') : t('Longitud del contorno','Perimeter of the outline','Comprimento do contorno')}</div>
           </div>
           <div>
             <div className="v fa-v-date">{prof?.first ? published(prof.first, true, locale) : range(e, locale)}</div>
-            <div className="l">{e.collection === 'world' ? 'MODIS burn dates' : e.collection === 'effis' ? (prof?.first ? isMidnight(prof.first) ? t('Primer mapa EFFIS','First EFFIS map','Primeiro mapa EFFIS') : t('Primer mapa EFFIS · zona horaria sin indicar','First EFFIS map · time zone unknown','Primeiro mapa EFFIS · fuso desconhecido') : t('Cartografía satelital','Satellite mapping dates','Cartografia de satélite')) : t('Fechas publicadas','Dates in the source','Datas publicadas')}</div>
+            <div className="l">{e.collection === 'world' ? t('Fechas de quema MODIS','MODIS burn dates','Datas de queima MODIS') : e.collection === 'effis' ? (prof?.first ? isMidnight(prof.first) ? t('Primer mapa EFFIS','First EFFIS map','Primeiro mapa EFFIS') : t('Primer mapa EFFIS · zona horaria sin indicar','First EFFIS map · time zone unknown','Primeiro mapa EFFIS · fuso desconhecido') : t('Cartografía satelital','Satellite mapping dates','Cartografia de satélite')) : t('Fechas publicadas','Dates in the source','Datas publicadas')}</div>
           </div>
           <div>
             {prof?.firms ? <>
-              <div className="v">{n(prof.firms.reduce((sum,row) => sum + row[1],0))}</div>
+              <div className="v">{num(prof.firms.reduce((sum,row) => sum + row[1],0),0,locale)}</div>
               <div className="l">{t('Detecciones FIRMS · total','FIRMS detections · total','Deteções FIRMS · total')}</div>
             </> : <>
               <div className="v fa-v-src">{e.source.split(' · ')[0]}</div>
@@ -1831,11 +1823,11 @@ function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
         {(data.hotspots.length > 0 || data.profile?.firms?.length || research) ? <LayerRow id="fire" label={t('Detecciones satelitales','Satellite detections','Deteções por satélite')}  swatch="radial-gradient(circle,#fff3b0 0 20%,#ffb02e 35%,#e0461c 60%,#2a1a12 62%)" slider={false} available={!!(data.hotspots.length || data.profile?.firms?.length)} note={data.dated ? "NASA FIRMS active fire detections, shown only once their acquisition time is reached" : "NASA FIRMS observations inside the final outline. Attribution is uncertain."} /> : null}
         {research && <LayerRow id="land" label={t('Cobertura del suelo 2021','Land cover 2021','Ocupação do solo 2021')}  swatch="conic-gradient(#006400 0 30%,#ffbb22 0 55%,#ffff4c 0 75%,#f096ff 0)" available={!!images.land} />}
         {research && <LayerRow id="dnbr" label={t('Cambio dNBR','dNBR change','Variação dNBR')}  swatch={'linear-gradient(90deg,' + DNBR.map((d) => d[1]).join(',') + ')'} available={!!images.dnbr} note="Post-event spectral change between the two Sentinel-2 scenes. Not a burn-severity map." />}
-        {data.undated && <LayerRow id="undated" label={t('Sin fecha','Unknown timing','Sem data') + ' · ' + haShort(data.undated.ha)} swatch="#62cce4" slider={false} />}
+        {data.undated && <LayerRow id="undated" label={t('Sin fecha','Unknown timing','Sem data') + ' · ' + haShort(data.undated.ha,locale)} swatch="#62cce4" slider={false} />}
         {data.undatedCells && (
           <LayerRow
             id="undated"
-            label={t('Sin fecha de quema','No burn date','Sem data de queima') + ' · ≈' + haShort(data.undatedCells.ha)}
+            label={t('Sin fecha de quema','No burn date','Sem data de queima') + ' · ≈' + haShort(data.undatedCells.ha,locale)}
             swatch="#62cce4"
             slider={false}
             note={n(data.undatedCells.unobserved) + ' cells without a compatible MODIS date and ' + n(data.undatedCells.conflicting) + ' with conflicting dates: kept outside the chronology'}
@@ -2271,7 +2263,7 @@ function Overview({ data }: { data: Data }) {
           <>
             <dt>{data.unit === 'hour' ? 'Hours' : data.unit === 'day' ? 'Burn days' : 'Maps'}</dt>
             <dd>
-              {n(data.steps.length)} {data.unit === 'hour' ? 'hourly extents' : data.unit === 'day' ? 'observed' : 'dated'} · {duration((data.times[data.times.length - 1] - data.times[0]) / H)}
+              {data.unit === 'day' ? dayWindow(data.times,'en') : <>{n(data.steps.length)} {data.unit === 'hour' ? 'hourly extents' : 'dated'} · {duration((data.times[data.times.length - 1] - data.times[0]) / H)}</>}
             </dd>
             <dt>At cursor</dt>
             <dd>{step ? <b>{areaOf(data, step.ha)}</b> : 'before the first ' + extentWord(data)}{step && a?.perimeterKm != null ? ' · ' + num(a.perimeterKm, 1) + ' km edge' : ''}</dd>
@@ -2652,7 +2644,7 @@ function EvidenceTab({ data, engine }: { data: Data; engine: Engine }) {
         <Section title="Satellite detections" sub="(to the cursor)" badge="EXTERNAL">
           <div className="metrics">
             <Metric ic="flame" lab="Shown" val={n(shown.length)} unit={'of ' + n(data.hotspots.length)} />
-            <Metric ic="target" lab="Peak so far" val={shown.length ? num(Math.max(...shown.map((p) => p.frp))) : '—'} unit="MW" />
+            <Metric ic="target" lab="Peak so far" val={num(peakPower(shown)?.frp)} unit="MW" />
           </div>
           {sensors.length > 0 && <p className="fa-foot">{sensors.map(([s, c]) => s + ' ' + n(c)).join(' · ')}</p>}
           <p className="fa-foot">
