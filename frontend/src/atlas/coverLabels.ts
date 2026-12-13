@@ -1,4 +1,5 @@
 import { translate, number } from '../i18n/field'
+import { archiveNote } from './archiveNotes'
 import { EFFIS_COVER, type Entry } from './data'
 import type { Locale } from '../contracts/atlasV2'
 
@@ -38,8 +39,9 @@ export function coverName(label: string, locale: Locale) {
   return index < 0 ? undefined : effisNames(locale)[index]
 }
 
-export function recordNote(entry: Entry, locale: Locale) {
-  if (!entry.effisLand || locale === 'en') return entry.notes
+export function recordNote(entry: Entry, locale: Locale, text = entry.notes) {
+  if (!text || locale === 'en') return text
+  if (!entry.effisLand || text !== entry.notes) return archiveNote(text, locale, (key) => coverName(key, locale))
   const { cover, pct, natura } = entry.effisLand
   if (!entry.ha)
     return locale === 'es'

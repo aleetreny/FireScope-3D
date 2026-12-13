@@ -607,7 +607,7 @@ export function AboutTab({ data, exaggeration }: { data: Data; exaggeration: num
       {(e.notes || data.notes) && (
         <Section title={t('Notas de la fuente', 'Notes on this record', 'Notas da fonte')}>
           {e.notes && <p className="fa-p">{recordNote(e, locale)}</p>}
-          {data.notes && data.notes !== e.notes && <p className="fa-p">{data.notes}</p>}
+          {data.notes && data.notes !== e.notes && <p className="fa-p">{recordNote(e, locale, data.notes)}</p>}
         </Section>
       )}
       {e.url && (

@@ -3,6 +3,14 @@
 import assert from 'node:assert/strict'
 import { writeFileSync } from 'node:fs'
 import { launch, session, site, out, link } from './mirror.mjs'
+import { archiveNote } from '../../src/atlas/archiveNotes.ts'
+
+const raw = 'ICNF layer ardida_2014. SGIF 12345. Simplified source perimeter. Small components and holes may be omitted.'
+assert.equal(archiveNote(raw, 'en'), raw)
+assert.equal(archiveNote(raw, 'pt'), 'Camada do ICNF ardida_2014. SGIF 12345. Contorno simplificado. Podem faltar zonas pequenas e lacunas.')
+assert.equal(archiveNote('Mapped boundary length 1,721 m.', 'es'), 'Longitud del perímetro · 1 721 m.')
+assert.equal(archiveNote('Natura 2000 overlap 110.5%.', 'pt'), 'Área em Natura 2000 · 110,5%.')
+assert.equal(archiveNote('SGIF ABC-72. External note 1.04.', 'es'), 'SGIF ABC-72. External note 1.04.')
 
 const browser = await launch()
 const runs = []
@@ -28,6 +36,7 @@ const examples = [
   [1366, 'en', 'gofer-2020-zogg', 'Overview'],
   [360, 'es', '1999_AK-AIC-B251_MINTO', 'Solo ubicación'],
   [1100, 'es', 'effis-281119', 'Calor dentro del perímetro final'],
+  [1240, 'pt', 'pt-icnf-ardida_2014-48357', 'Só se conhece o ano'],
 ]
 const target = (page, query) => page.locator(query).first()
 const params = (page) => new URL(page.url()).searchParams
@@ -67,6 +76,12 @@ try {
       ),
     )
     assert.equal(await panel.locator('.fa-shelf button').count(), 8)
+    if (id === 'pt-icnf-ardida_2014-48357') {
+      const note = await page.locator('.fa-single-src').innerText()
+      assert.match(note, /Camada do ICNF/)
+      assert.match(note, /Contorno simplificado/)
+      assert.doesNotMatch(note, /Small components/)
+    }
     await measure(page)
     await page.screenshot({ path: out + '/clarity-' + width + '.jpg', quality: 86 })
     await panel.locator('.fa-case-access button').first().click()
