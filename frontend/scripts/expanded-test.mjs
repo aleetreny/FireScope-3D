@@ -418,7 +418,7 @@ try {
   setBase(atlasBase)
   faultRule = (p) => (p.startsWith('/atlas/lab/') ? { status: 503, body: 'Temporary outage' } : null)
   assert.deepEqual(await lab(), {})
-  assert.deepEqual(await gofer(), [])
+  await assert.rejects(gofer, /HTTP 503/)
   assert.equal(await benchmark(), undefined)
 
   // Restore -> next calls MUST succeed and fetch real data!

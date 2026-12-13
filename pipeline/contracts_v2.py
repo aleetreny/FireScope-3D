@@ -146,8 +146,8 @@ def evidence(origin: EvidenceOrigin, transfer: Transfer, visible: bool = False) 
     status = origin
     if origin not in ("absent", "not_applicable") and transfer != "idle":
         status = "zero" if transfer == "available" and origin == "zero" else transfer
-    return dict(origin=origin, transfer=transfer, status=status,
-                visible=visible and status in ("available", "partial", "zero"))
+    return {"origin": origin, "transfer": transfer, "status": status,
+                "visible": visible and status in ("available", "partial", "zero")}
 
 
 def capabilities(*, lon, lat, collection, steps, burnDays=None, videoFrames=False, issues=()):
@@ -155,7 +155,7 @@ def capabilities(*, lon, lat, collection, steps, burnDays=None, videoFrames=Fals
     native = collection == "world"
     count = (burnDays or 0) if native else steps
     incomplete = bool(set(issues).intersection({"outline", "days"}))
-    result = dict(incomplete=incomplete, count=count)
+    result = {"incomplete": incomplete, "count": count}
     if lon is None or lat is None or not (-180 <= lon <= 180 and -90 <= lat <= 90):
         return dict(result, mode="unlocated", count=0)
     if count > 1:

@@ -1,7 +1,7 @@
 """Emit independent cross-language fixtures and verify the archived census."""
 
-from itertools import product
 import json
+from itertools import product
 from typing import get_args
 
 from pipeline.contracts_v2 import (
@@ -22,31 +22,31 @@ def vectors():
         (None, 0, 1, 12),
         ([], ["outline"], ["days"], ["thermal"]),
     ):
-        row = dict(
-            collection=source,
-            lon=pos[0],
-            lat=pos[1],
-            steps=steps,
-            burnDays=days,
-            videoFrames=source == "incident" and steps == 37,
-            issues=issue,
-        )
+        row = {
+            "collection": source,
+            "lon": pos[0],
+            "lat": pos[1],
+            "steps": steps,
+            "burnDays": days,
+            "videoFrames": source == "incident" and steps == 37,
+            "issues": issue,
+        }
         yield [row, capabilities(**row)]
 
 
 if __name__ == "__main__":
     print(
         json.dumps(
-            dict(
-                version=ATLAS_VERSION,
-                sections=SECTIONS,
-                modes=list(vectors()),
-                states=[
+            {
+                "version": ATLAS_VERSION,
+                "sections": SECTIONS,
+                "modes": list(vectors()),
+                "states": [
                     [t, evidence(*t)]
                     for t in product(
                         get_args(EvidenceOrigin), get_args(Transfer), (True, False)
                     )
                 ],
-            )
+            }
         )
     )

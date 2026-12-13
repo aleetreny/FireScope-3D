@@ -5,7 +5,8 @@ import { strict as assert } from 'node:assert'
 import { mkdir, readFile, open, stat } from 'node:fs/promises'
 import { resolve, sep } from 'node:path'
 const local = !process.env.FIELD_URL
-const base = process.env.FIELD_URL ?? 'https://field.invalid/fireline-atlas/'
+const qa=local && process.env.ATLAS_DATA ? await import('../../../scripts/qa/mirror.mjs') : null
+const base = qa?.site ?? process.env.FIELD_URL ?? 'https://field.invalid/fireline-atlas/'
 const dist = resolve(process.env.FIELD_DIST || 'dist')
 const data = process.env.VITE_DATA_BASE
 async function fromDisk(route) {
@@ -27,18 +28,18 @@ async function fromDisk(route) {
   finally { await source.close() }
   return route.fulfill({status:206,body,headers:{...headers,'content-range':`bytes ${start}-${end}/${file.size}`}})
 }
-const out = 'node_modules/.field-check/'
+const out = qa ? qa.out+'/field/' : 'node_modules/.field-check/'
 await mkdir(out, { recursive: true })
 const browser = await chromium.launch({ channel: 'chrome', args: ['--enable-unsafe-swiftshader', '--use-angle=metal'] })
 try {
   for (const mobile of [false, true]) {
-    const page = await browser.newPage({
+    const page = qa ? (await qa.session(browser,{width:mobile?390:1366,height:mobile?844:850,tiles:true})).page : await browser.newPage({
       viewport: mobile ? { width: 390, height: 844 } : { width: 1366, height: 850 },
       isMobile: mobile,
       hasTouch: mobile,
       serviceWorkers: 'block',
     })
-    if (local) await page.route('**/*',fromDisk)
+    if (local && !qa) await page.route('**/*',fromDisk)
     page.setDefaultTimeout(25000)
     const errors = []
     const requests = []

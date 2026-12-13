@@ -112,6 +112,11 @@ async function visit(env, row, i) {
         )
       })
     }
+    // Point symbols join the placement index after the source is loaded.
+    // Require both the projected hit and the pixels, even in the smallest viewport.
+    if (row.mode === 'point') {
+      await page.waitForFunction(() => window.__atlas.map.queryRenderedFeatures({ layers: ['sel-point'] }).length > 0)
+    }
     await page.waitForTimeout(95)
     data = await page.evaluate(inspect)
     if (data.id !== row.id || data.mode !== row.mode) reason = 'wrong record or mode'

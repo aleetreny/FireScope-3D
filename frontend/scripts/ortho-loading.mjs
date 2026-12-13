@@ -26,7 +26,7 @@ const hosts = new Set([...Object.values(cases).map(([, host]) => host), 'tiles.o
 const mobile = process.env.PHONE === '1'
 const reduce = process.env.MOTION !== '1'
 const before = process.env.BASELINE === '1'
-const dir = root + '/' + (process.env.RUN || 'results')
+const dir = process.env.ORTHO_OUT || root + '/' + (process.env.RUN || 'results')
 mkdirSync(dir, { recursive: true })
 if (process.env.BUILD) {
   process.env.VITE_DATA_BASE = pin
@@ -36,7 +36,7 @@ if (process.env.BUILD) {
 function mirror(route, u) {
   const data = u.startsWith(pin)
   const path = decodeURIComponent(u.slice((data ? pin : url).length).split('?')[0]) || 'index.html'
-  const base = data ? root : path.startsWith('corrections/') ? resolve('public') : dist
+  const base = data ? resolve(process.env.ATLAS_DATA || root) : dist
   const file = resolve(base, path)
   if (!file.startsWith(base + sep)) return route.abort()
   const headers = { 'access-control-allow-origin': '*' }
