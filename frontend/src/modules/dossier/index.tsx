@@ -133,6 +133,7 @@ const captions:Record<string,[string,string,string?]>={
   STR_DAMAGED_TOTAL:['Structures damaged','Estructuras dañadas','Estruturas danificadas'],
   STR_DESTROYED_TOTAL:['Structures destroyed','Estructuras destruidas','Estruturas destruídas'],
   medianDNBR:['Burn severity (median dNBR)','Severidad (mediana de dNBR)','Severidade (mediana de dNBR)'],
+  meanDNBR:['Burn severity (mean dNBR)','Severidad (media de dNBR)','Severidade (média de dNBR)'],
   valid_pixels:['Usable pixels','Píxeles utilizables','Píxeis utilizáveis'],
   mapped_pixels:['Pixels inside the outline','Píxeles dentro del contorno','Píxeis dentro do contorno'],
   natura2000:['Inside Natura 2000 protected areas','En espacios protegidos Natura 2000','Em áreas protegidas Natura 2000'],
@@ -171,17 +172,17 @@ const units:Record<string,[string,string,string?]>={
   deg:['°','°'], pixels:['pixels','píxeles','píxeis'], cells:['cells','celdas','células'],
   'people/cell':['people per cell','personas por celda','pessoas por célula'], people:['people','personas','pessoas'],
   detections:['detections','detecciones','deteções'], days, d:days, records:['records','registros','registos'],
-  samples:['samples','muestras','amostras'], steps:['maps','mapas'],
+  samples:['samples','muestras','amostras'], steps:['maps','mapas'], years:['years','años','anos'],
 }
 // Other source names for the same measurement.
 const same:Record<string,string>={
   CAUSE:'cause',delivered:'mapDelivery',areaSGIF:'ICNF_area',cause_type:'cause',dated_steps:'steps',reportedHa:'areaHa',area_epsg3035:'measuredArea',
   last_mapped_perimeter:'lastPerimeter',minimum_elevation:'minM',maximum_elevation:'maxM',mean_slope:'meanSlopeDeg',
   max_temperature:'max_temperature_2m',maxAirTemp:'max_temperature_2m',min_humidity:'min_relative_humidity_2m',
-  max_wind:'max_wind_speed_10m',largest_mapped_gain:'largestNetStep',
+  max_wind:'max_wind_speed_10m',peakWind:'max_wind_speed_10m',largest_mapped_gain:'largestNetStep',
   downward_revisions:'negativeSteps',matched_detections:'detections',pixels:'detections',prior_to_mapping:'detections_prior',
-  detectionDays:'firmsActiveDays',peak_frp_mw:'peakFRP',median_dNBR:'medianDNBR',natura_2000:'natura2000',
-  situation_reports:'situationReports',before:'pre',after:'post',source_quality:'quality',dated_area:'datedShare',
+  detectionDays:'firmsActiveDays',peak_frp_mw:'peakFRP',firmsPeak:'peakFRP',median_dNBR:'medianDNBR',natura_2000:'natura2000',
+  situation_reports:'situationReports',before:'pre',after:'post',scene_pre:'pre',scene_post:'post',source_quality:'quality',dated_area:'datedShare',
   conflicting_dates:'conflicts',missing_date:'unknown',median_uncertainty:'median',p95_uncertainty:'p95',
   max_uncertainty:'maximum',ICNF_date_flags:'flags',
 }

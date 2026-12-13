@@ -28,11 +28,11 @@ async function inspect() {
   }
   if (!m || !el || meta.mode === 'unlocated') return meta
   const canvas = m.getCanvas()
-  const width = canvas.clientWidth,
-    height = canvas.clientHeight
+  let width, height
   const masked = m.getLayer('case-mask') && m.getLayoutProperty('case-mask', 'visibility') !== 'none'
-  const hits = m.queryRenderedFeatures({ layers: ['sel-point', 'case-scar', 'case-front', 'case-iso'] })
-  const features = (await m.getSource(meta.mode === 'point' ? 'sel' : 'case').getData()).features
+  const isPoint = meta.mode === 'point'
+  const features = (await m.getSource(isPoint ? 'sel' : 'case').getData()).features
+  const point = isPoint && features[0]?.geometry.type === 'Point' && features[0].geometry.coordinates
   const bounds = [Infinity, Infinity, -Infinity, -Infinity]
   const project = (pts) => {
     if (Array.isArray(pts[0])) {
@@ -46,10 +46,44 @@ async function inspect() {
     bounds[2] = Math.max(bounds[2], x)
     bounds[3] = Math.max(bounds[3], y)
   }
-  for (const f of features) project(f.geometry.coordinates)
-  if (masked) project(m.getSource('case-mask').coordinates)
-  const pixels = await new Promise((resolve) => {
-    m.once('render', () => {
+  const crop = document.createElement('canvas')
+  crop.width = crop.height = 48
+  const ctx = crop.getContext('2d', { willReadFrequently: true })
+  function markerAt({ x, y }) {
+    const sx = canvas.width / width, sy = canvas.height / height
+    ctx.clearRect(0, 0, 48, 48)
+    ctx.drawImage(canvas, (x - 24) * sx, (y - 24) * sy, 48 * sx, 48 * sy, 0, 0, 48, 48)
+    const d = ctx.getImageData(0, 0, 48, 48).data
+    let amber = 0, white = 0
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i] > 190 && d[i + 1] > 105 && d[i + 1] < 220 && d[i + 2] < 136) amber++
+      if (d[i] > 215 && d[i + 1] > 215 && d[i + 2] > 215) white++
+    }
+    return amber > 0 && white > 0
+  }
+  // Symbol placement can briefly retain the previous record or lag the pixels.
+  // Read both in the same render and require two frames at the current point.
+  const started = performance.now()
+  let consecutive = 0, frames = 0
+  const { hits, pixels } = await new Promise((resolve) => {
+    function sample() {
+      frames++
+      // Terrain and the phone sheet can still move the point after camera stop.
+      width = canvas.clientWidth
+      height = canvas.clientHeight
+      const target = point && m.project(point)
+      const visible = m.queryRenderedFeatures({ layers: isPoint ? ['sel-point'] : ['case-scar', 'case-front', 'case-iso'] })
+      const hits = isPoint
+        ? visible.filter(f => target && f.geometry.type === 'Point' && target.dist(m.project(f.geometry.coordinates)) < 2).length
+        : visible.length
+      consecutive = hits && target && markerAt(target) ? consecutive + 1 : 0
+      if (isPoint && consecutive < 2 && performance.now() - started < 2000) {
+        m.once('render', sample)
+        m.triggerRepaint()
+        return
+      }
+      for (const f of features) project(f.geometry.coordinates)
+      if (masked) project(m.getSource('case-mask').coordinates)
       const c = document.createElement('canvas')
       c.width = Math.min(384, width)
       c.height = Math.min(320, height)
@@ -69,8 +103,9 @@ async function inspect() {
         min = Math.min(min, data[i])
         max = Math.max(max, data[i])
       }
-      resolve({ count, burnt, green, range: max - min })
-    })
+      resolve({ hits: isPoint && consecutive < 2 ? 0 : hits, pixels: { count, burnt, green, range: max - min } })
+    }
+    m.once('render', sample)
     m.triggerRepaint()
   })
   return {
@@ -78,7 +113,8 @@ async function inspect() {
     width,
     height,
     bounds: bounds.map(Math.round),
-    hits: hits.length,
+    hits,
+    frames,
     masked: !!masked,
     features: features.length,
     pixels,
@@ -112,12 +148,7 @@ async function visit(env, row, i) {
         )
       })
     }
-    // Point symbols join the placement index after the source is loaded.
-    // Require both the projected hit and the pixels, even in the smallest viewport.
-    if (row.mode === 'point') {
-      await page.waitForFunction(() => window.__atlas.map.queryRenderedFeatures({ layers: ['sel-point'] }).length > 0)
-    }
-    await page.waitForTimeout(95)
+    if (row.mode !== 'point') await page.waitForTimeout(95)
     data = await page.evaluate(inspect)
     if (data.id !== row.id || data.mode !== row.mode) reason = 'wrong record or mode'
     else if (data.gap || errors.length || data.overflow > 1) reason = 'load or layout'
@@ -130,7 +161,7 @@ async function visit(env, row, i) {
         masked,
         pixels,
       } = data
-      if (!hits && !masked) reason = 'missing map layer'
+      if (!hits && (!masked || row.mode === 'point')) reason = 'missing map layer'
       else if (r < 0 || b < 0 || l > w || t > h || l === null) reason = 'off screen'
       else if (!pixels.count || pixels.range < 3 || !pixels.green) reason = 'empty canvas or background'
       else if (!pixels.burnt) reason = 'no visible foreground'

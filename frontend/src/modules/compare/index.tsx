@@ -356,7 +356,7 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
     ha: t('Área', 'Area', 'Área') + ' (ha)',
     month: t('Mes', 'Month', 'Mês'),
     lat: t('Latitud', 'Latitude', 'Latitude') + ' (°)',
-    span: t('Horas entre fechas', 'Hours between dates', 'Horas entre datas') + ' (h)',
+    span: t('Horas entre fechas', 'Hours between dates', 'Horas entre datas'),
     year: t('Año', 'Year', 'Ano'),
     wind: t('Viento', 'Wind', 'Vento') + ' (km/h)',
     temp: t('Temperatura', 'Temperature', 'Temperatura') + ' (°C)',
