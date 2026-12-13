@@ -445,6 +445,7 @@ function Search({ go, open, phone, scope, lang }: { go: Go; open: (p: Pick) => v
   const [hits, setHits] = useState<ListRow[]>([])
   // the query the shown hits answer: Enter on newer text searches it first instead of taking a stale hit
   const [hitsFor, setHitsFor] = useState('')
+  const pending = text.trim() !== hitsFor
   const [shown, show] = useState(!!text)
   const [active, setActive] = useState(0)
   const [expanded, expand] = useState(!phone)
@@ -519,7 +520,11 @@ function Search({ go, open, phone, scope, lang }: { go: Go; open: (p: Pick) => v
       />
       {shown && !text.trim() && (
         <div className="fa-hints">
-          <p>{scoped ? hint : 'Names, places, provinces and official IDs: EFFIS, GlobFire, ICNF, MTBS, NFDB, CEMS…'}</p>
+          <p>{scoped ? hint : t(
+            'Busca por nombre, lugar o código oficial. Para GlobFire, usa # y el ID de cualquier año, por ejemplo #7880480.',
+            'Search by name, place or official ID. For GlobFire, use # and an ID from any year, e.g. #7880480.',
+            'Pesquisa por nome, local ou código oficial. Para GlobFire, usa # e o ID de qualquer ano, por exemplo #7880480.',
+          )}</p>
           <div>
             {!scoped && TRY.map((t) => (
               <button key={t} type="button" onClick={() => setText(t)}>
@@ -532,8 +537,9 @@ function Search({ go, open, phone, scope, lang }: { go: Go; open: (p: Pick) => v
       {shown && text.trim().length >= 2 && (
         <div className="fa-hits" role="listbox" aria-label="Search results">
           {scoped && <p>{hint}</p>}
-          {!hits.length && <p>{scoped ? t('Sin resultados con estos filtros.', 'No match with these filters.', 'Sem resultados com estes filtros.') : 'No match in the loaded registers yet.'}</p>}
-          {hits.map((r, i) => (
+          {pending && <p role="status">{t('Buscando…', 'Searching…', 'A pesquisar…')}</p>}
+          {!pending && !hits.length && <p>{scoped ? t('Sin resultados con estos filtros.', 'No match with these filters.', 'Sem resultados com estes filtros.') : 'No match in the loaded registers yet.'}</p>}
+          {!pending && hits.map((r, i) => (
             <button key={r.layer + ':' + r.id} role="option" aria-selected={i === active} className={'fa-hit ' + r.layer} onMouseEnter={() => setActive(i)} onClick={() => choose(r)}>
               <i className="fa-dot" />
               <span>

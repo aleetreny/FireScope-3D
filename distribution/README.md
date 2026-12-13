@@ -1,5 +1,17 @@
 # Atlas public data origin
 
+## Direct GlobFire records
+
+In the pinned edition, `?case=21391187&gy=2025` loads a single verified block. Search for `#7880480` or `GlobFire 7880480` to find an exact ID across all 24 years. A plain number of five or more digits also checks GlobFire alongside other catalogues. Evidence filters keep search within the selected registers. The globe and the full analogue scan continue to use annual files.
+
+There are 512 blocks per year, addressed by ID modulo 512. Each block is gzipped. Its decoded content ends with nine 32-byte SHA-256 sibling hashes in leaf-to-root order. The leaf is SHA-256 of the preceding bytes. At each level, hash the left and right child digests together, using the low bit of the slot to choose the side, then shift the slot right. Check against the yearly root bundled with the client before trusting any row or reporting an absent ID. Neither gzip timestamps nor compression levels enter the proof.
+
+The payload starts with `FGL1`, a little-endian uint32 row count, 40 bytes per row, and a uint32 offset to a trailing JSON object of display rings for the 13 dateline exceptions. Offsets start at the FGL1 header. Each row contains the original 12 bytes for ID, area and day offsets, two float32 coordinates rounded as in the globe, the country byte, the seven FEQ1 quality bytes and three uint32 offsets to the shape, burn dates and thermal rows. Each event's three streams are contiguous and end at the following shape or the JSON offset. Empty thermal data retains its distinct meaning. A failure to fetch within 3.5 seconds or to verify and decode a block triggers the annual reader. Both readers share the same cell and detection decoders.
+
+Run `node distribution/globfire_lookup.mjs` from the repository root with the pinned public distribution manifest and local atlas installed. It checks input hashes, ID uniqueness across years, shapes, day codes, quality and thermal bytes, then packs a separate immutable edition under `data/cache/globfire-fast`. Publish it as below. Add the digest to the reader allowlist and copy the generated `globfireLookup.json` into `frontend/src/atlas/`. The year bounds support old links without a year. Up to two adjacent years can cover the same ID range. An explicit year always takes precedence.
+
+Run `node frontend/scripts/globfire-lookup-test.mjs` to recreate all 12,288 blocks offline, verify the client pin and compare the two worker paths on 249 events. This includes the dateline, empty FIRMS records, cross-year search, corrupt responses, service failure, timeout and recovery. With a production build, `EVIDENCE_LIVE=1 node frontend/scripts/evidence-browser-test.mjs` tests the public blocks in Chrome with local copies of the base archive.
+
 ## Direct EFFIS records
 
 A direct link such as `?case=effis-14935` can read one small block before the user ever visits the globe. The optional lookup contains only the original public EFFIS index tuples and their European replay identifiers. It uses the same last-link rule as the globe. Geometry, scene and profile requests still refer to the original edition. The globe keeps its existing indexes and never builds a partial spatial index from the lookup.

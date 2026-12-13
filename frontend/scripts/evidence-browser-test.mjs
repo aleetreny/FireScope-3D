@@ -42,12 +42,16 @@ async function test(width, height, lang, example) {
   p.setDefaultTimeout(software ? 90000 : process.env.CI ? 45000 : 16000)
   p.on('pageerror', err => errors.push(err.message))
   const seen = []
+  const blocks = []
+  p.on('request', r => {
+    if (r.url().includes('/atlas/globfire-lookup/')) blocks.push(r.url())
+  })
   let block = false
   let holdRelief, denyRelief=false
   await p.route('**/*', async route => {
     const url = route.request().url()
     const prefix = url.startsWith(site) ? site : url.startsWith(base) ? base : null
-    if (example && url.startsWith(new URL(base).origin+'/') && /^\/[0-9a-f]{64}\/atlas\/(passes|effis-lookup)\/\d+\.json\.gz$/.test(new URL(url).pathname)) return route.continue()
+    if (example && url.startsWith(new URL(base).origin+'/') && /^\/[0-9a-f]{64}\/atlas\/(?:(passes|effis-lookup)\/\d+\.json\.gz|globfire-lookup\/\d{4}\/\d+\.bin)$/.test(new URL(url).pathname)) return route.continue()
     if (!prefix) return example && providers.has(new URL(url).hostname) ? route.continue() : route.abort()
     const file = new URL(url).pathname.slice(new URL(prefix).pathname.length) || 'index.html'
     seen.push(file)
@@ -225,6 +229,10 @@ async function test(width, height, lang, example) {
       })
       console.log(JSON.stringify({ name, width, openMs, ...result }))
       await shot('live-'+name)
+      if (/^case=\d+&gy=/.test(params)) {
+        assert.equal(blocks.length, 1)
+        assert.ok(!seen.some(f => /^(points|shapes|days|signals|event-quality)\//.test(f)), 'GlobFire used the annual files')
+      }
       if (name==='losse' || name==='laza') {
         assert.ok(!seen.includes('effis/index.json') && !seen.includes('euro-atlas/index.json'), 'Direct EFFIS lookup unexpectedly used the full index')
         const box=await brief('passes',true)
@@ -252,6 +260,23 @@ async function test(width, height, lang, example) {
         await p.waitForTimeout(450)
         await checkViewport()
         await shot('live-other-image')
+      }
+      if (name === 'composite') {
+        // Search a different year with the entire world layer switched off.
+        const searchFrom = seen.length
+        await p.goto(site+'?layers=replay&gy=2025&lang='+lang)
+        if (mobile) await p.getByRole('button', { name:'Search fires', exact:true }).click()
+        const search = p.locator('input[type=search]')
+        await search.fill('#7880480')
+        await p.locator('.fa-hit').first().filter({hasText:'GlobFire #7880480'}).waitFor()
+        await search.press('Enter')
+        await p.locator('.fa-selected').getByRole('button',{name:'Open in 3D'}).click()
+        await p.waitForURL(u => u.searchParams.get('case') === '7880480' && u.searchParams.get('gy') === '2010')
+        await p.locator('.fa-banner .pill').first().waitFor({state:'attached'})
+        assert.equal(blocks.length,2,'search, pick and open share one block')
+        assert.deepEqual(seen.slice(searchFrom).filter(f => f.startsWith('points/') || f.startsWith('v2/expanded/')), [])
+        await checkViewport()
+        console.log('Cross-year GlobFire search and open passed', width)
       }
       return
     }

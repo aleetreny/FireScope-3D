@@ -64,6 +64,7 @@ jobs:
           python -m pipeline.atlas.validate_profiles
           python -m pipeline.chronicle.validate
           node pipeline/global_atlas/verify_chains.mjs
+          node frontend/scripts/globfire-lookup-test.mjs
           FIRELINE_DIST=frontend/dist python -m unittest pipeline.analogs.test_build pipeline.two_clocks.test_build
       - name: Exercise full local build
         working-directory: frontend

@@ -12,7 +12,7 @@ function isAppResource(url) {
   if (!DATA || !DATA.startsWith('https://')) return false;
   if (url.href.startsWith(DATA)) return true;
   // Verified direct record blocks live in their own immutable edition.
-  return url.origin === new URL(DATA).origin && /^\/[a-f0-9]{64}\/atlas\/effis-lookup\/\d+\.json\.gz$/.test(url.pathname);
+  return url.origin === new URL(DATA).origin && /^\/[a-f0-9]{64}\/atlas\/(?:effis-lookup\/\d+\.json\.gz|globfire-lookup\/\d{4}\/\d+\.bin)$/.test(url.pathname);
 }
 const TILE_HOSTS = ['s3.amazonaws.com'];
 

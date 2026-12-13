@@ -25,6 +25,7 @@ import {
 import type { CorpusFilter, Hist, LayerId, ListRow, Request, Response, ViewResult } from './corpus'
 import { CompactClusterIndex, expandedStore, looksLikeExpandedId, type ExpandedSearchHit } from './expanded'
 import effisLookup from './effisLookup.json'
+import { candidateYears, canLookup, lookupEvent, type GlobePoint } from './globfireLookup'
 
 declare const self: DedicatedWorkerGlobalScope
 const post = (m: Response) => self.postMessage(m)
@@ -41,18 +42,23 @@ type Register = { year: number; grid: [number, number, number][]; ids: Uint32Arr
 let world: Register | undefined
 let worldIndex: World | undefined
 
-const SRC = { research: 0, incident: 1, effis: 2, spain: 3, world: 4, gofer: 5, expanded: 6, expandedSearch: 7 } as const
+const SRC = { research: 0, incident: 1, effis: 2, spain: 3, world: 4, gofer: 5, expanded: 6, searchHit: 7 } as const
 const ref = (src: number, i: number) => src * 1e7 + i
 const unref = (r: number) => [Math.floor(r / 1e7), r % 1e7] as const
 
 let expandedSlots: { sourceId: string; offset: number; count: number }[] = []
-const expandedSearchRing: Entry[] = []
-let expandedSearchCursor = 0
+const searchRing: Entry[] = []
+let searchCursor = 0
+
+function stashSearch(row: Entry): number {
+  const idx = searchCursor
+  searchCursor = (searchCursor + 1) & 255
+  searchRing[idx] = row
+  return ref(SRC.searchHit, idx)
+}
 
 function stashExpandedSearch(hit: ExpandedSearchHit): number {
-  const idx = expandedSearchCursor
-  expandedSearchCursor = (expandedSearchCursor + 1) & 255
-  expandedSearchRing[idx] = {
+  return stashSearch({
     id: hit.id,
     name: hit.name,
     country: hit.country,
@@ -67,8 +73,7 @@ function stashExpandedSearch(hit: ExpandedSearchHit): number {
     file: '',
     collection: 'expanded',
     sourceId: hit.sourceId,
-  }
-  return ref(SRC.expandedSearch, idx)
+  })
 }
 
 function expandedEntryAt(i: number): Entry | undefined {
@@ -90,32 +95,38 @@ function entry(r: number): Entry | undefined {
   if (src === 4 && world && i < world.ids.length) return worldEntry(i)
   if (src === 5) return goferRows[i]
   if (src === 6) return expandedEntryAt(i)
-  if (src === 7) return expandedSearchRing[i]
+  if (src === 7) return searchRing[i]
 }
 const day = (y: number, d: number) => new Date(Date.UTC(y, 0, 1) + 86400000 * d).toISOString().slice(0, 10)
 function worldEntry(i: number, w = world!): Entry {
   const id = w.ids[i]
-  const outline = w.outlines.get(id)
+  return globeEntry({
+    id, year: w.year, url: w.url, country: w.codes[w.cc[i]] ?? 'ZZ',
+    ha: w.ha[i], start: w.start[i], end: w.end[i], lon: w.lon[i], lat: w.lat[i],
+    rings: w.outlines.get(id)?.rings,
+  })
+}
+function globeEntry({ id, year, url, country, ha, start, end, lon, lat, rings }: GlobePoint): Entry {
   return {
     collection: 'world',
     id: String(id),
     name: 'GlobFire #' + id,
-    country: w.codes[w.cc[i]] ?? 'ZZ',
+    country,
     source: 'JRC / GWIS · GlobFire',
-    url: w.url,
-    ha: w.ha[i],
-    start: day(w.year, w.start[i]),
-    end: day(w.year, w.end[i]),
-    lon: w.lon[i],
-    lat: w.lat[i],
-    year: w.year,
+    url,
+    ha,
+    start: day(year, start),
+    end: day(year, end),
+    lon,
+    lat,
+    year,
     file: '',
-    steps: outline ? 1 : 0,
-    rings: outline?.rings,
+    steps: rings ? 1 : 0,
+    rings,
     credit: 'European Commission JRC, GWIS · GlobFire (MODIS MCD64A1 C6.1)',
     notes:
       'Satellite-derived event. Country estimated from a representative point. ' +
-      (outline
+      (rings
         ? 'Simplified exterior rings may omit islands and holes.'
         : 'Point only. The full perimeter is in the annual source file.'),
   }
@@ -379,6 +390,22 @@ function filteredArchives() {
   return allowed
 }
 
+// Plain 4-digit queries are commonly years. #123 or GlobFire 123 makes
+// shorter IDs explicit. Never load an entire annual register for a keystroke.
+async function searchGlobe(q: string) {
+  const match = /^(?:(?:globfire\s*#?\s*|#)([1-9]\d{0,7})|([1-9]\d{4,7}))$/i.exec(q.trim())
+  if (!match) return
+  const id = Number(match[1] ?? match[2])
+  if (world) {
+    const index = world.ids.indexOf(id)
+    if (index !== -1) return worldEntry(index)
+  }
+  for (const year of candidateYears(base, id)) {
+    const event = await lookupEvent(base, year, id).catch(() => undefined)
+    if (event) return globeEntry(event.point)
+  }
+}
+
 async function search(q: string, layers?: LayerId[], limit = 28): Promise<ListRow[]> {
   const allowed = (r: number, layer: LayerId) => {
     if (!layers) return true
@@ -386,6 +413,16 @@ async function search(q: string, layers?: LayerId[], limit = 28): Promise<ListRo
     const row = entry(r)
     return !!row && row.ha >= filter.minHa && (!filter.country || row.country === filter.country)
       && (!filter.year || +row.start.slice(0, 4) === filter.year)
+  }
+  // A prefixed ID is unambiguous. Skip unrelated regional shards and the
+  // catalogue text scan when we can answer it directly.
+  const explicit = !layers && /^(?:globfire\s*#?\s*|#)[1-9]\d{0,7}$/i.test(q.trim())
+  if (explicit) {
+    const hit = await searchGlobe(q)
+    if (hit) {
+      const row = listRow(stashSearch(hit), 'event')
+      if (row) return [row]
+    }
   }
   const fullPlain = plain(q).trim()
   const keys = fullPlain.split(/\s+/).filter(Boolean)
@@ -426,7 +463,15 @@ async function search(q: string, layers?: LayerId[], limit = 28): Promise<ListRo
 
   // On-demand search over the 9 expanded archives (isolated so failures never affect existing hits)
   const eligible = layers && layers.includes('expanded') && filter.evidence ? filteredArchives() : undefined
-  const expHits = layers && !eligible?.size ? [] : await expandedStore.search(q, limit, eligible).catch(() => [])
+  const [expHits, globalHit] = await Promise.all([
+    layers && !eligible?.size ? [] : expandedStore.search(q, limit, eligible).catch(() => []),
+    layers || explicit ? undefined : searchGlobe(q),
+  ])
+  if (globalHit && !seenIds.has(globalHit.id)) {
+    seenIds.add(globalHit.id)
+    const row = listRow(stashSearch(globalHit), 'event')
+    if (row) hits.push({ row, score: 30 })
+  }
   for (const eh of expHits) {
     if (seenIds.has(eh.id)) continue
     seenIds.add(eh.id)
@@ -776,9 +821,8 @@ function seamCells(rings: Point[][], anchor: number) {
 
 /** Decode one record's MODIS cell boundary: chain codes on the sinusoidal 1/240° grid, corners only.
  * With `rows`, every vertical unit edge is also saved by its lower row, for the cell scan. */
-function shapeAt(s: Annual, i: number, rows?: Map<number, number[]>): Point[][] | undefined {
-  const bytes = s.bytes
-  let p = s.offsets[i]
+function shapeAt(bytes: Uint8Array, rows: Map<number, number[]>): Point[][] | undefined {
+  let p = 0
   const varint = () => {
     let v = 0,
       scale = 1,
@@ -812,7 +856,7 @@ function shapeAt(s: Annual, i: number, rows?: Map<number, number[]>): Point[][] 
     for (let e = 0; e < edges; e++) {
       const d = (bytes[p + (e >> 2)] >> ((e & 3) * 2)) & 3
       if (e && d !== prev) ring.push(ll(x, y))
-      if (rows && (d === 1 || d === 3)) {
+      if (d === 1 || d === 3) {
         const row = d === 1 ? y : y - 1
         const xs = rows.get(row)
         if (xs) xs.push(x)
@@ -838,16 +882,43 @@ const loadQuality = annualFile(async (year) => {
   if (String.fromCharCode(v.getUint8(0), v.getUint8(1), v.getUint8(2), v.getUint8(3)) !== 'FEQ1') throw Error('Unknown date-quality format')
   const n = v.getUint32(4, true)
   if (buf.byteLength < 8 + 7 * n) throw Error('Truncated date-quality file')
-  return { n, v }
+  return { n, v: new DataView(buf, 8) }
 })
-function qualityAt({ n, v }: { n: number; v: DataView }, i: number): Entry['dateQA'] {
-  const median = v.getUint8(8 + i)
+function qualityAt(v: DataView, n: number, i: number): Entry['dateQA'] {
+  const median = v.getUint8(i)
   if (median === 255) return null
-  const p95 = v.getUint8(8 + n + i),
-    max = v.getUint8(8 + 2 * n + i),
-    relabeled = v.getUint16(8 + 3 * n + 2 * i, true),
-    shortened = v.getUint16(8 + 5 * n + 2 * i, true)
+  const p95 = v.getUint8(n + i),
+    max = v.getUint8(2 * n + i),
+    relabeled = v.getUint16(3 * n + 2 * i, true),
+    shortened = v.getUint16(5 * n + 2 * i, true)
   return { median: median / 2, p95, max, relabeled: relabeled === 65535 ? 0 : relabeled, shortened: shortened === 65535 ? 0 : shortened }
+}
+
+// Both storage layouts feed exactly the same geometry, date and thermal decoders.
+// Copy the day bytes so one open record never retains an entire file or block.
+function completeEvent(row: Entry, shape: Uint8Array, days?: Uint8Array, signals?: Uint8Array, quality?: Entry['dateQA']) {
+  const rows = new Map<number, number[]>()
+  const native = shapeAt(shape, rows)
+  const rings = native ?? row.rings
+  if (!rings?.length) return row
+  row.rings = rings
+  row.steps = 1
+  row.notes = 'Satellite-derived event. MODIS 500 m burned cells as mapped, holes and separate parts included. Country estimated from a representative point.'
+  if (quality !== undefined) row.dateQA = quality
+  if (days?.length) {
+    const xy = native ? scanCells(rows) : seamCells(rings, row.lon)
+    if (xy.length === days.length * 2) row.chronicle = { xy, d: days.slice() }
+  }
+  if (signals) {
+    // Kept when empty: no detection inside the perimeter, unlike a missing file.
+    row.signals = []
+    const dv = new DataView(signals.buffer, signals.byteOffset, signals.byteLength)
+    for (let o = 0; o < signals.length; o += 10) {
+      const frp = dv.getUint16(o + 8, true)
+      row.signals.push([signals[o], signals[o + 1], dv.getUint16(o + 2, true), dv.getUint16(o + 4, true), dv.getUint16(o + 6, true), frp === 65535 ? null : frp])
+    }
+  }
+  return row
 }
 
 // Deep links need one record, not the globe's spatial index. Each authenticated
@@ -900,55 +971,58 @@ async function record(id: string, year?: number): Promise<Entry | undefined> {
     return spainDup.get(id) ?? spainRows.find((r) => r.id === id)
   }
   if (/^\d+$/.test(id)) {
-    const years = year ? [year] : world ? [world.year] : []
-    for (const y of years) {
-      const data = await register(y)
-      const key = Number(id)
-      for (let i = 0; i < data.ids.length; i++)
-        if (data.ids[i] === key) {
-          const row = worldEntry(i, data)
+    const key = Number(id)
+    if (!Number.isSafeInteger(key) || key < 1 || key > 0xffffffff) return
+    if (!year) {
+      const candidates = candidateYears(base, key)
+      if (candidates.length) {
+        // A retryable error for one candidate must not hide the other year's result.
+        let failure: unknown
+        for (const candidate of candidates) {
           try {
-            // Only a confirmed ID needs these annual files. None depends on
-            // decoding the others. Keep the simplified fallback if geometry fails.
-            const [s, days, signals, qa] = await Promise.all([
-              loadShapes(y),
-              loadDays(y).catch(() => undefined),
-              loadSignals(y).catch(() => undefined),
-              loadQuality(y).catch(() => undefined),
-            ])
-            if (s.offsets.length !== data.ids.length) throw Error('Perimeter file does not match the register')
-            const rows = new Map<number, number[]>()
-            const native = shapeAt(s, i, rows)
-            const rings = native ?? row.rings
-            if (rings?.length) {
-              row.rings = rings
-              row.steps = 1
-              row.notes = 'Satellite-derived event. MODIS 500 m burned cells as mapped, holes and separate parts included. Country estimated from a representative point.'
-              // optional: the burn date of every cell, and FIRMS detections inside the perimeter by day
-              if (qa && qa.n === data.ids.length) row.dateQA = qualityAt(qa, i)
-              if (days && days.offsets.length === data.ids.length + 1) {
-                const d = days.bytes.slice(days.offsets[i], days.offsets[i + 1])
-                const xy = native ? scanCells(rows) : seamCells(rings, row.lon)
-                if (xy.length === d.length * 2 && d.length) row.chronicle = { xy, d }
-              }
-              if (signals && signals.offsets.length === data.ids.length + 1) {
-                const out: NonNullable<Entry['signals']> = []
-                const dv = new DataView(signals.bytes.buffer, signals.bytes.byteOffset)
-                for (let o = signals.offsets[i]; o < signals.offsets[i + 1]; o += 10) {
-                  const frp = dv.getUint16(o + 8, true)
-                  out.push([signals.bytes[o], signals.bytes[o + 1], dv.getUint16(o + 2, true), dv.getUint16(o + 4, true), dv.getUint16(o + 6, true), frp === 65535 ? null : frp])
-                }
-                // kept when empty: no detection inside the perimeter, unlike a missing file
-                row.signals = out
-              }
-            }
-          } catch {
-            /* the simplified outline or the point stays */
-          }
-          return row
+            const row = await record(id, candidate)
+            if (row) return row
+          } catch (error) { failure = error }
         }
+        if (failure) throw failure
+        return
+      }
     }
-    return undefined
+    const y = year ?? world?.year
+    if (!y) return
+    const direct = canLookup(base, y)
+    if (direct) {
+      try {
+        const event = await lookupEvent(base, y, key)
+        if (!event) return
+        const row = completeEvent(globeEntry(event.point), event.shape, event.days, event.signals, qualityAt(event.quality, 1, 0))
+        if (!row.chronicle && event.days.length) throw Error('GlobFire cell count mismatch')
+        return row
+      } catch {
+        // Missing, slow, damaged or incompatible blocks fall back to annual files.
+      }
+    }
+    // A slow lookup must never switch the active map back to an older year.
+    const data = direct ? (world?.year === y ? world : await (pendingYears.get(y) ?? loadWorld(y))) : await register(y)
+    const i = data.ids.indexOf(key)
+    if (i < 0) return
+    const row = worldEntry(i, data)
+    try {
+      const [s, days, signals, qa] = await Promise.all([
+        loadShapes(y),
+        loadDays(y).catch(() => undefined),
+        loadSignals(y).catch(() => undefined),
+        loadQuality(y).catch(() => undefined),
+      ])
+      const n = data.ids.length
+      if (s.offsets.length !== n) throw Error('Perimeter file does not match the register')
+      const slice = (file?: Annual) => file?.offsets.length === n + 1
+        ? file.bytes.subarray(file.offsets[i], file.offsets[i + 1]) : undefined
+      return completeEvent(row, s.bytes.subarray(s.offsets[i], s.offsets[i + 1]),
+        slice(days), slice(signals), qa?.n === n ? qualityAt(qa.v, n, i) : undefined)
+    } catch {
+      return row // Retain the simplified outline or point if the geometry file failed.
+    }
   }
   // Canonical regional IDs resolve directly from their shard, even when
   // the research catalogue is absent or the explorer hasn't been opened.
