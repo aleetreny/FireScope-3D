@@ -55,7 +55,7 @@ import { buildMask, DayPainter, MaskPainter, type Painter } from './map/mask'
 import { inSpain } from './map/spain'
 import { colorize, coverColor, DNBR, feather, summits, type Summit } from './map/raster'
 import type { Base } from './map/style'
-import { RegionalOrtho, RegionalOrthoControl, useRegionalOrtho } from './RegionalOrtho'
+import { RegionalOrtho, RegionalOrthoControl, useRegionalOrtho, orthoRegionFor } from './RegionalOrtho'
 import { ToolBar, ToolBody, toolFrom, localeFrom } from './Tools'
 import type { Locale, ToolId } from '../contracts/atlasV2'
 import { SceneFinder } from './SceneFinder'
@@ -280,7 +280,10 @@ const hm = (ms: number) => {
 }
 const stamp = (ms: number) => day(ms) + ' ' + hm(ms)
 /** A step time as the source states it: burn days have no time of day. */
-const when2 = (d: Data, ms: number, locale:Locale='en') => day(ms,locale) + (d.unit === 'day' ? '' : ' '+hm(ms))
+const shortSeries = (d: Data) => d.dated && d.end - d.start < H
+const droneFrames = (d: Data) => d.entry.collection === 'incident' && shortSeries(d)
+const seconds = (ms: number) => ':' + pad2(new Date(ms).getUTCSeconds())
+const when2 = (d: Data, ms: number, locale:Locale='en') => day(ms,locale) + (d.unit === 'day' ? '' : ' '+hm(ms) + (shortSeries(d) ? seconds(ms) : ''))
 const utc = (d: Data) => (d.unit === 'day' ? '' : ' UTC')
 const unitName = (d: Data, locale:Locale) => {
   const t=translate(locale)
@@ -294,9 +297,11 @@ const areaOf = (d: Data, ha: number) => (d.approx ? '≈ ' : '') + area(ha)
 /** '2022-08-02' → '2 Aug 2022' */
 const dmy = (d: string) => Number(d.slice(8, 10)) + ' ' + MON[Number(d.slice(5, 7)) - 1] + ' ' + d.slice(0, 4)
 const num = (v: number | null | undefined, digits = 0) => (v == null || !Number.isFinite(v) ? '—' : v.toLocaleString('en-US', { maximumFractionDigits: digits, minimumFractionDigits: digits }))
-const speedLabel = (s: number) => (s === 0 ? 'Map by map' : s < 1 ? Math.round(s * 60) + ' min/s' : s + ' h/s')
+const speedLabel = (s: number) => (s === 0 ? 'Map by map' : s < 1 / 60 ? Math.round(s * 3600) + '×' : s < 1 ? Math.round(s * 60) + ' min/s' : s + ' h/s')
 const SPEEDS = [0.25, 0.5, 1, 2, 3, 6, 12, 24, 48, 96]
+const shortSpeeds = [1, 4, 8, 16, 32, 48, 60, 120].map(s => s / 3600)
 function duration(h: number) {
+  if (h < 1 / 60) return Math.round(h * 3600) + ' s'
   if (h < 1) return Math.round(h * 60) + ' min'
   if (h < 48) return num(h, h < 10 ? 1 : 0) + ' h'
   return num(h / 24, 1) + ' days'
@@ -422,8 +427,16 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
       const b: Box = painter ? painter.extent : (bounds(steps) ?? entry.bbox ?? [entry.lon - 0.01, entry.lat - 0.01, entry.lon + 0.01, entry.lat + 0.01])
       // Frame a direct link immediately. Start tile requests before lab metadata arrives.
       engine.setInsets({ top: 40, right: 0, bottom: currentLayout() === 'phone' ? 84 : 48, left: 0 })
-      const small = (b[2] - b[0]) * Math.cos((entry.lat * Math.PI) / 180) < 0.01
-      const frame = () => engine.flyToBox(b, { focus: true, pitch: small ? 52 : 60, bearing: -12, maxZoom: small ? 17 : 15.2, duration: animate ? 450 : 0, extra: small ? 90 : 36 })
+      // A ten-metre mosaic enlarged 20× looks like a missing photograph.
+      // Keep geographic context outside aerial coverage, while preserving
+      // at least 56 pixels along a tiny footprint and free manual zoom.
+      const cosLat = Math.cos(entry.lat * Math.PI / 180)
+      const spanM = Math.max((b[2] - b[0]) * cosLat, b[3] - b[1]) * 111320
+      const small = spanM < 1113
+      const aerial = inSpain(entry.lon, entry.lat) || orthoRegionFor(entry)
+      const nativeZoom = Math.log2(78271.52 * cosLat / Math.max(0.01, Math.min(2.5, spanM / 56)))
+      const maxZoom = Math.min(small ? 17 : 15.2, aerial ? 17 : Math.max(12, nativeZoom))
+      const frame = () => engine.flyToBox(b, { focus: true, pitch: small ? 52 : 60, bearing: -12, maxZoom, duration: animate ? 450 : 0, extra: small ? 90 : 36 })
       const detail = entry.collection === 'europe'
       if (detail) frame()
       const extra = detail ? await extras : undefined
@@ -449,7 +462,7 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
       const dated = steps.length > 1 && times.every(Number.isFinite)
       const origin = dated ? times[0] : Date.parse(entry.start)
       // satellite detections: hours from the first map; never shown before their acquisition time
-      const hotspots: Hotspot[] = (an?.thermal ?? [])
+      const hotspots: Hotspot[] = (an?.thermal ?? study?.thermal ?? [])
         .map(([time, lon, lat, frp, sensor]) => ({ time, lon, lat, frp: frp ?? 0, sensor, h: (Date.parse(time) - origin) / H }))
         .filter((p) => Number.isFinite(p.h))
       let start = dated ? times[0] : origin,
@@ -498,12 +511,15 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
       const isDelivery = !!delivered && initial.get('clock') === 'delivery'
       if (dated && Number.isInteger(stepParam) && stepParam >= 1 && stepParam <= steps.length) clock = (isDelivery ? delivered : times)[stepParam - 1]
       else if (dated && Number.isFinite(timeParam)) clock = Math.min(end, Math.max(start, timeParam))
-      const span = Math.max(1, (end - start) / H)
-      const speed = SPEEDS.reduce((best, s) => (Math.abs(Math.log(span / 24 / s)) < Math.abs(Math.log(span / 24 / best)) ? s : best), 1)
+      const span = Math.max(1 / 3600, (end - start) / H)
+      const speed = (shortSeries(d) ? shortSpeeds : SPEEDS).reduce((best, s) => (Math.abs(Math.log(span / 24 / s)) < Math.abs(Math.log(span / 24 / best)) ? s : best), 1)
       const view = onAxis(d, isDelivery)
       const k = !steps.length ? -1 : dated ? stepAt(view.times, clock) : steps.length - 1
       // A single extent has no measured front. Keep the actual ground visible.
       if (!dated) setLayer('scar', { opacity:0.3 })
+      // Dense UAV annotations are separate snapshots. A stack of several
+      // hundred nearly identical outlines would obscure the current frame.
+      if (droneFrames(d)) setLayer('iso', { on:false })
       set({ data: view, clock, k, delivery: isDelivery, speed, error: undefined })
       // Profiles and dated imagery must never keep a real perimeter off the terrain.
       if (entry.collection === 'effis' && entry.effisId != null) {
@@ -621,7 +637,7 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
       engine.refreshMask()
       return
     }
-    engine.setStep(k, layers.missing.on ? data.steps[k]?.missing : undefined, forward && playing, data.order)
+    engine.setStep(k, layers.missing.on ? data.steps[k]?.missing : undefined, forward && playing, data.order, droneFrames(data))
   }, [k, data?.painter, data?.steps, data?.order, layers.missing.on, layers.front.on, layers.undated.on]) // eslint-disable-line react-hooks/exhaustive-deps
   // the illustrated fire is drawn from the extent of the current step, never from a later one
   const rings = useRef<{ data: Data; field: RingsField } | undefined>(undefined)
@@ -636,7 +652,7 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
     return twilight(engine.map, singleOutline ? 0.46 : 0.58)
   }, [engine, data?.steps, fxOn, singleOutline, daylight, base, q?.get('tool')]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (terrainReady && data?.dated && fxPreference == null && !layers.fx.on && !photo &&
+    if (terrainReady && data?.dated && !droneFrames(data) && fxPreference == null && !layers.fx.on && !photo &&
         !layers.surface.on && !layers.after.on && !layers.dnbr.on && !layers.land.on && base === 'satellite' &&
         !matchMedia('(prefers-reduced-motion: reduce)').matches && toolFrom(q) !== 'twoClocks')
       set({ layers: { ...layers, fx: { ...layers.fx, on:true } } })
@@ -880,7 +896,7 @@ function mapCaption(data: Data, k: number, delivery: boolean, locale: Locale) {
     const ymd = locale === 'en' ? when(date.toISOString().slice(0,10)) : date.toLocaleDateString(locale,{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
     return t('Día ','Burn day ','Dia ') + position + ' · ' + ymd + ' · ' + t('MODIS sin hora','MODIS date, no time of day','MODIS sem hora')
   }
-  const time = (locale === 'en' ? stamp(ms) : date.toLocaleDateString(locale,{day:'numeric',month:'short',timeZone:'UTC'}) + ' ' + hm(ms)) + ' UTC'
+  const time = (locale === 'en' ? stamp(ms) : date.toLocaleDateString(locale,{day:'numeric',month:'short',timeZone:'UTC'}) + ' ' + hm(ms)) + (shortSeries(data) ? seconds(ms) : '') + ' UTC'
   if (data.unit === 'hour') return t('Hora ','Hourly extent ','Hora ') + position + ' · ' + time
   const action = delivery ? t('entrega','delivered','entrega') : t('captura','acquired','captura')
   return t('Mapa ','Map ','Mapa ') + position + ' · ' + action + ' ' + time
@@ -983,11 +999,15 @@ function Stage({ engine, locale, reference, contrast }: { engine: Engine; locale
   useEffect(() => {
     const run = () => {
       const placed: { x: number; y: number }[] = []
+      const width = engine.map.getContainer().clientWidth
       for (const it of [...live.current.values()].sort((a, b) => b.prio - a.prio)) {
         const p = engine.map.project(it.at)
-        const hit = placed.some((q) => Math.abs(q.x - p.x) < 128 && Math.abs(q.y - p.y) < 30)
+        const flip = p.x > width - 144 && p.x > width / 2
+        it.el.classList.toggle('label-left', flip)
+        const center = p.x + (flip ? -60 : 60)
+        const hit = placed.some((q) => Math.abs(q.x - center) < 128 && Math.abs(q.y - p.y) < 32)
         it.el.classList.toggle('collide', hit)
-        if (!hit) placed.push(p)
+        if (!hit) placed.push({ x:center, y:p.y })
       }
     }
     let t = 0
@@ -995,9 +1015,11 @@ function Stage({ engine, locale, reference, contrast }: { engine: Engine; locale
       if (!t) t = window.setTimeout(() => ((t = 0), run()), 120)
     }
     engine.map.on('move', later)
+    engine.map.on('idle', later)
     const first = window.setTimeout(run, 30)
     return () => {
       engine.map.off('move', later)
+      engine.map.off('idle', later)
       clearTimeout(t)
       clearTimeout(first)
     }
@@ -1567,7 +1589,7 @@ function Timeline({ data, compact, locale }: { data: Data; compact?: boolean; lo
             </button>
             {menu && (
               <div className="menu-pop fa-speed-menu" role="menu">
-                {[0, ...SPEEDS].map((s) => (
+                {[0, ...(shortSeries(data) ? shortSpeeds : SPEEDS)].map((s) => (
                   <button
                     key={s}
                     role="menuitemradio"
@@ -2126,6 +2148,22 @@ function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
           setLayer(side,{on:true,opacity:1})
         } : undefined}
         onFile={()=>{ set({sheet:null}); go?.({tool:'dossier'},true) }} />
+      <div className="fa-case-access">
+        {data.entry.incident && <>
+          <a className="btn-sm" href={'?incident=' + encodeURIComponent(data.entry.id)}>
+            {shortSeries(data) ? t('Ver vuelo original','Watch recorded flight','Ver voo original') : t('Reconstrucción detallada','Detailed reconstruction','Reconstrução detalhada')}
+          </a>
+          <small>{shortSeries(data)
+            ? t('Superficie anotada a mano. Georreferenciación aproximada.','Hand-annotated area. Approximate georeferencing.','Área anotada à mão. Georreferenciação aproximada.')
+            : t('Perímetros de Copernicus y detecciones FIRMS.','Copernicus perimeters and FIRMS detections.','Perímetros Copernicus e deteções FIRMS.')}</small>
+        </>}
+        <button type="button" className="btn-sm" onClick={() => { showOnGround(); go?.({tool:'dossier',section:'response'},true) }}>
+          {t('Recursos y respuesta','Resources and response','Meios e resposta')}
+        </button>
+        <button type="button" className="btn-sm fa-mobile-video" onClick={() => { showOnGround(); go?.({tool:'vision'},true) }}>
+          {t('Analizar vídeo local','Analyze local video','Analisar vídeo local')}
+        </button>
+      </div>
       {regionalSource(data.entry.id) && <EvidenceComparison key={data.entry.id} entry={data.entry} locale={locale} go={go} />}
       <Section title={t('Capas','Layers','Camadas')} act={
         <span className="seg fa-base" role="group" aria-label={t('Mapa base','Basemap','Mapa base')}>
@@ -2140,7 +2178,11 @@ function LayersTab({ data, locale }: { data: Data; locale: Locale }) {
           <input type="range" className="rng" min={1} max={3.5} step={0.1} value={ex} disabled={!terrainOn} aria-label="Vertical exaggeration" onChange={(e) => set({ exaggeration: Number(e.target.value) })} />
           <span className="pct">{ex.toFixed(1)}×</span>
         </label>
-        <LayerRow id="sat" label={t('Mosaico','Mosaic','Mosaico') + (nearDateLineGap(data.entry.lon, data.entry.lat) ? ' · 2016 / 2020' : ' · 2016')} swatch="linear-gradient(135deg,#5d6b4a,#a49a78 55%,#3f4a37)" available={base === 'satellite'} note="Sentinel-2 reference imagery from EOX 2016. ESA WorldCover 2020 fills white gaps near the Chukotka date line. Dates are independent of the fire." />
+        <LayerRow id="sat" label={t('Mosaico','Mosaic','Mosaico') + ' · 10 m' + (nearDateLineGap(data.entry.lon, data.entry.lat) ? ' · 2016 / 2020' : ' · 2016')} swatch="linear-gradient(135deg,#5d6b4a,#a49a78 55%,#3f4a37)" available={base === 'satellite'} note="Sentinel-2 reference imagery from EOX 2016. ESA WorldCover 2020 fills white gaps near the Chukotka date line. Dates are independent of the fire." />
+        {base === 'satellite' && !spanish && !orthoRegionFor(data.entry) && data.frame[2]-data.frame[0] < .02 &&
+          <p className="fa-foot">{t('El fondo disponible tiene píxeles de 10 m. Acercar amplía la imagen sin añadir detalle.',
+            'The available imagery has 10 m pixels. Zooming in enlarges the image without adding detail.',
+            'A imagem disponível tem píxeis de 10 m. Aproximar amplia a imagem sem acrescentar detalhe.')}</p>}
         {spanish && (
           <LayerRow
             id="pnoa"

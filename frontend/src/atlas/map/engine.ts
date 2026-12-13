@@ -64,6 +64,7 @@ export interface Status {
   imagery: 'loading' | 'ok' | 'fallback'
   vector: 'loading' | 'ok' | 'fallback'
   terrain: 'loading' | 'ok' | 'off'
+  terrainDetail?: 'partial' | 'coarse'
 }
 
 /** Whether the Spanish orthophoto is on screen, for its visible credit. */
@@ -160,6 +161,9 @@ export class Engine {
     })
     const map = this.map
     this.fx = new FireFx(map)
+    window.addEventListener('online', this.retryTerrain)
+    map.on('idle', this.checkTerrain)
+    map.on('moveend', this.queueTerrainCheck)
     map.keyboard.enable()
     this.ready = new Promise((resolve) => {
       // the style is enough to add our layers; tiles keep arriving after
@@ -231,10 +235,73 @@ export class Engine {
     this.watchServices()
   }
 
+  private stopWatching?: () => void
+  // The lifetime of a tile is shorter than the lifetime of the atlas.
+  // A previous successful valley says nothing about the current viewport.
+  private terrainCheck = 0
+  private terrainRetry = 0
+  private triedTerrain = false
+  private queueTerrainCheck = () => {
+    if (this.terrainCheck || !this.caseOn) return
+    this.terrainCheck = window.setTimeout(() => {
+      this.terrainCheck = 0
+      this.checkTerrain()
+    }, 250)
+  }
+  private checkTerrain = () => {
+    const m = this.map
+    if (!m.terrain || m.isMoving() || !this.caseOn) return
+    const tiles = m.style.tileManagers.dem
+    if (!tiles || !m.isSourceLoaded('dem')) return
+    let coarse = false
+    const gaps = tiles.getIds().some(k => {
+      const t = tiles.getTileByID(k)
+      if (!t || t.hasData() || t.state !== 'errored') return false
+      for (let z = t.tileID.overscaledZ - 1; z >= 0; z--)
+        if (tiles.getLoadedTile(t.tileID.scaledTo(z))) {
+          coarse = true
+          return false
+        }
+      return true
+    })
+    const terrainDetail = gaps ? 'partial' : coarse ? 'coarse' : undefined
+    if (terrainDetail !== this.status.terrainDetail) this.setStatus({ terrainDetail })
+    // Nearby records can reuse a failed child hidden by an older parent.
+    // Give each new record one bounded retry, after the camera settles.
+    if (terrainDetail && !this.triedTerrain && !this.terrainRetry) {
+      this.terrainRetry = window.setTimeout(() => {
+        this.terrainRetry = 0
+        if (m.isMoving()) return
+        if (this.status.terrainDetail) this.retryTerrain()
+      }, 1800)
+    }
+  }
+  retryTerrain = () => {
+    if (!this.viewStarted || !this.exaggeration || (this.status.terrain !== 'off' && !this.status.terrainDetail)) return
+    clearTimeout(this.terrainRetry)
+    this.terrainRetry = 0
+    this.triedTerrain = true
+    const off = this.status.terrain === 'off'
+    this.setStatus({ terrain: 'loading', terrainDetail: undefined })
+    this.ok.dem = 0
+    if (off) {
+      this.setExaggeration(this.exaggeration)
+      this.setCaseVisible('hills', this.caseVis.hills !== false)
+    }
+    this.map.refreshTiles('dem')
+    this.map.refreshTiles('hs')
+    this.watchServices()
+  }
+  retryPhoto(id: 'sat' | 'pnoa') {
+    const photo = id === 'sat' ? this.satellite : this.pnoa
+    photo?.retry()
+  }
+
   /** Falls back from the services that sent nothing within 14 s of drawing. The clock starts once the style is in and
    * the map has drawn a frame, and stops while the tab is hidden: a sleeping, throttled or not yet drawn tab has
    * requested nothing, so it is never taken for a failure. Delivered terrain is never switched off. */
   private watchServices() {
+    this.stopWatching?.()
     const map = this.map
     let left = 14000,
       timer = 0,
@@ -261,6 +328,11 @@ export class Engine {
       clearTimeout(timer)
       timer = 0
       left -= performance.now() - since
+    }
+    this.stopWatching = () => {
+      clearTimeout(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
+      map.off('render', run)
     }
     document.addEventListener('visibilitychange', onVisibility)
     map.once('render', run)
@@ -314,7 +386,11 @@ export class Engine {
     const s = this.status
     if (key === 'sat' && good && s.imagery !== 'ok') this.setStatus({ imagery: 'ok' })
     if (key === 'omt' && good && s.vector === 'loading') this.setStatus({ vector: 'ok' })
-    if (key === 'dem' && good && s.terrain === 'loading') this.setStatus({ terrain: 'ok' })
+    if (key === 'dem') {
+      if (good && s.terrain === 'loading') this.setStatus({ terrain: 'ok' })
+      // Continuous playback can prevent the map from ever reaching idle.
+      this.queueTerrainCheck()
+    }
     if (key === 'omt' && !good && !this.ok[key] && (this.failed[key] ?? 0) >= 2) this.fallbackVector()
   }
   private setStatus(p: Partial<Status>) {
@@ -373,6 +449,7 @@ export class Engine {
     if (this.status.terrain === 'off') return
     this.setStatus({ terrain: 'off' })
     this.ready.then(() => {
+      if (this.status.terrain !== 'off') return
       this.map.setTerrain(null)
       this.map.setLayoutProperty('hills', 'visibility', 'none')
     })
@@ -519,7 +596,8 @@ export class Engine {
     map.addLayer({ id: 'sel-fill', type: 'fill', source: 'sel', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'fill-color': '#ff6a2b', 'fill-opacity': 0.42 } })
     map.addLayer({ id: 'sel-glow', type: 'line', source: 'sel', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'line-color': '#ff7b2c', 'line-width': 7, 'line-blur': 6, 'line-opacity': 0.8 } })
     map.addLayer({ id: 'sel-line', type: 'line', source: 'sel', filter: ['==', ['geometry-type'], 'Polygon'], paint: { 'line-color': '#ffe3b0', 'line-width': 1.6 } })
-    map.addLayer({ id: 'sel-point', type: 'circle', source: 'sel', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 9, 'circle-color': 'rgba(255,106,43,0.25)', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2.4, 'circle-pitch-alignment': 'map' } })
+    map.addLayer({ id: 'sel-point', type: 'circle', source: 'sel', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 7, 'circle-color': '#24201b', 'circle-stroke-color': '#ffffff', 'circle-stroke-width': 2.4, 'circle-pitch-alignment': 'viewport' } })
+    map.addLayer({ id: 'sel-center', type: 'circle', source: 'sel', filter: ['==', ['geometry-type'], 'Point'], paint: { 'circle-radius': 4, 'circle-color': '#ffb05e', 'circle-pitch-alignment': 'viewport' } })
   }
   select(rings: Point[][] | null, at?: [number, number]) {
     const features: GeoJSON.Feature[] = []
@@ -553,6 +631,7 @@ export class Engine {
     this.startView()
     const [w, s, e, n] = box
     const map = this.map
+    this.stopFit?.()
     map.off('moveend', this.settle)
     map.stop()
     this.settleBox = box
@@ -568,11 +647,70 @@ export class Engine {
     const size = map.getContainer()
     const focus = opts.focus && size.clientWidth > 850 && size.clientWidth > size.clientHeight * 1.4
     const camera = focus && map.cameraForBounds([[w,s],[e,n]], options)
-    map.once('moveend', this.settle)
+    if (!opts.focus) map.once('moveend', this.settle)
     if (camera && camera.zoom != null) {
       const zoom = Math.min(options.maxZoom, camera.zoom + 0.4)
       map.flyTo({ ...camera, zoom, pitch: options.pitch, bearing: options.bearing, duration: options.duration, essential: true, curve: options.curve })
     } else map.fitBounds([[w,s],[e,n]], options)
+    if (opts.focus) this.fitAfterTerrain(box)
+  }
+  private stopFit?: () => void
+  /** The first bounds calculation has neither the final panel height nor the
+   * DEM. Recheck the projected footprint once they arrive. Never interrupt
+   * navigation (including a tour, zoom buttons or a deliberate reframe). */
+  private fitAfterTerrain([w, s, e, n]: Box) {
+    const map = this.map
+    let tries = 0
+    let wait = 0
+    const stop = () => {
+      clearTimeout(deadline)
+      clearTimeout(wait)
+      map.off('render', check)
+      map.off('movestart', moved)
+      map.off('resize', resized)
+      this.stopFit = undefined
+    }
+    // A layout resize synchronously emits movestart, resize, moveend.
+    // Only cancel for actual navigation; the panel often resizes twice.
+    let resizeEpoch = 0
+    const resized = () => { resizeEpoch++ }
+    const moved = (event: { type: string }) => {
+      if ('atlasFit' in event) return
+      const epoch = resizeEpoch
+      queueMicrotask(() => {
+        if (this.stopFit === stop && epoch === resizeEpoch) stop()
+      })
+    }
+    const measure = () => {
+      wait = 0
+      if (map.isMoving()) return
+      const canvas = map.getContainer()
+      const { top, bottom, left, right } = this.insets
+      const x = canvas.clientWidth / 2, y = canvas.clientHeight / 2
+      if (x < 1 || y < 1) return
+      let ratio = 1
+      for (let i = 0; i <= 6; i++) for (let j = 0; j <= 6; j++) {
+        const pt = map.project([w + (e - w) * i / 6, s + (n - s) * j / 6])
+        ratio = Math.max(ratio, (pt.x - x) / Math.max(x - right - 12, x / 2),
+          (x - pt.x) / Math.max(x - left - 12, x / 2),
+          (pt.y - y) / Math.max(y - bottom - 16, y / 2),
+          (y - pt.y) / Math.max(y - top - 12, y / 2))
+      }
+      if (!Number.isFinite(ratio) || ratio <= 1.01 || tries++ >= 2) return stop()
+      map.easeTo({ zoom: map.getZoom() - Math.min(1, Math.log2(ratio) + 0.045),
+        duration: reduced() ? 0 : 240 }, { atlasFit: true })
+    }
+    const check = () => {
+      if (wait || map.isMoving()) return
+      if (map.terrain && (!map.isSourceLoaded('dem') || !map.style.tileManagers.dem?.getIds().length)) return
+      wait = window.setTimeout(measure, 100)
+    }
+    const deadline = setTimeout(stop, 18000)
+    this.stopFit = stop
+    map.on('movestart', moved)
+    map.on('resize', resized)
+    map.on('render', check)
+    map.triggerRepaint()
   }
   private settleBox?: Box
   private settleTries = 0
@@ -698,8 +836,16 @@ export class Engine {
   /** Load an opened case: every dated outline as one feature, coloured by when it was first mapped. */
   setCase(steps: Step[] | null, undated?: Point[][], delivered?: number[]) {
     const map = this.map
+    clearTimeout(this.terrainRetry)
+    this.terrainRetry = 0
+    this.triedTerrain = false
     this.caseOn = !!steps
+    if (!steps) {
+      this.stopFit?.()
+      if (this.status.terrainDetail) this.setStatus({ terrainDetail: undefined })
+    }
     if (steps) {
+      this.retryTerrain()
       this.satellite?.reset()
       this.pnoa?.reset()
     }
@@ -748,7 +894,7 @@ export class Engine {
     const und = undated?.length ? polygons(undated).map((p) => ({ type: 'Feature' as const, properties: {}, geometry: { type: 'Polygon' as const, coordinates: p } })) : []
     ;(map.getSource('case-undated') as GeoJSONSource).setData({ type: 'FeatureCollection', features: und })
   }
-  setStep(k: number, missing?: Point[][], animate = true, order?: number[]) {
+  setStep(k: number, missing?: Point[][], animate = true, order?: number[], snapshot = false) {
     const map = this.map
     if (!map.getLayer('case-scar')) return
     const rank = order ? 'deliveryRank' : 'i'
@@ -757,7 +903,7 @@ export class Engine {
       map.setLayoutProperty('case-scar', 'fill-sort-key', ['-', 0, ['get', rank]])
       map.setPaintProperty('case-scar', 'fill-color', this.scarColor())
     }
-    map.setFilter('case-scar', ['<=', ['get', rank], k])
+    map.setFilter('case-scar', snapshot ? ['==', ['get', rank], k] : ['<=', ['get', rank], k])
     map.setFilter('case-iso', ['<', ['get', rank], k])
     map.setFilter('case-front-glow', ['==', ['get', rank], k])
     map.setFilter('case-front', ['==', ['get', rank], k])
@@ -979,7 +1125,12 @@ export class Engine {
   }
   setExaggeration(x: number) {
     this.exaggeration = x
-    if (!this.viewStarted || this.status.terrain === 'off') return
+    if (!x && this.status.terrainDetail) this.setStatus({ terrainDetail: undefined })
+    if (!this.viewStarted) return
+    if (this.status.terrain === 'off') {
+      if (x > 0 && this.caseOn) this.retryTerrain()
+      return
+    }
     // setTerrain destroys the existing terrain, including its drawn coverage.
     // Mounting the controls must not rebuild an identical terrain a second time.
     if ((this.map.getTerrain()?.exaggeration ?? 0) !== x)
@@ -1025,6 +1176,13 @@ export class Engine {
     return () => m.remove()
   }
   destroy() {
+    this.stopFit?.()
+    this.stopWatching?.()
+    window.removeEventListener('online', this.retryTerrain)
+    this.map.off('idle', this.checkTerrain)
+    this.map.off('moveend', this.queueTerrainCheck)
+    clearTimeout(this.terrainCheck)
+    clearTimeout(this.terrainRetry)
     this.stopOrbit()
     this.satellite?.destroy()
     this.pnoa?.destroy()

@@ -1,10 +1,10 @@
 // Chrome regression check from frontend. Symlink atlas, incidents and models
 // from the matching fixed QA mirror into ../data/cache/ortho (read only).
 // BUILD=1 REGION=FR,ES,PT,US,IT node scripts/ortho-loading.mjs
-// PHONE=1 MODE=slow,stall,partial,both,down,move,dem node scripts/ortho-loading.mjs
+// PHONE=1 MODE=slow,stall,partial,both,down,move,dem,recover,adjacent node scripts/ortho-loading.mjs
 // To measure an older build set BASELINE=1 ORTHO_DIST=... RUN=before.
 import assert from 'node:assert/strict'
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { closeSync, mkdirSync, openSync, readFileSync, readSync, statSync, writeFileSync } from 'node:fs'
 import { resolve, sep } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
 import { gunzipSync } from 'node:zlib'
@@ -41,6 +41,15 @@ function mirror(route, u) {
   if (!file.startsWith(base + sep)) return route.abort()
   const headers = { 'access-control-allow-origin': '*' }
   try {
+    const range = /^bytes=(\d+)-(\d+)$/.exec(route.request().headers().range ?? '')
+    if (range) {
+      const size = statSync(file).size, start = +range[1], end = +range[2]
+      if (end >= size || end < start) return route.fulfill({ status: 416, headers })
+      const body = Buffer.alloc(end - start + 1), fd = openSync(file, 'r')
+      try { assert.equal(readSync(fd, body, 0, body.length, start), body.length) } finally { closeSync(fd) }
+      return route.fulfill({ status: 206, body, headers: { ...headers, 'content-range': 'bytes ' + start + '-' + end + '/' + size,
+        'access-control-expose-headers': 'Content-Range' } })
+    }
     const body = readFileSync(file)
     if (body[0] === 31 && body[1] === 139) {
       return route.fulfill({ body: gunzipSync(body), headers, contentType: path.endsWith('.json') ? 'application/json' : 'application/octet-stream' })
@@ -119,6 +128,7 @@ async function run(browser, cc, mode) {
   const live = mode === 'live'
   const tiles = live ? [] : (await page.evaluate(fixtures)).map(s => Buffer.from(s, 'base64'))
   let stalled = false, online = false
+  let missing = mode === 'recover'
   const started = Date.now()
   page.on('pageerror', err => issues.push(err.message))
   page.on('request', r => {
@@ -130,12 +140,17 @@ async function run(browser, cc, mode) {
   })
   await ctx.route('**/*', async route => {
     const u = route.request().url()
+    // Never serialize the entire 212 MiB terrain archive for one byte range.
+    // Synthetic scenarios exercise live-provider failover in isolation.
+    if (!live && u.includes('/atlas/v2/relief/')) return route.abort()
     if (u.startsWith(url) || u.startsWith(pin)) return mirror(route, u)
     const { hostname, searchParams: p } = new URL(u)
     if (!hosts.has(hostname)) return route.abort() // Includes any other release.
     if (live) return route.continue()
     const headers = { 'access-control-allow-origin': '*' }
     const reply = i => route.fulfill({ body: tiles[i], headers, contentType: 'image/png' })
+    if (missing && (hostname === host || hostname === 'tiles.mapterhorn.com' || hostname === 's3.amazonaws.com'))
+      return route.fulfill({ status:503, headers })
     if (hostname === 'tiles.mapterhorn.com') {
       if (mode === 'dem') return // hold the native tile until the viewer cancels
       return reply(3)
@@ -180,6 +195,51 @@ async function run(browser, cc, mode) {
         await page.evaluate(() => { window.__atlas.zoomBy(1) })
         await page.waitForTimeout(380)
       }
+    }
+    if (mode === 'recover' || mode === 'adjacent') {
+      const recover = mode === 'recover'
+      const waitForDEM = () => page.waitForFunction(() => {
+        const e = window.__atlas
+        return e.status.terrain === 'ok' && !e.status.terrainDetail && e.map.queryTerrainElevation(e.map.getCenter()) > 100
+      })
+      if (recover) {
+        await page.waitForFunction(() => window.__atlas.status.terrain === 'off')
+        await page.locator('.fa-rortho-status[data-status="failed"]').waitFor()
+        await snap('failed')
+        missing = false
+        await page.locator('.fa-offline button').click()
+        await page.locator('.fa-rortho-status button').click()
+        await waitForDEM()
+        await page.locator('.fa-rortho-credit').waitFor()
+      } else {
+        await waitForDEM()
+        await page.locator('.fa-rortho-credit').waitFor()
+        // Lose both DEM sources on the next case, in the SAME map instance.
+        missing = true
+        const visit = async (id) => page.evaluate(id => {
+          window.originalMap ??= window.__atlas.map
+          history.pushState(null,'','?case='+id)
+          window.dispatchEvent(new PopStateEvent('popstate'))
+        },id)
+        await visit('effis-288821')
+        await page.waitForFunction(() => window.__atlas.status.terrainDetail || window.__atlas.status.terrain === 'off')
+        await snap('gap')
+        missing = false
+        await visit('effis-19922')
+        await page.waitForFunction(() => location.search.includes('effis-19922') &&
+          document.querySelector('.fa-case-title')?.textContent.includes('Larrau') && !document.querySelector('.fa-opening'))
+        await waitForDEM()
+        await page.waitForFunction(() => {
+          const m=window.__atlas.map, tm=m.style.tileManagers.dem
+          return !m.isMoving() && m.isSourceLoaded('dem') && tm.getIds().length && tm.getIds().every(k => tm.getTileByID(k).hasData())
+        })
+        await page.locator('.fa-rortho-credit').waitFor()
+        assert.ok(await page.evaluate(() => window.originalMap === window.__atlas.map))
+      }
+      await snap('recovered')
+      assert.deepEqual(issues, [])
+      console.log(cc,mode,'recovered imagery and DEM')
+      return
     }
     if (mode === 'down') {
       await page.waitForFunction(() => document.querySelector('.fa-rortho-status')?.dataset.status === 'failed')

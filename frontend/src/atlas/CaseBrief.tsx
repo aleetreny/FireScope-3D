@@ -18,16 +18,17 @@ type Props = {
   onScene?: (side:'surface'|'after') => void
   onFile: () => void
 }
-function stamp(ms: number, locale: Locale, day = false) {
+function stamp(ms: number, locale: Locale, day = false, precise = false) {
   return new Date(ms).toLocaleString(locale, {
     timeZone:'UTC', day:'numeric',month:'short',year:'numeric',
-    ...(!day && {hour:'2-digit',minute:'2-digit',hourCycle:'h23' as const}),
+    ...(!day && {hour:'2-digit',minute:'2-digit',second:precise ? '2-digit' : undefined,hourCycle:'h23' as const}),
   }) + (day ? '' : ' UTC')
 }
 
 export function CaseBrief({series,locale,firms,passes,paired,thermal,onMap,onMinute,onScene,onFile}:Props) {
   const t=translate(locale)
   const {entry,steps,unit,dated}=series
+  const short = steps.length > 1 && series.times.at(-1)! - series.times[0] < 3600000
   const focus=useMemo(()=>highlight(series),[series])
   const fmt=(v:number,d=0)=>number(locale,v,d)
   const count=fmt(steps.length)
@@ -89,8 +90,8 @@ export function CaseBrief({series,locale,firms,passes,paired,thermal,onMap,onMin
       <div>{stamp(focus.at,locale)} → {stamp(focus.delivered,locale)}</div>
     </div>}
     {focus?.kind==='change' && <div className="ev-finding">
-      <strong>{focus.change<.01?'<'+fmt(.01,2):'+'+fmt(focus.change,2)} ha</strong> · {fmt((focus.at-focus.from)/3600000,2)} h
-      <div>{stamp(focus.from,locale)} → {stamp(focus.at,locale)}</div>
+      <strong>{focus.change<.01?'<'+fmt(.01,2):'+'+fmt(focus.change,2)} ha</strong> · {focus.at-focus.from < 60000 ? fmt((focus.at-focus.from)/1000,2)+' s' : fmt((focus.at-focus.from)/3600000,2)+' h'}
+      <div>{stamp(focus.from,locale,false,short)} → {stamp(focus.at,locale,false,short)}</div>
     </div>}
     {passes && <div className="ev-finding">
       <strong>{fmt(passes.count)} / {fmt(passes.total)}</strong> · {stamp(Date.parse(passes.time),locale)}

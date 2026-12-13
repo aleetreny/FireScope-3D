@@ -45,7 +45,7 @@ export function PhoneBar() {
 }
 
 function PhoneMenu({ close }: { close: () => void }) {
-  const { incident, incidents, view, layers, compare, exaggeration, set, notify, regional } = useStore(useShallow((s) => ({ incident: s.incident, incidents: s.incidents, view: s.view, layers: s.layers, compare: s.compare, exaggeration: s.exaggeration, set: s.set, notify: s.notify, regional: s.incident?.scale === 'regional' })));
+  const { incident, view, layers, compare, exaggeration, set, notify, regional } = useStore(useShallow((s) => ({ incident: s.incident, view: s.view, layers: s.layers, compare: s.compare, exaggeration: s.exaggeration, set: s.set, notify: s.notify, regional: s.incident?.scale === 'regional' })));
   const hasGT = useStore((s) => s.features.some((f) => f.properties.classification === 'ground_truth_burned'));
   const ref = useRef<HTMLDivElement>(null);
   useDismiss(true, close, ref);
@@ -64,18 +64,9 @@ function PhoneMenu({ close }: { close: () => void }) {
   };
   return (
     <div className="phone-menu" role="menu" ref={ref}>
-      {incidents.length > 0 && (
-        <>
-          <div className="pm-h">Incident</div>
-          {incidents.map((i) => (
-            <button key={i.id} role="menuitemradio" aria-checked={i.id === incident?.id}
-              onClick={() => { close(); if (i.id !== incident?.id) location.search = `?incident=${encodeURIComponent(i.id)}`; }}>
-              <span><b>{i.name}</b><br /><span className="muted" style={{ fontSize: 11.5 }}>{i.location}</span></span>
-              <span className="muted">{i.id === incident?.id ? '✓' : ''}</span>
-            </button>
-          ))}
-        </>
-      )}
+      <div className="pm-h">Fireline Atlas</div>
+      {incident && item('Open the atlas record', () => location.assign('?case=' + encodeURIComponent(incident.id)))}
+      {item('Browse all fires', () => location.assign('./'))}
       <div className="pm-h">View</div>
       {item(view === '3d' ? 'Top-down 2D map' : 'Oblique 3D view', () => set({ view: view === '3d' ? '2d' : '3d' }))}
       {item('Reset camera', () => sceneRef.current?.flyHome())}

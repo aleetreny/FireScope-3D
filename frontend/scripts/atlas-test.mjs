@@ -632,6 +632,27 @@ try {
   await mapReady(page)
   await page.goto(url + '?atlas=europe&case=invalid')
   await page.getByText(/absent from the atlas/).waitFor()
+  section('shared atlas and specialist replays')
+  for (const [id, maps] of [['larouco-2025-08',5], ['pinhao-2019-03-01',226]]) {
+    await page.goto(url + '?case=' + id + '&render=measured')
+    await caseReady(page)
+    assert.equal(params(page).get('case'),id)
+    assert.equal(await page.locator('.fa-case-access a').getAttribute('href'), '?incident=' + id)
+    const indices = await page.evaluate(async () => {
+      const data = await window.__atlas.map.getSource('case').getData()
+      return new Set(data.features.map(f => f.properties.i)).size
+    })
+    assert.equal(indices, maps)
+    if (maps === 226) {
+      assert.match(await page.locator('.fa-banner .pill').innerText(), /12:48:00/)
+      assert.match(await page.locator('.ev-finding').first().innerText(), /4 s/)
+      assert.deepEqual(await page.evaluate(() => window.__atlas.map.getFilter('case-scar')), ['==',['get','i'],225])
+    }
+    await page.getByRole('button',{name:'Resources and response'}).click()
+    await page.locator('.fd [data-section=response][open]').waitFor()
+    assert.equal(params(page).get('section'),'response')
+    assert.equal(await page.locator('.fd-ics').count(),0)
+  }
   await page.goto(url + '?incident=pinhao-2019-03-01')
   await page.locator('.app').waitFor()
   await done(page)
@@ -713,8 +734,11 @@ try {
   await page.goto(url + '?case=pt-127&tool=dossier&lang=es')
   await file.waitFor()
   assert.match(await file.locator('aside.fd-caveat').innerText(),/8 jun 2024[\s\S]*6 ago 2024/)
-  await page.goto(url + '?case=gofer-2020-bobcat&tool=dossier')
+  await page.goto(url + '?case=gofer-2020-bobcat')
+  await caseReady(page)
+  await page.getByRole('button',{name:'Resources and response'}).click()
   await file.waitFor()
+  await file.locator('[data-section=response][open]').waitFor()
   await page.locator('.fd-ics input').fill('2')
   await page.locator('.fd-ics').getByText(/^3\//).waitFor()
   await shot(page,'case-reports')

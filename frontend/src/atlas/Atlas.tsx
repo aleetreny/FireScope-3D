@@ -82,6 +82,7 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
   const go: Go = useCallback((changes, replace = false) => {
     const next = new URLSearchParams(location.search)
     if ('tool' in changes && changes.tool !== 'dossier') next.delete('climate')
+    if ('tool' in changes || 'case' in changes) next.delete('section')
     if ('tool' in changes && changes.tool !== 'twoClocks') {
       for (const key of ['aoi','axis','cutoff']) next.delete(key)
     }
@@ -179,10 +180,6 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
 
   const open = useCallback(
     (p: Pick) => {
-      if (p.incident) {
-        location.assign('?incident=' + p.incident)
-        return
-      }
       go({ case: p.id, gy: p.year ? String(p.year) : undefined, pick: undefined, step: undefined, t: undefined, against: undefined, clock: undefined })
     },
     [go],
@@ -300,9 +297,12 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
                 {bootFailed ? <>Atlas data unavailable. <button className="btn-ghost" onClick={() => location.reload()}>Retry</button></> : <><span className="fa-spin" /> Loading the atlas…</>}
               </div>
             )}
-            {status && (status.imagery === 'fallback' || status.vector === 'fallback') && (
+            {status && (status.imagery === 'fallback' || status.vector === 'fallback' || status.terrain === 'off' || status.terrainDetail) && (
               <div className="fa-offline" role="status" title={t('Un servicio cartográfico no responde. Se usan los datos archivados disponibles.','A live basemap service did not answer. Archived terrain and imagery are used where available.','Um serviço cartográfico não responde. São usados os dados arquivados disponíveis.')}>
-                {t('Mapa de reserva','Offline basemap','Mapa de reserva')}{!phone && ' · Natural Earth'}
+                {status.terrain === 'off' || status.terrainDetail ? <>
+                  {status.terrain === 'off' ? t('Sin relieve','Terrain unavailable','Sem relevo') : status.terrainDetail === 'coarse' ? t('Relieve de menor detalle','Coarser terrain','Relevo menos detalhado') : t('Relieve parcial','Partial terrain','Relevo parcial')}
+                  <button type="button" onClick={engine?.retryTerrain}>{t('Reintentar','Retry','Tentar novamente')}</button>
+                </> : <>{t('Mapa de reserva','Offline basemap','Mapa de reserva')}{!phone && ' · Natural Earth'}</>}
               </div>
             )}
             {engine && ready && !inCase && <World engine={engine} q={q} go={go} open={open} ready={ready} />}

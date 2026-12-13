@@ -47,3 +47,7 @@
 
 /* The scene and illustration occupy two more lines under the date. */
 .fa.phone .fa-stage:has(.fa-scene-date, .fa-fx-note) .fa-rortho-status {top:148px;}
+.fa-rortho-status button, .fa-offline button {
+  pointer-events: auto; font: inherit; color: inherit; text-decoration: underline;
+  border: 0; padding: 2px 4px; margin-left: 4px; background: none; cursor: pointer;
+}

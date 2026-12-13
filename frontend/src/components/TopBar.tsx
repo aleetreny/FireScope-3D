@@ -14,7 +14,7 @@ const SIM_DRONES = SIM_UNITS.filter((u) => u.group === 'drones').length;
 const SIM_RESOURCES = SIM_UNITS.length - SIM_DRONES;
 
 export function TopBar() {
-  const { incident, incidents, mode, set, sources, t0, t1, view, compare, layers, exaggeration, notify } = useStore(useShallow((s) => ({ incident: s.incident, incidents: s.incidents, mode: s.mode, set: s.set, sources: s.sources, t0: s.t0, t1: s.t1, view: s.view, compare: s.compare, layers: s.layers, exaggeration: s.exaggeration, notify: s.notify })));
+  const { incident, mode, set, sources, t0, t1, view, compare, layers, exaggeration, notify } = useStore(useShallow((s) => ({ incident: s.incident, mode: s.mode, set: s.set, sources: s.sources, t0: s.t0, t1: s.t1, view: s.view, compare: s.compare, layers: s.layers, exaggeration: s.exaggeration, notify: s.notify })));
   const hasGT = useStore((s) => s.features.some((f) => f.properties.classification === 'ground_truth_burned'));
   const [menu, setMenu] = useState<string | null>(null);
   const layout = useLayout();
@@ -36,30 +36,16 @@ export function TopBar() {
     try { await navigator.clipboard.writeText(url); notify('Link copied — it opens this exact view'); }
     catch { notify('Copy failed — copy the address bar instead'); }
   };
-  const multi = incidents.length > 0;
   const regional = incident?.scale === 'regional';
   return (
     <header className="topbar" ref={bar}>
       <a href="./" className="brand" title="Return to the fire atlas"><Logo /> Fireline Atlas</a>
       <div className="brand-sub">Wildfire research</div>
       <div className="tb-sep" />
-      <div style={{ position: 'relative', display: 'flex', minWidth: 0 }}>
-        <button className="tb-incident" disabled={!multi} onClick={(e) => toggle('inc', e)} aria-haspopup="menu" aria-expanded={menu === 'inc'} title="Detailed replays">
-          {incident?.name ?? 'Loading…'} {multi && <Icon name="chev" size={12} />}
-        </button>
-        {menu === 'inc' && (
-          <div className="menu-pop inc fixed" role="menu" style={at}>
-            {incidents.map((i) => (
-              <button key={i.id} role="menuitemradio" aria-checked={i.id === incident?.id}
-                onClick={() => { close(); if (i.id !== incident?.id) location.search = `?incident=${encodeURIComponent(i.id)}`; }}>
-                <span><b>{i.name}</b><br /><span className="muted">{i.location} · {fmtDate(Date.parse(i.start))} · {fmtSpan(Date.parse(i.end) - Date.parse(i.start))}</span></span>
-                <span className="muted">{i.id === incident?.id ? '✓' : ''}</span>
-              </button>
-            ))}
-            <div className="menu-note">{incidents.length === 1 ? 'One incident published so far.' : `${incidents.length} incidents published.`}</div>
-          </div>
-        )}
-      </div>
+      <a className="tb-menu" href="./" aria-label="Back to the atlas">← Atlas</a>
+      {incident && <a className="tb-incident" href={'?case=' + encodeURIComponent(incident.id)} title="Open the atlas record">
+        {incident.name}
+      </a>}
       <div className="tb-meta loc">{incident?.location}</div>
       <div className="tb-meta date"><Icon name="calendar" size={13} />{t0 ? `${fmtDate(t0)} · ${fmtSpan(t1 - t0)}` : ''}</div>
       <div className="seg">
@@ -68,6 +54,7 @@ export function TopBar() {
         {tab('resources', 'Resources', 'layers', SIM_RESOURCES, `${SIM_RESOURCES} simulated units`)}
       </div>
       <div className="tb-sep" />
+
       <div style={{ position: 'relative', display: 'flex' }}>
         <button className="tb-menu" onClick={(e) => toggle('view', e)} aria-haspopup="menu" aria-expanded={menu === 'view'}><Icon name="eye" size={13} /><span className="lbl">View</span><Icon name="chev" size={11} /></button>
         {menu === 'view' && (

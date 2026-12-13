@@ -158,6 +158,12 @@ export default function File({dossier:raw,entry,locale,go,steps,seek,step,profil
     if(canFocus)seasonal.current?.scrollIntoView({block:'start'})
   },[canFocus,entry.id])
   const d=climate.record
+  const response = useRef<HTMLDetailsElement>(null)
+  const focusResponse = new URLSearchParams(location.search).get('section') === 'response'
+  const ready = !!d && d.sections.quality.reason !== 'Loading additional sources…'
+  useLayoutEffect(()=>{
+    if (focusResponse) response.current?.scrollIntoView({block:'start'})
+  },[focusResponse, ready, entry.id])
   useLayoutEffect(()=>{
     if(document.activeElement===search.current) search.current?.scrollIntoView({block:'nearest'})
   },[filter])
@@ -226,8 +232,7 @@ export default function File({dossier:raw,entry,locale,go,steps,seek,step,profil
       {d.links.map((l,i)=>{
         const world=l.id.match(/^(\d{4})\/(\d+)$/)
         const nested=world?.[2] ?? l.id
-        const replay = nested==='larouco-2025-08' || nested==='pinhao-2019-03-01'
-        return <div key={i} className="fd-link">{replay?<a href={'?incident='+nested}>{l.id} ↗</a>:<button onClick={()=>go({case:nested,gy:world?.[1],pick:undefined,tool:'dossier'})}>{l.id} ↗</button>}
+        return <div key={i} className="fd-link"><button onClick={()=>go({case:nested,gy:world?.[1],pick:undefined,tool:'dossier'})}>{l.id} ↗</button>
           <small>{l.relation} {l.iou!=null?' · IoU '+l.iou.toFixed(3):''} · {readable(l.basis)}</small></div>
       })}
     </details>}
@@ -236,7 +241,7 @@ export default function File({dossier:raw,entry,locale,go,steps,seek,step,profil
       const {facts,status,reason}=d.sections[id]
       const counts=facts.length
       const reports=id==='response' && facts.some(f=>f.key==='situation_reports' && /ics$/.test(f.source))
-      return <details key={id} data-section={id} open={!!find || (showAll ?? (id==='geometry'||reports))}>
+      return <details key={id} ref={id==='response' ? response : undefined} data-section={id} open={!!find || (showAll ?? (focusResponse ? id==='response' : id==='geometry'||reports))}>
         <summary><span>{title(id)}</span><span className={counts?'fd-count':''}>{counts||'—'}</span></summary>
         <small>{describe(status)}{reason?' · '+reason:''}</small>
         {id==='exposure' && facts.some(f=>f.key==='ghsl2020'||f.key==='worldpop2020') && <p className="fd-grid-note">
@@ -244,6 +249,9 @@ export default function File({dossier:raw,entry,locale,go,steps,seek,step,profil
             'GHSL y WorldPop estiman población en celdas distintas de 2020. No se suman ni indican personas afectadas.',
             'GHSL e WorldPop estimam população em células distintas de 2020. Não se somam nem indicam pessoas afetadas.')}
         </p>}
+        {id==='response' && ready && !counts && <p>{t('No verified deployment figures in this record. Resources may have been present.',
+          'La ficha no incluye cifras verificadas de medios desplegados. Pudieron intervenir recursos.',
+          'A ficha não indica os meios mobilizados. Pode ter havido intervenção.')}</p>}
         {reports && <Reports id={entry.id} locale={locale}/>}
         {facts.map((f,i)=>{
           const s=source(f.source)

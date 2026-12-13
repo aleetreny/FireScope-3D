@@ -10,12 +10,9 @@ if (params.get('case') === 'larouco-2025-08' && params.get('tool') === 'twoClock
   history.replaceState(null, '', '?' + params.toString() + location.hash)
 }
 const alias = params.get('case')
-if (alias && !params.has('incident') && ['pinhao-2019-03-01', 'larouco-2025-08'].includes(alias)) {
-  params.delete('case')
-  params.set('incident', alias)
-  history.replaceState(null, '', '?' + params.toString() + location.hash)
-}
-const replay = ['incident','nointro','tour','mode','t','sat','view','cam','panel','unit','scn','ev','gt'].some(k=>params.has(k));
+// A case always opens in the atlas. Explicit replay links retain the full
+// camera, playback and video controls, including existing bookmarks.
+const replay = params.has('incident') || (!alias && ['nointro','tour','mode','t','sat','view','cam','panel','unit','scn','ev','gt'].some(k=>params.has(k)));
 // Let the record, the case controls and WebGL start in parallel on a deep link.
 // The globe and the standalone replays don't fetch any case assets here.
 const App = lazy(async () => {

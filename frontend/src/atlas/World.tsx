@@ -274,7 +274,7 @@ export default function World({ engine, q, go, open, ready }: Props) {
         }
         setSelected({ id: pick, row })
         let rings = row.rings
-        if (!rings && row.steps && row.file) {
+        if (!rings && row.steps && (row.file || row.incident)) {
           try {
             rings = (await getStudy(row, c.signal)).steps.at(-1)?.rings
           } catch {

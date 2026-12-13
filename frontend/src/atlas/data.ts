@@ -96,6 +96,7 @@ export interface Context {
   after?: Scene
 }
 export interface Study {
+  thermal?: Thermal[]
   steps: Step[]
   undated?: { ha: number; rings: Point[][] }
   notes?: string
@@ -440,7 +441,36 @@ export async function research(signal?: AbortSignal) {
   return rows
 }
 
+// Only annotated ground and published perimeters belong in the atlas.
+// The dedicated replay also contains model outputs and simulated assets.
+async function observedStudy(row: Entry, signal: AbortSignal): Promise<Study> {
+  const response = await fetch(assetUrl('incidents/' + encodeURIComponent(row.id) + '/observations.json'), { signal })
+  if (!response.ok) throw Error('Could not load the observation archive (HTTP ' + response.status + ')')
+  type Geometry = { type: 'Polygon'; coordinates: Point[][] } | { type: 'MultiPolygon'; coordinates: Point[][][] }
+  type Observation = { geometry: Geometry; properties: {
+    classification: string; timestamp: string; area_m2: number; model: string; georeferencing_accuracy: string
+  } }
+  type Detection = { geometry: { coordinates: Point }; properties: {
+    kind: string; timestamp: string; sensor: string; frp_mw: number | null
+  } }
+  const archive: { features: Observation[]; hotspots: Detection[] } = await parse(response)
+  const steps = archive.features
+    .filter(({properties:p}) => p.classification === 'external_perimeter' || p.classification === 'ground_truth_burned')
+    .map(({geometry:g, properties:p}) => ({
+      time: p.timestamp, ha: p.area_m2 / 10000, source: p.model, quality: p.georeferencing_accuracy,
+      rings: g.type === 'MultiPolygon' ? g.coordinates.flat() : g.coordinates,
+    }))
+    .sort((a,b) => Date.parse(a.time) - Date.parse(b.time))
+  if (steps.length !== row.steps || steps.some(s => !s.rings.length || !Number.isFinite(s.ha) || !Number.isFinite(Date.parse(s.time))))
+    throw Error('The archived observation sequence is incomplete.')
+  const thermal = archive.hotspots.filter(h => h.properties.kind === 'satellite_firms')
+    .map<Thermal>(({geometry:g,properties:p}) => [p.timestamp, ...g.coordinates, p.frp_mw, p.sensor, '', ''])
+    .sort((a,b) => Date.parse(a[0]) - Date.parse(b[0]))
+  return { steps, thermal }
+}
+
 async function readStudy(row: Entry, signal: AbortSignal): Promise<Study> {
+  if (row.collection === 'incident') return observedStudy(row, signal)
   if (row.collection === 'effis' && row.steps) {
     const batch = await json<Record<string, Point[][]>>(row.file, signal)
     const rings = batch[String(row.effisId)]
@@ -493,7 +523,7 @@ let lastStudy: ReturnType<typeof sharedStudy> | undefined
 export async function getStudy(row: Entry, signal: AbortSignal): Promise<Study> {
   signal.throwIfAborted()
   // Inline geometries may change when a correction or a new year arrives.
-  if (!row.file) return readStudy(row, signal)
+  if (!row.file && !row.incident) return readStudy(row, signal)
   if (lastStudy?.id !== row.id || lastStudy.file !== row.file || lastStudy.controller.signal.aborted) {
     lastStudy = sharedStudy(row)
   }
@@ -616,7 +646,7 @@ export const incidents: Entry[] = [
     start: '2025-08-13T20:00:00Z',
     end: '2025-08-27T12:00:00Z',
     ha: 33132,
-    steps: 2,
+    steps: 5,
     file: '',
     source: 'Copernicus EMS · NASA FIRMS · Meteosat · Sentinel-2',
     url: 'https://mapping.emergency.copernicus.eu/activations/EMSR837/',
@@ -634,7 +664,7 @@ export const incidents: Entry[] = [
     start: '2019-03-01T12:33:00Z',
     end: '2019-03-01T12:48:00Z',
     ha: 0.2272,
-    steps: 2,
+    steps: 226,
     file: '',
     source: 'BurnedAreaUAV v1.1 · drone video',
     url: 'https://zenodo.org/records/7944963',

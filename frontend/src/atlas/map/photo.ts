@@ -13,7 +13,7 @@ const photoURL = /^https:\/\/(?:data\.geopf\.fr|www\.ign\.es|cartografia\.dgterr
 const scheme = 'fireline-photo://'
 // Multiple failed tiles must not turn a provider outage into hundreds of
 // retries down the pyramid. A successful response clears the short pause.
-const outages = new Map<string, { errors: number; until: number }>()
+const outages = new Map<string, { errors: number; until: number; limited?: boolean }>()
 export function photoRequest(url: string) {
   if (photoURL.test(url)) return { url: scheme + url }
 }
@@ -39,13 +39,14 @@ export async function readPhoto(request: string, signal: AbortSignal) {
     try {
       const response = await fetch(url, { signal: controller.signal })
       if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) {
-        if (response.status === 429) outages.set(host, { errors: 5, until: Date.now() + 30000 })
+        if (response.status === 429) outages.set(host, { errors: 5, until: Date.now() + 30000, limited: true })
         retry = response.status >= 500
         throw Error('Imagery unavailable')
       }
       const data = await response.arrayBuffer()
       if (!data.byteLength) throw Error('Empty imagery')
-      outages.delete(host)
+      const pause = outages.get(host)
+      if (!pause?.limited || pause.until <= Date.now()) outages.delete(host)
       return { data, cacheControl: response.headers.get('cache-control'), expires: response.headers.get('expires') }
     } catch (error) {
       signal.throwIfAborted()
@@ -55,7 +56,7 @@ export async function readPhoto(request: string, signal: AbortSignal) {
       const retries = controller.signal.aborted ? (wmts ? 2 : wms ? 0 : 1) : 1
       if (attempt >= retries) {
         const errors = (outages.get(host)?.errors ?? 0) + 1
-        outages.set(host, { errors, until: errors >= 5 ? Date.now() + 8000 : 0 })
+        if (!outages.get(host)?.limited) outages.set(host, { errors, until: errors >= 5 ? Date.now() + 8000 : 0 })
         throw error
       }
     } finally {
@@ -100,7 +101,7 @@ export function stagePhoto(map: MLMap, id: string, options: Options) {
   const src = map.getSource(id)!.serialize() as RasterSourceSpecification
   const wms = src.tiles![0].includes('SERVICE=WMS')
   map.addSource(overview, {
-    ...src, tileSize: wms ? 2048 : 768, minzoom: minZoom ? 6 : 0,
+    ...src, tileSize: wms ? 2048 : minZoom ? 1536 : 768, minzoom: minZoom ? 6 : 0,
     maxzoom: Math.max(0, (src.maxzoom ?? 19) - 2),
     tiles: src.tiles!.map(url => url.replace(/(WIDTH|HEIGHT)=\d+/g, '$1=384')),
   })
@@ -122,11 +123,28 @@ export function stagePhoto(map: MLMap, id: string, options: Options) {
   let state: PhotoState = 'off'
   let dirty = false, active = false, detailed = false
   let coarse = false, fine = false
+  const host = new URL(src.tiles![0]).hostname
+  let delayed = 0, retried = false
+  let terrainDeadline = 0, terrainTimer = 0
+  const refreshCoverage = () => {
+    terrainTimer = 0
+    dirty = true
+    map.triggerRepaint()
+  }
   let lastView: { center: [number, number]; zoom: number } | undefined
   const report = (next: PhotoState) => {
     if (state === next) return
     state = next
     status(next)
+    if (next === 'ok') retried = false
+    // A new view can inherit a short provider pause from the previous
+    // fire. Without another camera movement those tiles would stay failed.
+    const pause = outages.get(host)
+    if (next === 'failed' && !retried && pause?.until) {
+      retried = true
+      clearTimeout(delayed)
+      delayed = window.setTimeout(() => retry(), Math.max(0, pause.until - Date.now()) + 50)
+    }
   }
   const paint = (layer: string, show: boolean) => {
     map.setPaintProperty(layer, 'raster-opacity', !show ? ['*', 0, opacity]
@@ -159,16 +177,22 @@ export function stagePhoto(map: MLMap, id: string, options: Options) {
         reveal(false, false)
       }
     }
-    if (!inactive && !active && wms) {
+    if (!inactive && !active && minZoom) {
+      clearTimeout(firstChoice)
+      terrainDeadline = performance.now() + 2400
       // On uncached WMS, a full burst of large PNGs also slows the overview.
       preparing = true
       firstChoice = window.setTimeout(() => {
         preparing = false
         dirty = true
         map.triggerRepaint()
-      }, 700)
+      }, wms ? 700 : 280)
     }
-    if (inactive) clearTimeout(firstChoice)
+    if (inactive) {
+      clearTimeout(firstChoice)
+      clearTimeout(terrainTimer)
+      terrainTimer = 0
+    }
     active = !inactive
     detailed = active && detailed
     visibility(overview, active)
@@ -182,15 +206,31 @@ export function stagePhoto(map: MLMap, id: string, options: Options) {
   const ramp = () => {
     if (coarse && fine && minZoom && map.getZoom() < minZoom + 1) reveal(false, true)
   }
-  const changed = (e: { sourceId?: string }) => {
-    if (e.sourceId === id || e.sourceId === overview) dirty = true
+  // The automatic DEM fit can expand a three-tile overview to four tiles
+  // in a single frame. Re-check the whole footprint before presenting it.
+  // A deliberate pan or zoom keeps the normal continuous LOD handover.
+  let fitting = false
+  const beginFit = (event: { type: string }) => {
+    if (!minZoom || !active || !('atlasFit' in event)) return
+    fitting = true
+    reveal(false, false)
+    report('loading')
   }
+  const endMove = () => {
+    fitting = false
+    sync()
+  }
+  const changed = (e: { sourceId?: string }) => {
+    if (e.sourceId === id || e.sourceId === overview || (e.sourceId === 'dem' && minZoom && !coarse && !fine)) dirty = true
+  }
+  let settled = false
   const render = () => {
-    if (!dirty || !active) return
+    if (!dirty || !active || fitting) return
     dirty = false
     // Put the overview into MapLibre's bounded request queue FIRST. Otherwise
     // a hundred high-DPI requests can block the six tiles needed to show it.
-    const low = coverage(map, overview)
+    const level = (key: string) => settled && !map.style.tileManagers[key]?.getIds().length ? 'empty' : coverage(map, key)
+    const low = level(overview)
     if (!detailed && !map.isMoving() && map.getSource(overview)?.loaded() && (!preparing || low !== 'pending')) {
       clearTimeout(firstChoice)
       preparing = false
@@ -198,7 +238,23 @@ export function stagePhoto(map: MLMap, id: string, options: Options) {
       dirty = true
       visibility(id, true)
     }
-    const high = detailed ? coverage(map, id) : 'pending'
+    const high = detailed ? level(id) : 'pending'
+    // Fetch both levels in parallel with elevation. Before the first aerial
+    // reveal allow the camera to follow the DEM, including a slow fallback.
+    // The global background is independent and an outage cannot block either.
+    const remaining = terrainDeadline - performance.now()
+    if (!coarse && !fine && remaining > 0 && map.terrain &&
+        (!map.isSourceLoaded('dem') || !map.style.tileManagers.dem?.getIds().length)) {
+      if (!terrainTimer) terrainTimer = window.setTimeout(refreshCoverage, remaining)
+      return
+    }
+    if (terrainTimer) {
+      clearTimeout(terrainTimer)
+      terrainTimer = 0
+    }
+    // Once anchored, an edge tile added by auto-framing need not hold up
+    // the complete aerial view while its own elevation is being fetched.
+    terrainDeadline = 0
     const backing = low === 'full' || low === 'covered'
     if (backing || high === 'full' || high === 'covered') {
       lastView = { center: map.getCenter().toArray(), zoom: map.getZoom() }
@@ -221,24 +277,54 @@ export function stagePhoto(map: MLMap, id: string, options: Options) {
     } else if (low !== 'pending' && high !== 'pending') {
       reveal(false, false)
       report('failed')
+    } else if (!map.isMoving() && (low === 'partial' || high === 'partial')) {
+      reveal(false, false)
+      report('loading')
     }
   }
-  const failed = () => { dirty = true }
-  const online = () => {
-    if (!active || (state !== 'failed' && state !== 'limited')) return
-    outages.delete(new URL(src.tiles![0]).hostname)
-    if (!coarse) map.refreshTiles(overview)
-    map.refreshTiles(id)
+  // A failed final request can leave a stationary camera with no further
+  // render events. Reconcile once at idle, including sources with no tiles.
+  const idle = () => {
+    if (!active || (!dirty && state !== 'loading' && state !== 'refining')) return
+    settled = true
+    dirty = true
+    render()
+    settled = false
   }
+  const failed = () => {
+    if (!active) return
+    dirty = true
+    map.triggerRepaint()
+  }
+  const retry = () => {
+    if (!active || (state !== 'failed' && state !== 'limited')) return
+    const pause = outages.get(host)
+    if (pause?.limited && pause.until > Date.now()) {
+      clearTimeout(delayed)
+      delayed = window.setTimeout(retry, pause.until - Date.now())
+      return
+    }
+    clearTimeout(delayed)
+    outages.delete(host)
+    report(coarse || fine ? 'refining' : 'loading')
+    if (!coarse) map.refreshTiles(overview)
+    if (detailed) map.refreshTiles(id)
+    dirty = true
+    map.triggerRepaint()
+  }
+  const online = () => retry()
+  map.on('idle', idle)
   window.addEventListener('online', online)
   map.on('error', failed)
   map.on('zoom', ramp)
-  map.on('moveend', sync)
+  map.on('movestart', beginFit)
+  map.on('moveend', endMove)
   map.on('resize', sync)
   map.on('sourcedataloading', changed)
   map.on('sourcedata', changed)
   map.on('render', render)
   return {
+    retry,
     set(on: boolean, value: number) {
       if (enabled === on && opacity === value) return
       enabled = on
@@ -253,11 +339,15 @@ export function stagePhoto(map: MLMap, id: string, options: Options) {
       sync()
     },
     destroy() {
+      clearTimeout(terrainTimer)
+      clearTimeout(delayed)
+      map.off('idle', idle)
       clearTimeout(firstChoice)
       window.removeEventListener('online', online)
       map.off('error', failed)
       map.off('zoom', ramp)
-      map.off('moveend', sync)
+      map.off('movestart', beginFit)
+      map.off('moveend', endMove)
       map.off('resize', sync)
       map.off('sourcedataloading', changed)
       map.off('sourcedata', changed)

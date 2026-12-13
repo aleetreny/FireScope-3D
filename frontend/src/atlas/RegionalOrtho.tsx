@@ -2,7 +2,7 @@
 // Two levels of the same product, above the 2016 mosaic and PNOA and below every case layer, so a
 // geographic reference never covers evidence of the fire. Sources are public, keyless, CORS * and were
 // checked live (see docs/REGIONAL_ORTHO.md). An unavailable region leaves the current basemap in place.
-import { useEffect, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { stagePhoto, visiblePhoto, type PhotoState } from './map/photo'
 import { orthoStore, type Engine } from './map/engine'
@@ -162,6 +162,7 @@ export function RegionalOrtho({ engine, entry, base, locale = 'en' }: { engine: 
   const t=translate(locale)
   const region = orthoRegionFor(entry)
   const s = usePhoto()
+  const retry = useRef<(() => void) | undefined>(undefined)
   const photos = useSyncExternalStore(engine.photos.subscribe, engine.photos.get)
   useEffect(() => patch({ base }), [base])
   useEffect(() => {
@@ -196,6 +197,7 @@ export function RegionalOrtho({ engine, entry, base, locale = 'en' }: { engine: 
         },
         status: (status) => patch({ status }),
       })
+      retry.current = photo.retry
       apply()
     }
     patch({ region, status: 'off' })
@@ -207,6 +209,7 @@ export function RegionalOrtho({ engine, entry, base, locale = 'en' }: { engine: 
     const unsub = store.subscribe(apply)
     return () => {
       alive = false
+      retry.current = undefined
       unsub()
       photo?.destroy()
       map.off('style.load', install)
@@ -231,7 +234,9 @@ export function RegionalOrtho({ engine, entry, base, locale = 'en' }: { engine: 
   if (!credit && !message) return null
   return createPortal(
     <>
-      {message && <span role="status" className="fa-rortho-status" data-status={status}>{message}</span>}
+      {message && <span role="status" className="fa-rortho-status" data-status={status}>{message}
+        {(status === 'limited' || status === 'failed') && <button type="button" onClick={() => regional ? retry.current?.() : engine.retryPhoto(spanish ? 'pnoa' : 'sat')}>{t('Reintentar','Retry','Tentar novamente')}</button>}
+      </span>}
       {credit && (
         <a className="fa-rortho-credit" href={region.link} target="_blank" rel="noreferrer" title={`${region.product} · ${region.gsd} · ${region.period}. Geographic reference: not an image of the fire.`}>
           <span className="full">{region.credit}</span>

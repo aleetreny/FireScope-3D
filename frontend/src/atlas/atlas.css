@@ -479,3 +479,13 @@ kbd { font-family: var(--mono); font-size: 10.5px; padding: 0 4px; border: 1px s
 .fa.in-case.phone .fa-stage:has(.fa-credits-pop) .fa-rortho-credit { visibility: hidden; }
 
 .fa-top .fa-copy-status {position:absolute;top:calc(100% + 6px);right:8px;padding:7px 12px;border-radius:5px;background:var(--ink);color:var(--card);font-size:12px;z-index:12;}
+
+.fa-case-access { display:flex; align-items:center; flex-wrap:wrap; gap:6px; padding:0 12px 8px; }
+.fa-case-access small { flex-basis:100%; color:var(--muted); line-height:1.4; }
+.fa:not(.phone) .fa-case-access .fa-mobile-video { display:none; }
+.fa-mark.label-left .lbl-event { flex-direction:row-reverse; transform:translate(calc(7px - 100%), -7px); }
+.fa-ptabs:has(button:nth-child(6)) { gap:3px; padding-inline:4px; }
+.fa-ptabs:has(button:nth-child(6)) button { padding-inline:5px; font-size:12px; }
+@media (max-width:370px) {
+  .fa-ptabs:has(button:nth-child(6)) { display:grid; grid-template-columns:repeat(3,1fr); }
+}

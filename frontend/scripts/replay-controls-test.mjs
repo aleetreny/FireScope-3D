@@ -81,7 +81,7 @@ async function openPage(query, viewport = { width: 1440, height: 900 }, initScri
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push(`pageerror: ${e.message}`));
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console.error: ${m.text()}`); });
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(`console.error: ${m.text()} ${m.location().url}`); });
   if (initScript) await page.addInitScript(initScript);
   await page.goto(`${base}/${query}`);
   await page.waitForFunction(() => window.__scene?.ready && window.__store?.getState().loaded && !window.__store?.getState().loadMsg, null, { timeout: 60000 });
@@ -705,14 +705,13 @@ try {
   {
     const { ctx, page, errors } = await openPage('?incident=larouco-2025-08&nointro', { width: 390, height: 844 });
 
-    // TWIN-10a: Incident switcher present in PhoneMenu with both Larouco and Pinhão
+    // TWIN-10a: the atlas, not a second two-item catalogue, is the switcher.
     await page.locator('.pb-menu').click();
     await page.waitForSelector('.phone-menu');
-    const incRadios = await page.locator('.phone-menu button[role="menuitemradio"]').allTextContents();
-    const laroucoChecked = await page.locator('.phone-menu button[role="menuitemradio"]', { hasText: 'Larouco' }).getAttribute('aria-checked');
-    ok('TWIN-10', 'Mobile menu includes incident switcher with Larouco and Pinhão',
-      incRadios.length >= 2 && incRadios.some((t) => /Larouco/i.test(t)) && incRadios.some((t) => /Pinhão/i.test(t)) && laroucoChecked === 'true',
-      JSON.stringify(incRadios.map((s) => s.trim())));
+    ok('TWIN-10', 'Mobile menu offers current record and the full atlas',
+      await page.locator('.phone-menu button[role="menuitemradio"]').count() === 0 &&
+      await page.getByRole('menuitem', {name:'Open the atlas record'}).isVisible() &&
+      await page.getByRole('menuitem', {name:'Browse all fires'}).isVisible());
     await page.screenshot({ path: join(outDir, 'mobile_menu_larouco.png') });
 
     // TWIN-10b: "About this demo" opens sheet to About tab even when panel was already 'notes' or coming from Drones mode
@@ -773,16 +772,18 @@ try {
     await page.waitForTimeout(200);
     ok('TWIN-13', 'Mobile Presenter l-events step selects Key Event without hidden .events DOM', !!mobEv.id && /fast run/i.test(mobEv.title ?? ''), JSON.stringify(mobEv));
 
-    // Switch to Pinhão via mobile incident switcher!
+    // Fixed tile inputs isolate navigation from live providers and rate limits.
+    await page.route(/^https:\/\//, route => route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*' } }));
     await page.locator('.pb-menu').click();
-    await Promise.all([
-      page.waitForNavigation({ waitUntil: 'domcontentloaded' }),
-      page.locator('.phone-menu button[role="menuitemradio"]', { hasText: 'Pinhão' }).click(),
-    ]);
+    await page.getByRole('menuitem', {name:'Open the atlas record'}).click();
+    await page.waitForURL('**/?case=larouco-2025-08');
+    await page.locator('.fa-case-title').getByText(/Larouco/).waitFor();
+    ok('TWIN-10', 'Mobile replay leads to its shared atlas record', !new URL(page.url()).searchParams.has('incident'));
+    await page.goto(base + '/?incident=pinhao-2019-03-01&nointro');
     await page.waitForFunction(() => window.__scene?.ready && window.__store?.getState().loaded && !window.__store?.getState().loadMsg, null, { timeout: 60000 });
     await page.waitForTimeout(500);
     const switchedId = await page.evaluate(() => window.__store.getState().incident?.id);
-    ok('TWIN-10', 'Mobile incident switcher navigates from Larouco to Pinhão', switchedId === 'pinhao-2019-03-01', `id=${switchedId}`);
+    ok('TWIN-10', 'Direct Pinhão flight link still opens', switchedId === 'pinhao-2019-03-01', `id=${switchedId}`);
 
     // TWIN-3 on Mobile: Ground-truth masks disabled when hasGT=false
     await page.evaluate(() => {
