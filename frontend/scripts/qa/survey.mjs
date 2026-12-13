@@ -32,7 +32,12 @@ async function inspect() {
   const masked = m.getLayer('case-mask') && m.getLayoutProperty('case-mask', 'visibility') !== 'none'
   const isPoint = meta.mode === 'point'
   const features = (await m.getSource(isPoint ? 'sel' : 'case').getData()).features
-  const point = isPoint && features[0]?.geometry.type === 'Point' && features[0].geometry.coordinates
+  // A single subpixel perimeter keeps its polygon in 'case' and gets a
+  // labelled locator in 'sel'. Never accept a point in lieu of an outline.
+  const locator = meta.mode === 'perimeter' && !!el.querySelector('[data-locator="scale"]')
+  const requireMarker = isPoint || locator
+  const marker = locator ? (await m.getSource('sel').getData()).features[0] : features[0]
+  const point = requireMarker && marker?.geometry.type === 'Point' && marker.geometry.coordinates
   const bounds = [Infinity, Infinity, -Infinity, -Infinity]
   const project = (pts) => {
     if (Array.isArray(pts[0])) {
@@ -72,18 +77,24 @@ async function inspect() {
       width = canvas.clientWidth
       height = canvas.clientHeight
       const target = point && m.project(point)
-      const visible = m.queryRenderedFeatures({ layers: isPoint ? ['sel-point'] : ['case-scar', 'case-front', 'case-iso'] })
-      const hits = isPoint
+      const visible = m.queryRenderedFeatures({ layers: requireMarker ? ['sel-point'] : ['case-scar', 'case-front', 'case-iso'] })
+      const hits = requireMarker
         ? visible.filter(f => target && f.geometry.type === 'Point' && target.dist(m.project(f.geometry.coordinates)) < 2).length
         : visible.length
       consecutive = hits && target && markerAt(target) ? consecutive + 1 : 0
-      if (isPoint && consecutive < 2 && performance.now() - started < 2000) {
+      if (requireMarker && consecutive < 2 && performance.now() - started < 2000) {
         m.once('render', sample)
         m.triggerRepaint()
         return
       }
       for (const f of features) project(f.geometry.coordinates)
       if (masked) project(m.getSource('case-mask').coordinates)
+      if (locator) {
+        const [left, top, right, bottom] = bounds
+        meta.locator = !!target && features.some(f => f.geometry.type === 'Polygon' || f.geometry.type === 'MultiPolygon') &&
+          Math.max(right - left, bottom - top) < 8 &&
+          target.x >= left - 1 && target.x <= right + 1 && target.y >= top - 1 && target.y <= bottom + 1
+      }
       const c = document.createElement('canvas')
       c.width = Math.min(384, width)
       c.height = Math.min(320, height)
@@ -103,7 +114,7 @@ async function inspect() {
         min = Math.min(min, data[i])
         max = Math.max(max, data[i])
       }
-      resolve({ hits: isPoint && consecutive < 2 ? 0 : hits, pixels: { count, burnt, green, range: max - min } })
+      resolve({ hits: requireMarker && consecutive < 2 ? 0 : hits, pixels: { count, burnt, green, range: max - min } })
     }
     m.once('render', sample)
     m.triggerRepaint()
@@ -161,7 +172,8 @@ async function visit(env, row, i) {
         masked,
         pixels,
       } = data
-      if (!hits && (!masked || row.mode === 'point')) reason = 'missing map layer'
+      if (data.locator === false) reason = 'locator without matching tiny perimeter'
+      else if (!hits && (!masked || row.mode === 'point' || data.locator)) reason = 'missing map layer'
       else if (r < 0 || b < 0 || l > w || t > h || l === null) reason = 'off screen'
       else if (!pixels.count || pixels.range < 3 || !pixels.green) reason = 'empty canvas or background'
       else if (!pixels.burnt) reason = 'no visible foreground'

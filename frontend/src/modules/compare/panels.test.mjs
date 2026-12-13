@@ -187,13 +187,13 @@ try {
   await page.screenshot({ path: outDir + (touch ? 'compare-touch.png' : 'compare.png') })
 
   // Multivariable profile list + 2D scatter explorer + weights/presets
-  await page.getByText(/Perfil multivariable/).click()
+  await page.getByText(/En qué se diferencia cada uno/).click()
   assert.equal(await page.locator('.an-row').count(), 20)
   await page.getByRole('group', { name: 'Ordenar lista' }).getByRole('button', { name: 'ha', exact: true }).click()
   await page.locator('.an-row').nth(1).click()
   await narrow()
 
-  await page.getByText(/Explorador 2D/).click()
+  await page.getByText(/Gráfico de dos datos/).click()
   await page.locator('.an-scatter .an-dot').first().waitFor()
   await page.getByLabel('Eje Y').selectOption('elevation')
   await page.locator('.an-scatter .an-dot').first().focus()
@@ -202,7 +202,7 @@ try {
 
   await page.getByText(/Cómo se parecen/).click()
   await page.getByText('Probar sin cada variable').click()
-  await page.getByText(/Análogos que se mantienen/).waitFor()
+  await page.getByText(/Resultados que siguen en la lista/).waitFor()
   await narrow()
 
   // Apply multivariable preset + custom weight + radius filter
@@ -244,7 +244,7 @@ try {
   // 4. Full GlobFire (12.57M) on-demand: NO automatic binary download before clicking search!
   atlasRequests.length = 0
   await page.locator('.an-v2 select').first().selectOption('world-full')
-  await page.getByText(/No se descargan binarios anuales/).waitFor()
+  await page.getByText(/No se descarga nada hasta entonces/).waitFor()
   await page.getByText(/registros/).first().waitFor()
   assert.equal(
     atlasRequests.some((p) => p.includes('/points/') || p.includes('/days/')),
@@ -277,7 +277,7 @@ try {
   const reqsBeforeSens = atlasRequests.length
   await page.getByText(/Cómo se parecen/).click()
   await page.getByText('Probar sin cada variable').click()
-  await page.getByText(/Análogos que se mantienen/).waitFor()
+  await page.getByText(/Resultados que siguen en la lista/).waitFor()
   assert.equal(atlasRequests.length, reqsBeforeSens, 'full GlobFire sensitivity should not re-fetch binaries')
 
   // On-demand MODIS FLC1 trajectories for matched top-20
