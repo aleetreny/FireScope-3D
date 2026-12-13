@@ -21,6 +21,8 @@ assert len({row["id"] for row in rows}) == len(rows)
 blocks = {f"{r['year']}/{int(r['id']) % pin['groups']}" for r in rows}
 (out / "world-sample.json").write_text(json.dumps(rows))
 env = {**os.environ, "QA_OUT": str(out), "QA_SET": "world-sample", "QA_JOBS": "3"}
+if os.getenv("QA_ISOLATED") == "1":
+    env["ATLAS_DIST"] = str(out / "client")
 for key in ["QA_IDS", "QA_LIMIT", "QA_BATCH", "QA_TAG", "GLOBFIRE_MIRROR"]:
     env.pop(key, None)
 subprocess.run(

@@ -522,7 +522,7 @@ button.tb-incident:disabled { cursor: default; }
 /* map overlays sit above the sheet */
 .app.phone .map > .mapctl { bottom: calc(var(--sheet-h, 120px) + 10px); right: 8px; gap: 6px; }
 .app.phone .map > .mapctl .zoom, .app.phone .map > .mapctl .fs { display: none; }
-.app.phone .map > .attribution { bottom: calc(var(--sheet-h, 120px) + 3px); left: 8px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 8.5px; }
+.app.phone .map > .attribution { bottom: calc(var(--sheet-h, 120px) + 10px); left: 8px; }
 .app.phone .compass { top: 10px; left: 10px; width: 32px; height: 32px; }
 .app.phone .map > .feed:not(.full) { width: min(54%, 300px); top: 8px; right: 8px; }
 .app.phone .map > .feed.full { left: 0; right: 0; top: 0; bottom: var(--sheet-h, 120px); border-radius: 0; }
@@ -595,9 +595,11 @@ input[type=range].rng:focus-visible { outline-offset: 4px; }
 @container fbar (max-width: 460px) { .feed-time, .feed-zl, .feed-bar .sim-tag { display: none; } }
 @container fbar (max-width: 340px) { .feed-bar .feed-z, .feed-bar .feed-pal { display: none; } }
 .app.phone .feed-bar, .app.tablet .feed-bar { gap: 6px; padding: 6px 8px; }
-.app.phone .map > .attribution { cursor: pointer; z-index: 5; }
+.app.phone .map > .attribution { z-index: 5; color: #fff; text-shadow: none; }
+.app.phone .attribution button { display: block; padding: 0 6px; height: 28px; background: var(--ink); color: #fff; font-size: 11px; }
+#replay-credits { max-height: min(35dvh, 160px); overflow: auto; overscroll-behavior: contain; padding: 5px 0; }
 .app.phone .map > .feed.full { z-index: 6; }
-.app.phone .map > .attribution.open { white-space: normal; max-width: calc(100% - 16px); background: rgba(30, 26, 22, .82); padding: 6px 8px; font-size: 10px; text-shadow: none; }
+.app.phone .map > .attribution.open { white-space: normal; max-width: calc(100% - 16px); background: var(--ink); padding: 2px 8px; font-size: 12px; text-shadow: none; }
 /* the credits wrap left of the map controls, wherever those sit (--ctl-reserve is measured) */
 .map > .attribution { max-width: calc(100% - var(--ctl-reserve, 460px) - 22px); }
 .app.phone .map > .attribution.open { max-width: calc(100% - 16px); }

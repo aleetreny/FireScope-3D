@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { CaseToolsProps } from '../../contracts/atlasV2'
 import { translate, utc } from '../../i18n/field'
 import { csv, download, useGrid } from '../twin3d/shared'
-import { snapshot, type Imported, type Note } from './records'
+import { fieldTime, snapshot, type Imported, type Note } from './records'
 import notices from './licenses.txt?url'
 import { terrainTiff } from './tiff'
 
@@ -63,7 +63,7 @@ export function Exports({ p, notes, file }: { p: CaseToolsProps; notes: Note[]; 
     <div className="ft-block">
       <h3>
         {t('Descargas', 'Downloads', 'Transferências')}
-        <small>{utc(p.clockMs)}</small>
+        <small>{utc(fieldTime(p) ?? '')}</small>
       </h3>
       <p>
         {p.steps[p.step]?.rings.length

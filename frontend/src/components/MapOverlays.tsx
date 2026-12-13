@@ -6,7 +6,10 @@ import { sceneRef } from '../scene/SceneView';
 import { aspectName, formatLat, formatLon } from '../scene/geo';
 import { fmtClock, fmtArea, fmtWhen } from '../lib/format';
 
-const SEVERITY = ['', 'Unburned', 'Low', 'Moderate-low', 'Moderate-high', 'High'];
+const SEVERITY = [
+  '', L('Unburned','Sin quemar','Não ardida'), L('Low','Baja','Baixa'), L('Moderate-low','Moderada-baja','Moderada-baixa'),
+  L('Moderate-high','Moderada-alta','Moderada-alta'), L('High','Alta','Alta'),
+];
 import { Icon } from './Icon';
 import { getLayout, useLayout } from '../lib/layout';
 import { L, T, atlasHref, tr } from './replayText';
@@ -79,6 +82,8 @@ export function MapOverlays() {
   };
   const delta = compare.on && compare.before != null ? (burnedAt(time) ?? 0) - (burnedAt(compare.before) ?? 0) : null;
   const da = fmtArea(delta);
+  const credit = sceneCredits(incident?.attribution,ortho,archive).join(' · ') + ' · ' +
+    (layers.terrain ? `DEM ×${exaggeration} vertical` : L('DEM flat (3D off)', 'Relieve desactivado', 'Relevo desativado'));
 
   return (
     <>
@@ -124,10 +129,10 @@ export function MapOverlays() {
 
       {hover && !presenting && (
         <div className="hovertip" style={{ left: hover.x, top: hover.y, transform: `translate(${hover.x > (document.querySelector('.map')?.clientWidth ?? 9999) - 290 ? 'calc(-100% - 14px)' : '14px'}, ${hover.y > (document.querySelector('.map')?.clientHeight ?? 9999) - 110 ? 'calc(-100% - 14px)' : '14px'})` }}>
-          <div><b>{Math.round(hover.elevation).toLocaleString()} m</b> · {Math.round(hover.slope)}° slope · {aspectName(hover.aspect)}-facing</div>
+          <div><b>{Math.round(hover.elevation).toLocaleString()} m</b> · {Math.round(hover.slope)}° {L('slope', 'de pendiente', 'de declive')} · {L('Aspect','Orientación','Orientação')} {aspectName(hover.aspect)}</div>
           {hover.arrival !== undefined
-            ? <div><span className={'dot' + (hover.inBurned ? ' burn' : '')} />{hover.arrival == null ? 'Did not burn' : `${hover.inBurned ? 'Burned' : 'Burns'} ${fmtWhen(hover.arrival)} UTC${hover.severity ? ` · ${SEVERITY[hover.severity]} severity` : ''}`}{hover.cover ? <span className="muted"> · {hover.cover}</span> : null}</div>
-            : <div><span className={'dot' + (hover.inBurned ? ' burn' : '')} />{hover.inBurned ? 'Inside observed burned area' : hover.inPerimeter ? 'Inside planned burn cell' : 'Outside burn cell'}</div>}
+            ? <div><span className={'dot' + (hover.inBurned ? ' burn' : '')} />{hover.arrival == null ? L('Did not burn','Sin quemar','Não ardeu') : `${hover.inBurned ? L('Burned','Ardió','Ardeu') : L('Burns','Arde','Arde')} ${fmtWhen(hover.arrival)} UTC${hover.severity ? ` · ${L('Severity','Severidad','Severidade')} · ${SEVERITY[hover.severity]}` : ''}`}{hover.cover ? <span className="muted"> · {hover.cover}</span> : null}</div>
+            : <div><span className={'dot' + (hover.inBurned ? ' burn' : '')} />{hover.inBurned ? L('Inside observed burned area','En la zona quemada observada','Na área ardida observada') : hover.inPerimeter ? L('Inside planned burn cell','Dentro de la quema prevista','Dentro da queima prevista') : L('Outside burn cell','Fuera de la quema prevista','Fora da queima prevista')}</div>}
           <div className="c">{formatLat(hover.lat)} {formatLon(hover.lon)}</div>
         </div>
       )}
@@ -138,21 +143,27 @@ export function MapOverlays() {
           <div className="bar" style={{ width: sc.px }} />
         </div>
         <div className="ctlgrp">
-          <button className={view === '2d' ? 'on' : ''} onClick={() => set({ view: '2d' })}>2D</button>
-          <button className={view === '3d' ? 'on' : ''} onClick={() => set({ view: '3d' })}>3D</button>
+          <button aria-pressed={view === '2d'} className={view === '2d' ? 'on' : ''} onClick={() => set({ view: '2d' })}>2D</button>
+          <button aria-pressed={view === '3d'} className={view === '3d' ? 'on' : ''} onClick={() => set({ view: '3d' })}>3D</button>
         </div>
         <div className="ctlgrp zoom">
-          <button onClick={() => sceneRef.current?.zoomBy(1.4)} title="Zoom out" aria-label="Zoom out">−</button>
-          <button style={{ minWidth: 44, justifyContent: 'center' }} onClick={() => sceneRef.current?.flyHome()} title="Zoom level. Click to reset the view (H)">{cam.zoom >= 1 ? cam.zoom.toFixed(1) : cam.zoom.toFixed(2)}×</button>
-          <button onClick={() => sceneRef.current?.zoomBy(1 / 1.4)} title="Zoom in" aria-label="Zoom in">+</button>
+          <button onClick={() => sceneRef.current?.zoomBy(1.4)} title={L('Zoom out','Alejar','Afastar')} aria-label={L('Zoom out','Alejar','Afastar')}>−</button>
+          <button style={{ minWidth: 44, justifyContent: 'center' }} onClick={() => sceneRef.current?.flyHome()} title={L('Zoom level. Click to reset the view (H)','Volver al encuadre inicial (H)','Voltar à vista inicial (H)')}>{cam.zoom >= 1 ? cam.zoom.toFixed(1) : cam.zoom.toFixed(2)}×</button>
+          <button onClick={() => sceneRef.current?.zoomBy(1 / 1.4)} title={L('Zoom in','Acercar','Aproximar')} aria-label={L('Zoom in','Acercar','Aproximar')}>+</button>
         </div>
         <div className="ctlgrp fs">
-          <button onClick={toggleFullscreen} title="Full-screen map (Esc to leave)" aria-label="Full-screen map"><Icon name="full" size={13} /></button>
+          <button onClick={toggleFullscreen} title={L('Full-screen map (Esc to leave)','Mapa a pantalla completa (Esc para salir)','Mapa em ecrã inteiro (Esc para sair)')} aria-label={L('Full-screen map','Mapa a pantalla completa','Mapa em ecrã inteiro')}><Icon name="full" size={13} /></button>
         </div>
       </div>
-      {/* on a phone the credits fit one line; a tap shows them in full */}
-      <div className={'attribution' + (attrOpen ? ' open' : '')} {...(phone ? { role: 'button', tabIndex: 0, 'aria-expanded': attrOpen, title: 'Show all credits', onClick: () => setAttrOpen(!attrOpen), onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setAttrOpen(!attrOpen); } } } : {})}>
-        {sceneCredits(incident?.attribution,ortho,archive).join(' · ')} · {layers.terrain ? `DEM ×${exaggeration} vertical` : 'DEM flat (3D off)'}</div>
+      {phone ? (
+        <div className={'attribution' + (attrOpen ? ' open' : '')} {...tr}
+          onKeyDown={e => { if (e.key === 'Escape' && attrOpen) { e.stopPropagation(); setAttrOpen(false); } }}>
+          <button aria-expanded={attrOpen} aria-controls="replay-credits" onClick={() => setAttrOpen(!attrOpen)}>
+            {attrOpen ? L('Close credits', 'Cerrar créditos', 'Fechar créditos') : L('Credits', 'Créditos', 'Créditos')}
+          </button>
+          <div id="replay-credits" hidden={!attrOpen} tabIndex={0}>{credit}</div>
+        </div>
+      ) : <div className="attribution">{credit}</div>}
     </>
   );
 }

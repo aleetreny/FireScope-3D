@@ -4,7 +4,7 @@ import type { Point } from '../../atlas/data'
 import { translate, utc } from '../../i18n/field'
 import { usePick, useSceneClock } from '../twin3d/shared'
 import { useOverlay } from '../twin3d/overlay'
-import { importAreas, key, readLibrary, type Imported, type Library, type Note } from './records'
+import { fieldTime, importAreas, key, readLibrary, type Imported, type Library, type Note } from './records'
 import { Teaching } from './Teaching'
 import { Exports } from './Exports'
 import '../twin3d/field.css'
@@ -83,7 +83,7 @@ export default function ProTools(p: CaseToolsProps) {
       point: position,
       id: editing?.id ?? now,
       created: editing?.created ?? now,
-      at: editing ? editing.at : Number.isFinite(clockMs) ? new Date(clockMs).toISOString() : null,
+      at: editing ? editing.at : fieldTime(p),
     }
     if (
       save((current) => ({
@@ -143,10 +143,14 @@ export default function ProTools(p: CaseToolsProps) {
         <div className="ft-block">
           <h3>
             {t('Notas de campo', 'Field notes', 'Notas de campo')}
-            <small>{utc(clockMs)}</small>
+            <small>{utc(fieldTime(p) ?? '')}</small>
           </h3>
           <small>
-            {t(
+            {p.steps.length <= 1 ? t(
+              'Anota lo que ves en el mapa. La nota se guarda solo en este navegador.',
+              'Note what you see on the map. Notes stay in this browser.',
+              'Anote o que vê no mapa. A nota é guardada apenas neste navegador.',
+            ) : t(
               'Anota lo que ves en un punto del mapa. Se guarda solo en este navegador y aparece al llegar a su hora en la línea de tiempo.',
               'Note what you see at a point on the map. Stored in this browser only; it appears at its time on the timeline.',
               'Anote o que vê num ponto do mapa. Fica só neste navegador e aparece ao chegar à sua hora na linha do tempo.',
@@ -194,7 +198,7 @@ export default function ProTools(p: CaseToolsProps) {
           {notes.map((note) => (
             <div className="ft-note" key={note.id}>
               <small>
-                {utc(note.at ?? '')} · {note.point.map((n) => n.toFixed(5)).join(', ')}
+                {utc(fieldTime(p, note.at) ?? '')} · {note.point.map((n) => n.toFixed(5)).join(', ')}
               </small>
               <p>{note.body}</p>
               <div className="ft-actions">

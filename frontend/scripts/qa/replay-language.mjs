@@ -109,6 +109,20 @@ try {
         await page.setViewportSize({ width: 320, height: 760 })
         await page.evaluate(() => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))))
         await verifyControls(page, c.lang)
+        const credits = page.locator('.attribution button')
+        assert.equal(await credits.innerText(), c.lang === 'en' ? 'Credits' : 'Créditos')
+        await credits.click()
+        await page.locator('#replay-credits').waitFor()
+        assert.match(await page.locator('#replay-credits').innerText(), /DEM/)
+        await credits.press('Escape')
+        await page.locator('#replay-credits').waitFor({ state: 'hidden' })
+        const clipped = await page.locator('.lbl-peak:visible,.lbl-event .txt:visible').evaluateAll((items) =>
+          items.filter((item) => {
+            const rect = item.getBoundingClientRect()
+            return rect.left < 0 || rect.right > window.innerWidth
+          }).map((item) => item.textContent),
+        )
+        assert.deepEqual(clipped, [])
         await page.screenshot({ path: out + '/layers-' + c.id + '-' + c.lang + '.png' })
         if (c.menu) {
           await page.locator('.pb-menu').click()

@@ -87,10 +87,24 @@ export function importAreas(name: string, text: string): Imported {
   return { name, areas, box: [west, south, east, north] }
 }
 
+// Static records use Date.parse(start) for the map cursor. Its midnight
+// (or January 1) is an implementation detail, not a measured time. Keep
+// real replay cursors precise, including genuine observations at midnight.
+export function fieldTime(p: Pick<CaseToolsProps, 'clockMs' | 'entry' | 'steps'>, time: number | string | null = p.clockMs) {
+  if (time == null || time === '') return null
+  const iso = typeof time === 'number' ? (Number.isFinite(time) ? new Date(time).toISOString() : null) : time
+  if (!iso || p.steps.length > 1) return iso
+  const { start, temporalGranularity } = p.entry
+  if (!start || temporalGranularity === 'unknown') return null
+  if (temporalGranularity === 'year' || start.length === 4) return iso.slice(0, 4)
+  if (temporalGranularity === 'date' || start.length === 10) return iso.slice(0, 10)
+  return iso
+}
+
 export function snapshot(p: CaseToolsProps, notes: Note[], file?: Imported) {
   const { entry, steps, step, clockMs } = p
   const credit = [entry.credit, entry.license, entry.url].filter(Boolean).join(' · ') || null
-  const asOf = Number.isFinite(clockMs) ? new Date(clockMs).toISOString() : null
+  const asOf = fieldTime(p)
   const rows = steps.slice(0, step + 1).flatMap((s, i) => {
     if (steps.length > 1 && !(Date.parse(s.time) <= clockMs)) return []
     const a = p.analysis?.steps[i]
@@ -156,7 +170,7 @@ export function snapshot(p: CaseToolsProps, notes: Note[], file?: Imported) {
         )
     }
   }
-  for (const n of notes) add({ type: 'Point', coordinates: n.point }, 'note', n.at, null, 'local', n.body)
+  for (const n of notes) add({ type: 'Point', coordinates: n.point }, 'note', fieldTime(p, n.at), null, 'local', n.body)
   for (const g of file?.areas ?? []) add(g, 'import', null, null, 'local', file!.name)
   return { features, rows, asOf, locale: p.locale, title: entry.name, id: entry.id, credit, source: entry.source }
 }

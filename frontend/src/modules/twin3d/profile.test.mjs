@@ -3,6 +3,7 @@ import test from 'node:test'
 import { elevation } from './terrain.ts'
 import { trace, measure, physicalHeight, observation } from './profile.ts'
 import { importAreas, snapshot } from '../proTools/records.ts'
+import { utc } from '../../i18n/field.ts'
 
 test('DEM vertices, bilinear centre, signed elevation, no extrapolation and real zero', () => {
   const grid = { width: 2, height: 2, box: [0, 0, 1, 1], values: Int16Array.of(-5, 0, 5, 20) }
@@ -68,6 +69,25 @@ test('Holes, open lower bound, coverage gaps, rewind, clock and delivery step ga
   const first = observation([0.1, 0.1], steps, 2, 7200000)
   assert.equal(first.first, steps[0].time)
   assert.equal(first.lower, null)
+})
+
+test('Field notes, exports and report labels keep the precision of static records', () => {
+  for (const start of ['1975', '2018-02-26', '2025-08-03T00:00:00.000Z', '']) {
+    const p = {
+      entry: { id: 'test', start, source: 'source', lon: 1, lat: 1 },
+      steps: [{ ...steps[0], time: start }], step: 0, clockMs: Date.parse(start),
+    }
+    const oldNote = { point: [1, 1], body: 'A', at: start ? new Date(p.clockMs).toISOString() : null }
+    const { asOf, rows, features } = snapshot(p, [oldNote])
+    assert.equal(asOf, start || null)
+    assert.equal(rows[0].as_of_utc, asOf)
+    assert.equal(features.at(-1).properties.time_utc, asOf)
+    assert.equal(utc(asOf ?? ''), start.includes('T') ? '2025-08-03 00:00Z' : start || '—')
+    if (start) {
+      const replay = snapshot({ ...p, steps }, [])
+      assert.equal(replay.asOf, oldNote.at)
+    }
+  }
 })
 
 test('Export subset and local import rejects bad CRS, range, closure, empty data', () => {

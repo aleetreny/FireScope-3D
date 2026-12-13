@@ -36,6 +36,9 @@ try {
         assert.equal(params.get('case'), id)
         assert.equal(params.get('tool'), tool)
         assert.equal(params.get('lang'), lang)
+        if (tool === 'proTools' && id === 'effis-14935') {
+          assert.equal(await body.locator('.ft-block h3 small:visible').first().innerText(), '2018-02-26')
+        }
         if (tool === 'twoClocks') {
           const context = body.locator('[data-coverage]')
           await context.waitFor()

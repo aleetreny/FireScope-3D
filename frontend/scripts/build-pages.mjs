@@ -2,8 +2,8 @@
 import { build } from 'vite'
 import { createHash } from 'node:crypto'
 import { gunzipSync } from 'node:zlib'
-import { copyFileSync, cpSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { copyFileSync, cpSync, mkdirSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from 'node:fs'
+import { join, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
@@ -51,8 +51,17 @@ if (url.protocol !== 'https:' || url.href !== pin.base || url.username || url.pa
     !digest.test(pin.manifestSha256)) throw Error('Invalid data release pin')
 
 process.env.VITE_DATA_BASE = pin.base
-await build({ root, build: { copyPublicDir: false } })
-const out = join(root, 'dist')
+// A validation run may stage a new candidate without replacing the client
+// another suite is reading. Never clean or reuse an earlier candidate.
+const isolated = process.env.QA_ISOLATED === '1'
+let out = join(root, 'dist')
+if (isolated) {
+  const parent = realpathSync(process.env.QA_OUT)
+  if (!parent.startsWith(realpathSync(join(root, '../data/cache')) + sep)) throw Error('Invalid QA output directory')
+  out = join(parent, 'client')
+  mkdirSync(out)
+}
+await build({ root, build: { copyPublicDir: false, outDir: out, emptyOutDir: !isolated } })
 copyFileSync(join(root, 'public/sw.js'), join(out, 'sw.js'))
 // These content-addressed fixes travel with the client, independently of the immutable atlas.
 cpSync(join(root, 'public/corrections'), join(out, 'corrections'), { recursive: true })

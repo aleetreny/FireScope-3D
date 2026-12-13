@@ -81,13 +81,6 @@ export function Teaching({ p, recording, set }: { p: CaseToolsProps; recording: 
           </p>
         ) : (
           <>
-            <small>
-              {t(
-                'Elige un momento: cada uno trae una pregunta para debatir y sus datos.',
-                'Choose a moment: each brings a question to discuss and its data.',
-                'Escolha um momento: cada um traz uma pergunta para debater e os seus dados.',
-              )}
-            </small>
             <div className="ft-actions">
               {chapters.map((i, j) => (
                 <button key={i} aria-pressed={step === i} onClick={() => seek(i)}>
@@ -167,9 +160,9 @@ export function Teaching({ p, recording, set }: { p: CaseToolsProps; recording: 
         <p>
           {mime
             ? t(
-                'Graba lo que se ve en el mapa, sin sonido. Mientras tanto puedes cambiar de momento o mover la vista. Incluye los créditos al compartirlo.',
-                'Records what the map shows, without sound. Meanwhile you can change moment or move the view. Include the credits when sharing.',
-                'Grava o que se vê no mapa, sem som. Entretanto pode mudar de momento ou mover a vista. Inclua os créditos ao partilhar.',
+                'Graba lo que se ve en el mapa, sin sonido. Mientras tanto puedes cambiar de capítulo o mover la vista. Incluye los créditos al compartirlo.',
+                'Records what the map shows, without sound. Meanwhile you can change chapter or move the view. Include the credits when sharing.',
+                'Grava o que se vê no mapa, sem som. Entretanto pode mudar de capítulo ou mover a vista. Inclua os créditos ao partilhar.',
               )
             : t(
                 'Este navegador no permite grabar el mapa.',

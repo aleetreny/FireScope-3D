@@ -14,7 +14,6 @@ from threading import Lock
 root = Path(__file__).resolve().parents[2]
 fe = root / "frontend"
 cache = root / "data/cache"
-bundle = fe / "dist"
 data = Path(os.getenv("ATLAS_DATA", cache / "staged")).resolve()
 args = argparse.ArgumentParser(description=__doc__)
 args.add_argument(
@@ -23,6 +22,7 @@ args.add_argument(
 )
 profile = args.parse_args().profile
 out = Path(os.getenv("QA_OUT", cache / "consolidacion" / profile)).resolve()
+bundle = out / "client" if os.getenv("QA_ISOLATED") == "1" else fe / "dist"
 out.mkdir(parents=True, exist_ok=True)
 logs = out / "checks"
 logs.mkdir(exist_ok=True)

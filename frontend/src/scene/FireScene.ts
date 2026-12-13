@@ -1850,6 +1850,9 @@ varying float vA; varying float vHot;
     // event pins closer than 13 px merge into one pin with a count, and flame dots under a pin are hidden.
     items.sort((a, b) => b.pri - a.pri || a.y - b.y);
     const over = (a: number[], b: number[]) => !(a[2] < b[0] || a[0] > b[2] || a[3] < b[1] || a[1] > b[3]);
+    // A cropped place name is unreadable. At the edge, flip an event label
+    // towards the map or retain just its pin when neither side fits.
+    const clipped = (b: number[]) => b[0] < 0 || b[1] < 0 || b[2] > w || b[3] > h;
     const boxes: number[][] = [];
     const pins: { x: number; y: number; el: HTMLElement; n: number }[] = [];
     for (const it of items) {
@@ -1871,15 +1874,15 @@ varying float vA; varying float vHot;
         pins.push({ x: it.x, y: it.y, el: it.el, n: 1 });
         // text to the right of the pin, or flipped to its left when the right side is taken
         const boxL = [it.x - bw - 6, box[1], it.x + 10, box[3]];
-        const hitR = boxes.some((b) => over(box, b)) || this.reserved.some((r) => over(box, r));
-        const hitL = boxes.some((b) => over(boxL, b)) || this.reserved.some((r) => over(boxL, r));
+        const hitR = clipped(box) || boxes.some((b) => over(box, b)) || this.reserved.some((r) => over(box, r));
+        const hitL = clipped(boxL) || boxes.some((b) => over(boxL, b)) || this.reserved.some((r) => over(boxL, r));
         const flip = hitR && !hitL, use = flip ? boxL : box;
         c?.classList.toggle('flip', flip);
-        const collide = hitR && hitL && (it.pri < 4 || this.reserved.some((r) => over(use, r)));
+        const collide = hitR && hitL && (it.pri < 4 || clipped(use) || this.reserved.some((r) => over(use, r)));
         it.el.classList.toggle('collide', collide);
         boxes.push(collide ? ring : use);
       } else {
-        const hit = this.reserved.some((r) => over(box, r)) || (it.pri < 3 && boxes.some((b) => over(box, b)));
+        const hit = (it.kind === 'place' && clipped(box)) || this.reserved.some((r) => over(box, r)) || (it.pri < 3 && boxes.some((b) => over(box, b)));
         it.el.style.visibility = hit ? 'hidden' : '';
         if (!hit) boxes.push(box);
       }
