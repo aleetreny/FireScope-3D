@@ -1,7 +1,7 @@
 // Compare two moments of the same place: a curtain over the map, two synchronised views, or one
 // view at a time. The host map keeps the camera and the replay. Each side only knows what had
-// been observed (or published) by its own instant. The archive after a replay cut stays closed
-// unless it is opened explicitly, and every side states its observation, publication and coverage.
+// been observed (or delivered) by its own instant. The archive after a replay cut stays closed
+// unless it is opened explicitly, and every side states its observation, delivery and coverage.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import type { CaseToolsProps, Locale } from '../../contracts/atlasV2'
@@ -138,7 +138,7 @@ function Compare(p: Props) {
     const observed = scene ? Date.parse(scene.observed) : m.kind === 'scene' ? undefined : times[m.step!]
     // A scene found by a search can be later than the cut although its search window was not.
     const late = !!scene && !open && !!cut && Date.parse(scene.observed) > cut.at
-    const at = drawnAt(scene ? { ...m, at: Date.parse(scene.observed), known: Date.parse(scene.observed) } : m, cut, open)
+    const at = drawnAt(scene && !scene.dayOnly ? { ...m, at: Date.parse(scene.observed), known: Date.parse(scene.observed) } : m, cut, open)
     const known = knownSteps(times, delivered, clock, at)
     const painter = painters?.[side]
     const draw: SideDraw = {
@@ -189,8 +189,15 @@ function Compare(p: Props) {
   useEffect(() => {
     if (single || !holder.current) return
     let view: Second | undefined, layers: SideLayers | undefined, live = true
+    const lost = () => {
+      if (!live) return
+      setSecondFailed(true)
+      setShow('a')
+      setMode('single')
+    }
     try {
       view = secondView(engine, holder.current)
+      view.map.on('webglcontextlost', lost)
       view.ready.then(() => {
         if (!live || !view) return
         layers = new SideLayers(view.map, 'cv-b')
@@ -198,9 +205,9 @@ function Compare(p: Props) {
       })
       setSecondFailed(false)
     } catch {
-      setSecondFailed(true)
+      lost()
     }
-    return () => { live = false; layers?.remove(); view?.destroy(); setSecond(undefined) }
+    return () => { live = false; view?.map.off('webglcontextlost', lost); layers?.remove(); view?.destroy(); setSecond(undefined) }
   }, [engine, single])
   useEffect(() => drawSide(second?.layers, B))
   // In the curtain the host takes every gesture; with two views either one can lead.
@@ -294,7 +301,7 @@ function Compare(p: Props) {
   const labelOf = (m: Moment | undefined, s?: ReturnType<typeof sideOf>): string => {
     if (!m) return t('Sin momento disponible', 'No moment available', 'Sem momento disponível')
     if (m.kind === 'map') {
-      const n = (clock === 'delivery' && delivered ? [...delivered].sort((a, b) => a - b).indexOf(m.at) : m.step!) + 1
+      const n = (clock === 'delivery' && delivered ? mapsList.findIndex(x => x.id === m.id) : m.step!) + 1
       const name = unit === 'hour' ? t('Hora', 'Hour', 'Hora') : unit === 'day' ? t('Día', 'Day', 'Dia') : clock === 'delivery' ? t('Entrega', 'Delivery', 'Entrega') : t('Mapa', 'Map', 'Mapa')
       return name + ' ' + n + t(' de ', ' of ', ' de ') + steps.length
     }
@@ -366,7 +373,7 @@ function Compare(p: Props) {
     out.push([t('Observado', 'Observed', 'Observado'), ...both(s => s.m.kind === 'map'
       ? <>{fmt(times[s.m.step!], locale, unit === 'day')}{unit === 'day' && <small> · {t('día MODIS, sin hora', 'MODIS day, no time', 'dia MODIS, sem hora')}</small>}</>
       : s.scene ? <>{fmt(Date.parse(s.scene.observed), locale, s.scene.dayOnly)}{s.scene.dates && <small> · {t('mosaico de ', 'mosaic of ', 'mosaico de ') + s.scene.dates.length + t(' fechas', ' dates', ' datas')}</small>}</> : '—')])
-    out.push([t('Publicado', 'Published', 'Publicado'), ...both(s => {
+    out.push([t('Entrega', 'Delivery', 'Entrega'), ...both(s => {
       if (s.m.kind === 'map') {
         const d = delivered?.[s.m.step!]
         // Observed before the cut but delivered after it: the replay at the cut had not received it.
@@ -376,9 +383,10 @@ function Compare(p: Props) {
         if (unit === 'day') return t('Producto anual MODIS, publicado después', 'Annual MODIS product, published later', 'Produto anual MODIS, publicado depois')
         return t('No consta', 'Not recorded', 'Não consta')
       }
-      if (!s.scene) return '—'
-      return s.scene.processed ? <>{fmt(Date.parse(s.scene.processed), locale)}<small> · {t('procesado en el catálogo', 'catalogue processing', 'processado no catálogo')}</small></> : t('No consta', 'Not recorded', 'Não consta')
+      return t('No consta', 'Not recorded', 'Não consta')
     })])
+    if (a?.scene?.processed || b?.scene?.processed) out.push([t('Procesado', 'Processed', 'Processado'), ...both(s =>
+      s.scene?.processed && (!cut || open || Date.parse(s.scene.processed) <= cut.at) ? fmt(Date.parse(s.scene.processed), locale) : '—')])
     out.push([t('Cobertura', 'Coverage', 'Cobertura'), ...both(s => {
       if (s.m.kind === 'map') {
         const st = steps[s.known.front]
@@ -492,15 +500,16 @@ function Compare(p: Props) {
         aria-label={t('Posición de la cortina: A a la izquierda, B a la derecha', 'Curtain position: A on the left, B on the right', 'Posição da cortina: A à esquerda, B à direita')} />
     </label>}
     {delivered && <div className="cv-clock">
+      <small>{t('La entrega consta en Copernicus. La fecha de publicación pública se desconoce.','Copernicus records delivery. Public release time is unknown.','O Copernicus regista a entrega. Desconhece-se a hora de publicação pública.')}</small>
       <span>{t('Cada lado sabe lo', 'Each side knows what was', 'Cada lado sabe o que foi')}</span>
       <div className="cv-seg" role="group" aria-label={t('Reloj de cada lado', 'Clock of each side', 'Relógio de cada lado')}>
         <button type="button" aria-pressed={clock === 'capture'} disabled={forcedDelivery} onClick={() => setClock('capture')}>{t('observado', 'observed', 'observado')}</button>
-        <button type="button" aria-pressed={clock === 'delivery'} onClick={() => setClock('delivery')}>{t('publicado', 'published', 'publicado')}</button>
+        <button type="button" aria-pressed={clock === 'delivery'} onClick={() => setClock('delivery')}>{t('entregado', 'delivered', 'entregue')}</button>
       </div>
       <small>{clock === 'delivery'
         ? t('Solo mapas ya entregados a esa hora, aunque se observaran antes.', 'Only maps already delivered at that time, even if observed earlier.', 'Só mapas já entregues a essa hora, mesmo que observados antes.')
-        : t('Mapas por hora de observación. Algunos se publicaron más tarde.', 'Maps by observation time. Some were published later.', 'Mapas por hora de observação. Alguns foram publicados mais tarde.')}
-        {forcedDelivery && ' ' + t('El corte del recorrido es por publicación.', 'The replay cut is by publication.', 'O corte do percurso é por publicação.')}</small>
+        : t('Mapas por hora de observación. Algunos se entregaron más tarde.', 'Maps by observation time. Some were delivered later.', 'Mapas por hora de observação. Alguns foram entregues mais tarde.')}
+        {forcedDelivery && ' ' + t('El recorrido sigue las entregas.', 'The replay follows delivery time.', 'O percurso segue as entregas.')}</small>
     </div>}
     {cut && <div className="cv-cut" role="note">
       <b>{t('Corte del recorrido', 'Replay cut', 'Corte do percurso')} · {fmt(cut.at, locale)}</b>

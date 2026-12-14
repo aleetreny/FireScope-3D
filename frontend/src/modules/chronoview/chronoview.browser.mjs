@@ -44,7 +44,13 @@ async function open(query, viewport = { width: 1440, height: 900 }) {
   lastErrors = errors
   page.on('pageerror', e => errors.push(e.message))
   page.on('crash', () => errors.push('renderer crashed'))
-  page.on('load', () => { if (page.url() !== harness + '?' + query) errors.push('reloaded: ' + page.url()) })
+  // replaceState may run before the first load event. Count actual document
+  // requests so any unplanned reload, even one to the identical URL, fails.
+  let documents = 0
+  page.on('request', request => {
+    if (request.isNavigationRequest() && request.frame() === page.mainFrame() && ++documents > 1)
+      errors.push('reloaded: ' + request.url())
+  })
   await page.goto(harness + '?' + query)
   await page.waitForSelector('.cv', { timeout: 90000 })
   await page.waitForFunction(() => window.__cv?.engine?.map?.getLayer('cv-a-fill'), null, { timeout: 60000 })
@@ -107,7 +113,7 @@ async function run(name, fn) {
 }
 const shot = (page, name) => page.screenshot({ path: join(out, name + '.png') })
 
-await run('Ourense · curtain, keyboard, drag, publication clock and out-of-order deliveries (desktop, es)', async e => {
+await run('Ourense · curtain, keyboard, drag, delivery clock and out-of-order deliveries (desktop, es)', async e => {
   const { page, errors } = await open('case=ourense&lang=es')
   await page.waitForSelector('.cv-second canvas')
   await settle(page)
@@ -140,7 +146,7 @@ await run('Ourense · curtain, keyboard, drag, publication clock and out-of-orde
   await page.mouse.up()
   const dragged = Number(await handle.getAttribute('aria-valuenow'))
   assert.ok(Math.abs(dragged - 30) <= 1, 'drag to 30 %: ' + dragged)
-  await page.getByRole('button', { name: 'publicado' }).click()
+  await page.getByRole('button', { name: 'entregado' }).click()
   await settle(page, 800)
   let url = await q(page)
   assert.equal(url.cvk, 'delivery')
@@ -151,7 +157,7 @@ await run('Ourense · curtain, keyboard, drag, publication clock and out-of-orde
   s = await state(page)
   url = await q(page)
   assert.equal(url.cvb, 'p8')
-  assert.equal(s.bExt, 4, 'by publication, B knows maps 1, 2, 3 and 8 only')
+  assert.equal(s.bExt, 4, 'by delivery, B knows maps 1, 2, 3 and 8 only')
   assert.match(s.tags[1], /Entrega 4 de 10/)
   await shot(page, 'ourense-delivery-out-of-order')
   // Walk B both ways, then share the link and reload: the same pair, clock and curtain come back.
@@ -268,7 +274,7 @@ await run('Ourense · replay cut at 21 Aug 12:00 UTC: nothing later unless the a
   await page.close()
   const { page: p2 } = await open('case=ourense&lang=es&time=2025-08-24T00:00:00Z&clock=delivery')
   await settle(p2)
-  assert.equal(await p2.getByRole('button', { name: 'observado' }).isDisabled(), true, 'a cut by publication forces the publication clock')
+  assert.equal(await p2.getByRole('button', { name: 'observado' }).isDisabled(), true, 'a cut by delivery forces the delivery clock')
   assert.equal((await q(p2)).cvk, 'delivery')
   await p2.close()
 })

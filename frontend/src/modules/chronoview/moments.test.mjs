@@ -131,3 +131,12 @@ test('caveats: season, sensor, masking, resolution, single outline and empty int
   assert.deepEqual(caveats({ kind: 'map' }, { kind: 'map' }, { maps: 900, unit: 'hour', gapHours: 1 }).sort(), ['reference', 'retrospective'])
   assert.deepEqual(caveats({ kind: 'map' }, { kind: 'map' }, { maps: 9, unit: 'day', gapHours: 72 }).sort(), ['bitmap', 'gap', 'reference'])
 })
+
+test('a later capture arriving early has the correct neighbour, even with ties', () => {
+  const ms = [10, 20, 40, 30, 30].map((at,step)=>({kind:'map',id:'p'+(step+1),step,at,known:at}))
+  assert.deepEqual(defaults(ms,3,null,false),['p2','p4'])
+  assert.deepEqual(defaults(ms,2,null,false),['p5','p3'])
+  assert.equal(afterCut({kind:'scene', at:9, known:9},{at:20,axis:'delivery'}),true)
+  assert.equal(afterCut({kind:'scene', at:9, known:9},{at:20,axis:'capture'}),false)
+  assert.equal(moments({...base,entry:{...base.entry,start:'2018'},steps:[]},'capture').length,0)
+})

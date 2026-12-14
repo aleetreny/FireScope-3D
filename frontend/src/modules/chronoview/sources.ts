@@ -118,7 +118,7 @@ export function sceneLoader(entry: Entry, frame: Box) {
         const r = await fetch(scene.link, { signal: AbortSignal.any([lifetime.signal, AbortSignal.timeout(12_000)]) })
         if (!r.ok) return undefined
         const p = (await r.json())?.properties ?? {}
-        const v = p['s2:generation_time'] ?? p.created ?? p.published
+        const v = p['s2:generation_time']
         return typeof v === 'string' && Number.isFinite(Date.parse(v)) ? (scene.processed = v) : undefined
       } catch { return undefined }
     },

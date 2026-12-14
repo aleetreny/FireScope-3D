@@ -153,6 +153,10 @@ def screen():
         "calendar",
         "thermal",
     )
+    for check in ("ortho-verify", "product-terrain", "product-survey", "product-workspace"):
+        destination = out / check
+        destination.mkdir(exist_ok=True)
+        qa(check, QA_OUT=str(destination), SURVEY_LIVE="0", LIVE="0")
     for name in ("survey", "reserved"):
         run(name, "node", fe / "scripts/qa/survey.mjs", QA_SET=name, QA_JOBS="3")
 
@@ -222,6 +226,9 @@ def units():
         "modules",
         "node",
         "--test",
+        fe / "src/modules/survey/editor/core.test.mjs",
+        fe / "src/atlas/map/ortho.test.mjs",
+        fe / "src/atlas/map/mosaic.test.mjs",
         *sorted(
             f
             for f in (fe / "src/modules").glob("*/*.test.mjs")
