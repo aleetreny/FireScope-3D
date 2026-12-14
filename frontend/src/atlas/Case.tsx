@@ -198,6 +198,12 @@ const setLayer = (key: LayerKey, p: Partial<Layer>) => {
   })
 }
 
+// Show the automatic choice while the terrain loads, without promising "off".
+function autoIllustration({data,fxPreference,layers,photo,base}:State) {
+  return !!data?.dated && !droneFrames(data) && fxPreference == null && !layers.fx.on && !photo &&
+    !layers.surface.on && !layers.after.on && !layers.dnbr.on && !layers.land.on && base === 'satellite'
+}
+
 // ---------------------------------------------------------------- formatting
 const speedLabel = (s: number) => (s === 0 ? 'Map by map' : s < 1 / 60 ? Math.round(s * 3600) + '×' : s < 1 ? Math.round(s * 60) + ' min/s' : s + ' h/s')
 const SPEEDS = [0.25, 0.5, 1, 2, 3, 6, 12, 24, 48, 96]
@@ -465,8 +471,7 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
     return twilight(engine.map, singleOutline ? 0.46 : 0.58)
   }, [engine, data?.steps, fxOn, singleOutline, daylight, base, q?.get('tool')]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (terrainReady && data?.dated && !droneFrames(data) && fxPreference == null && !layers.fx.on && !photo &&
-        !layers.surface.on && !layers.after.on && !layers.dnbr.on && !layers.land.on && base === 'satellite' &&
+    if (terrainReady && autoIllustration(useCase.getState()) &&
         !matchMedia('(prefers-reduced-motion: reduce)').matches && toolFrom(q) !== 'twoClocks')
       set({ layers: { ...layers, fx: { ...layers.fx, on:true } } })
   }, [terrainReady, data, fxPreference, layers, photo, base, q])
@@ -627,7 +632,7 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
   }, [separateClock])
   // regional orthophotos (Portugal, France, United States) live as long as the record is open
   return data && !separateClock ? <>
-    <RegionalOrtho locale={localeFrom(q)} engine={engine} entry={data.entry} base={base ?? 'satellite'} />
+    <RegionalOrtho locale={localeFrom(q)} engine={engine} entry={data.entry} base={base ?? 'satellite'} underScene={!!photo} />
     <SatelliteOverlay engine={engine} entry={data.entry} frame={data.frame} key={data.entry.id} />
   </> : null
 }
@@ -1158,6 +1163,7 @@ function CaseControls({ engine, phone, locale }: { engine: Engine; phone: boolea
   const ex = useCase((s) => s.exaggeration)
   const terrainOn = useCase((s) => s.layers.terrain.on)
   const fx = useCase(s => s.layers.fx.on && !s.photo)
+  const automatic = useCase(autoIllustration) && !reduceMotion && engine.status.terrain !== 'off'
   useEffect(() => {
     const f = () => setPitch(engine.map.getPitch())
     engine.map.on('pitch', f)
@@ -1210,7 +1216,7 @@ function CaseControls({ engine, phone, locale }: { engine: Engine; phone: boolea
       {!!data?.steps.length && (
         <div className="ctlgrp" role="group" aria-label={t('Representación','Rendering','Representação')}>
           <button className={'fa-fx-btn' + (fx ? ' on' : '')} aria-pressed={fx} onClick={() => setLayer('fx', { on: !fx })} title={fireExplanation(data,locale)} aria-label={t('Llamas ilustradas','Illustrative flames','Chamas ilustradas')}>
-            {t('Llamas','Flames','Chamas')} <span className="fa-fx-state" aria-hidden="true" data-state={fx?t('sí','on','sim'):t('no','off','não')} />
+            {t('Llamas','Flames','Chamas')} <span className="fa-fx-state" aria-hidden="true" data-state={fx?t('sí','on','sim'):automatic?'auto':t('no','off','não')} />
           </button>
         </div>
       )}

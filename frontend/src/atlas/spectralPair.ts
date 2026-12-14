@@ -24,7 +24,8 @@ export function opticalRecord(p:CaseToolsProps) {
   return {...pair,case_id:p.entry.id,
     change_png:p.assetUrl('atlas/lab/'+p.entry.id+'/dnbr.png'),
     outline_json:p.entry.file?p.assetUrl('atlas/'+p.entry.file):null,
-    rule:'Final outline, cell centres, north up, PNG code > 0 on both-date support'}
+    rule:'Final outline, cell centres, north up, PNG code > 0 on both-date support',
+    png_scale:'Code 0 is missing. Approximate dNBR = (code - 128) / 63.5. Quantiles use original values before rounding.'}
 }
 export function opticalSummary(sp:NonNullable<ReturnType<typeof spectralPair>>,locale:Locale){
   const t=translate(locale)
