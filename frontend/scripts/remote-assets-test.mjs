@@ -979,7 +979,7 @@ try {
     await page.waitForFunction(() => window.__atlas.map.getLayoutProperty('case-surface', 'visibility') === 'visible')
 
     // Illustrated fire on single outline
-    await page.getByRole('button', { name: 'Illustrated fire', exact: true }).click()
+    await page.getByRole('button', { name: 'Illustrative flames', exact: true }).click()
     await page.waitForFunction(() => window.__atlas.fx.enabled && window.__atlas.fx.field?.single === true)
     await shot(page, '04-effis-carolina')
     await page.locator('.fa-fx-note button').click()
