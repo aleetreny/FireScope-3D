@@ -110,6 +110,60 @@ test('published PT-FireSprd, GOFER, EMSR837 and EFFIS values', { skip: !dist }, 
   assert.equal(ask('perimeter', effis).points[0].value, profile.perimeterM / 1000)
 })
 
+test('spread is answered from maps, a single outline or detections, never as front speed', () => {
+  for (const q of ['¿Cómo avanzó el incendio?', '¿Cómo se propagó?', 'Como avançou o incêndio?', 'Como evoluiu o fogo?', 'How did the fire spread?', 'How did it progress?']) {
+    const a = ask(q)
+    assert.match(a.text, /3 (mapas|maps) · 20 → 70 ha/, q)
+    assert.equal(a.index, 0)
+    assert.equal(a.href, '?case=check&step=1')
+    assert.deepEqual(a.points.map((p) => p.value), [20, 40, 70])
+  }
+  assert.match(ask('¿Cómo avanzó?').formula, /A\[1\] = 20 ha → A\[3\] = 70 ha\n3 mapas · 6 h/)
+  assert.match(ask('¿Cómo avanzó?').uncertainty, /no se observa el recorrido ni la velocidad del frente/)
+  assert.match(ask('¿Cómo avanzó entre el paso 1 y el paso 3?').text, /Cambio neto · 50 ha/)
+  assert.match(ask('¿Cuándo avanzó más rápido?').text, /Cambio por hora · 20 ha\/h/)
+  for (const q of ['¿A qué velocidad avanzó el frente?', '¿Velocidad de propagación?', 'spread speed', '¿En qué dirección avanzó?', '¿Cómo avanzará mañana?'])
+    assert.equal(ask(q), null, q)
+  // Only the maps delivered by the cutoff, with capture indices.
+  const cut = ask('¿Cómo avanzó?', { knownSteps: [0, 2], step: 2, clockMs: Date.parse(steps[2].time) })
+  assert.deepEqual(cut.points.map((p) => p.value), [20, 70])
+  assert.match(cut.formula, /A\[1\] = 20 ha → A\[3\] = 70 ha\n2 mapas/)
+  assert.match(cut.uncertainty, /^Solo mapas disponibles/)
+  const early = ask('¿Cómo avanzó?', { knownSteps: [0], step: 0, clockMs: Date.parse(steps[0].time) })
+  assert.match(early.text, /^Un mapa hasta ahora · 20 ha/)
+  assert.match(early.uncertainty, /Por ahora solo hay un mapa/)
+
+  const entry = { collection: 'effis', id: 'effis-1', source: 'EFFIS', url: 'https://effis.invalid/', ha: 3, start: '2023-04-01', end: '2023-04-01' }
+  const outline = { entry, steps: [{ time: '2023-04-01', ha: 3 }], locale: 'es' }
+  const heat = ask('¿Cómo avanzó el incendio?', { ...outline, profile: { firms: [['2023-03-30', 0, 0, 0, '', null], ['2023-04-01', 2, 240, 300, '1', 9.8]] } })
+  assert.equal(heat.text, 'Un solo contorno · 2 focos de calor')
+  assert.match(heat.uncertainty, /^Hay un solo contorno: muestra el área final, no cómo avanzó el fuego\./)
+  assert.match(heat.uncertainty, /La hora de la ignición no consta.*ya ardía el 2023-04-01\./)
+  assert.equal(heat.time, '2023-04-01')
+  assert.deepEqual(heat.sources.map((s) => s.title), ['EFFIS', 'NASA FIRMS'])
+  const none = ask('Como avançou?', { ...outline, locale: 'pt', profile: { firms: [] } })
+  assert.match(none.text, /^Um só contorno · 3 ha/)
+  assert.match(none.uncertainty, /O satélite não registou focos/)
+  const unknown = ask('How did it spread?', { ...outline, locale: 'en', profile: { firms: null } })
+  assert.match(unknown.uncertainty, /There are no satellite heat data/)
+  assert.match(ask('¿Cómo avanzó?', { ...outline, steps: [] }).text, /^Sin contorno con fecha · 3 ha/)
+  assert.equal(ask('¿Cómo avanzó?', { ...outline, steps: [], entry: { ...entry, ha: 0 } }), null)
+})
+
+test('Camacha, a published single EFFIS outline, explains its spread evidence', { skip: !dist }, () => {
+  const profile = read('effis-profiles/233.json')['216098']
+  const entry = { collection: 'effis', id: 'effis-216098', name: 'Camacha', source: 'EFFIS · European Commission JRC', url: '', ha: 3, start: profile.first.slice(0, 10), end: profile.last.slice(0, 10) }
+  const a = ask('¿Cómo avanzó el incendio?', { entry, profile, steps: [{ time: entry.start, ha: 3, rings: read('effis/233.json')['216098'] }] })
+  assert.equal(a.text, 'Un solo contorno · 1 foco de calor')
+  assert.match(a.uncertainty, /Hay un solo contorno/)
+  assert.match(a.uncertainty, /ya ardía el 2023-04-01/)
+  const entry2 = read('euro-atlas/index.json').find((e) => e.id === 'pt-002')
+  const pt = ask('Como avançou o incêndio?', { locale: 'pt', entry: entry2, steps: read('euro-atlas/' + entry2.file).steps })
+  assert.match(pt.text, new RegExp('^Avanço cartografado · ' + pt.points.filter((p) => p.value != null).length + ' mapas'))
+  const ems = read('context/ourense-maps.json')
+  assert.equal(ask('How did the fire spread?', { ...ems, locale: 'en' }).points.length, ems.steps.length)
+})
+
 test('A late first delivery and an unavailable capture stay out of answers, series and links',()=>{
  const cut={knownSteps:[0,2],clockBasis:'delivery',step:2,clockMs:Date.parse(steps[2].time)}
  const reading=ask('area now',cut)

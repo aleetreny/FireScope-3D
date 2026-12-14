@@ -13,6 +13,7 @@ const Panel = memo(
       t = words(l)
     const suggestions = [
       t('¿Qué superficie se registró?', 'What area was recorded?', 'Que área foi registada?'),
+      t('¿Cómo avanzó el incendio?', 'How did the fire spread?', 'Como avançou o incêndio?'),
       t('¿Cuándo creció más rápido el área del mapa?', 'When did the mapped area grow fastest?', 'Quando cresceu mais rápido a área do mapa?'),
       t('¿Qué cambió en este mapa?', 'What changed on this map?', 'O que mudou neste mapa?'),
       t('¿Qué mapa tardó más en entregarse?', 'Which map had the longest delivery delay?', 'Que mapa demorou mais na entrega?'),

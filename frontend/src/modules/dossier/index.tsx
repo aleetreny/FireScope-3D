@@ -1,4 +1,5 @@
 import { Questions } from './Questions'
+import { localize } from './absence'
 import { methodsLink } from '../../lib/methods'
 import { Retrieval } from '../../atlas/Tools'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -245,6 +246,12 @@ function Reports({id,locale}:{id:string;locale:Locale}){
   </div>
 }
 
+// The archived English sentence stays readable next to its translation.
+function Original({text,locale}:{text:string;locale:Locale}){
+  if(!localize(text,locale).original) return null
+  return <small className="fd-original">{language(locale)('Source text','Texto de la fuente','Texto da fonte')}: <span lang="en">{text}</span></small>
+}
+
 type FileProps = Pick<CaseToolsProps,'dossier'|'dossierState'|'entry'|'locale'|'go'|'steps'|'seek'|'profile'> & { step?:number }
 export function WithoutLocation({entry,locale,go}:Pick<FileProps,'entry'|'locale'|'go'>) {
   const t=language(locale)
@@ -286,6 +293,7 @@ export default function File({dossier:raw,dossierState,entry,locale,go,steps,see
   const source=(id:string)=>d.sources.find(x=>x.id===id)
   const additional=ready && dossierState!=='error'
   const anyLink=d.links.length>0
+  const outlined=steps.some(s=>s.rings?.length) || !!entry.rings?.length
   const word=(c:[string,string,string?])=>t(c[0],c[1],c[2]??c[1])
   const describe=(k:string)=>{
     const caption=captions[same[k]??k]
@@ -362,7 +370,14 @@ export default function File({dossier:raw,dossierState,entry,locale,go,steps,see
       const reports=id==='response' && facts.some(f=>f.key==='situation_reports' && /ics$/.test(f.source))
       return <details key={id} ref={id==='response' ? response : undefined} data-section={id} open={!!find || (showAll ?? (focusResponse ? id==='response' : id==='geometry'||reports))}>
         <summary><span>{title(id)}</span><span className={counts?'fd-count':''}>{counts||'—'}</span></summary>
-        <small>{describe(status)}{reason?' · '+reason:''}</small>
+        <small>{describe(status)}{reason?' · '+localize(reason,locale).text:''}</small>
+        {reason && <Original text={reason} locale={locale}/>}
+        {id==='terrain' && !counts && outlined && <p className="fd-self">
+          {t('Only the summary is missing, not the outline: you can measure elevation and slope yourself on the map.',
+            'Falta el resumen, no el contorno: puedes medir altitudes y pendientes por tu cuenta sobre el mapa.',
+            'Falta o resumo, não o contorno: pode medir altitudes e declives por conta própria no mapa.')}
+          {' '}<button type="button" onClick={()=>go({tool:'twin3d'})}>{t('Measure terrain on the map','Medir el relieve en el mapa','Medir o relevo no mapa')} →</button>
+        </p>}
         {id==='exposure' && facts.some(f=>f.key==='ghsl2020'||f.key==='worldpop2020') && <p className="fd-grid-note">
           {t('GHSL and WorldPop estimate population in separate 2020 grid cells. Do not add them or infer people affected.',
             'GHSL y WorldPop estiman población en celdas distintas de 2020. No se suman ni indican personas afectadas.',
@@ -382,7 +397,7 @@ export default function File({dossier:raw,dossierState,entry,locale,go,steps,see
             <div className="fd-line"><span title={f.key}>{describe(f.key)}</span><b>{number} {unit?word(unit):f.unit}</b></div>
             {f.time && (k>=0?<button onClick={()=>seek(k)}>{f.time} →</button>:<time>{f.time}</time>)}
             <small>{heading[f.kind]} · {safe(s?.url)?<a href={s.url} target="_blank" rel="noreferrer">{s.title} ↗</a>:s?.title??f.source}</small>
-            {f.uncertainty&&<p>{f.uncertainty}</p>}
+            {f.uncertainty&&<><p>{localize(f.uncertainty,locale).text}</p><Original text={f.uncertainty} locale={locale}/></>}
           </div>
         })}
       </details>

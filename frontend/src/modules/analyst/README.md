@@ -5,6 +5,7 @@ The pure `answer(input, question)` function returns a contract-compatible Answer
 | Question | Interpretation |
 | --- | --- |
 | ¿Qué superficie ardió? | Last mapped area. For a point or a global event, prefer the recorded area when available. |
+| ¿Cómo avanzó el incendio? / Como avançou? / How did it spread? | Strongest evidence available: the known dated maps in order; otherwise a single outline with FIRMS detections by UTC day; otherwise the outline or record area alone. States that the ignition time is absent. A named step or pair of steps returns the net change there. Front speed and direction return nothing. |
 | What changed at this step? | Current minus preceding map, preserving negative corrections. |
 | ¿Cuánto creció entre el paso 1 y el paso 3? | Explicit difference between two real observations. Exact ISO timestamps or unambiguous dates also work. |
 | Quando cresceu mais rápido? | Greatest positive adjacent area change divided by actual elapsed hours. No interpolation. Coverage changes affect this number. |

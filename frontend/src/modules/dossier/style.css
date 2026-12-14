@@ -114,3 +114,6 @@
 .fd-questions .fd-fact small { display:block; font-size:11px; }
 .fd-deeper { display:flex; flex-wrap:wrap; gap:5px; padding:4px 0 12px; }
 .fd .fd-deeper button { font-size:12px; padding:5px 6px; }
+.fd .fd-original {color:var(--muted);font-size:10.5px;margin-top:0}
+.fd .fd-self button {display:block;margin-top:5px;font-size:12px;font-weight:600;color:#973419}
+.phone .fd .fd-self button {min-height:36px}
