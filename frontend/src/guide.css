@@ -1,0 +1,43 @@
+/* Practical guide on methods.html. Ruled index, ink and red, nothing outside .guide. */
+.guide { margin-top: 18px; border-top: 2px solid var(--ink); padding-top: 4px; }
+.guide::before { content: ''; display: block; border-top: 1px solid var(--ink); margin-bottom: 4px; }
+.guide > h2 { margin-top: 14px; }
+.guide > p { max-width: 680px; margin: 6px 0 0; }
+
+.guide > nav { display: grid; grid-template-columns: repeat(auto-fill, minmax(176px, 1fr)); margin: 18px 0 8px; border-block: 1px solid var(--ink-2); counter-reset: gnav; }
+.guide > nav a { counter-increment: gnav; display: flex; align-items: baseline; gap: 8px; padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line); margin-bottom: -1px; font-size: 14px; font-weight: 600; color: var(--ink-2); text-decoration: none; }
+.guide > nav a::before { content: counter(gnav, decimal-leading-zero); font: 400 11px var(--mono); color: #973419; }
+.guide > nav a:hover { color: #973419; text-decoration: underline; }
+
+.guide .guide-group { margin-top: 30px; scroll-margin-top: 16px; counter-increment: ggroup; }
+.guide { counter-reset: ggroup; }
+.guide .guide-group h3 { margin: 0 0 6px; padding-bottom: 6px; border-bottom: 1px solid var(--ink-2); font-size: 17px; gap: 10px; }
+.guide .guide-group h3::before { content: counter(ggroup, upper-roman); font: 400 12px var(--mono); color: #973419; letter-spacing: .06em; }
+
+.guide details { border-bottom: 1px solid var(--line); }
+.guide summary { list-style: none; cursor: pointer; display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: baseline; padding: 10px 0; font-weight: 600; color: var(--ink); line-height: 1.4; }
+.guide summary::-webkit-details-marker { display: none; }
+.guide summary::after { content: '+'; font: 400 16px/1 var(--mono); color: #973419; width: 1ch; text-align: center; }
+.guide details[open] > summary::after { content: '\2212'; }
+.guide summary:hover { color: #973419; }
+.guide summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.guide details[open] { padding-bottom: 14px; }
+
+.guide details ol { list-style: none; counter-reset: gstep; margin: 2px 0 0; padding: 0; }
+.guide details li { counter-increment: gstep; display: grid; grid-template-columns: 2.2em 1fr; margin: 0; padding: 3px 0; font-size: 15px; }
+.guide details li::before { content: counter(gstep) '.'; font: 400 12.5px/1.9 var(--mono); color: #973419; }
+.guide details p { margin: 10px 0 0 2.2em; padding: 2px 0; font-style: italic; font-size: 14.5px; }
+.guide details > a { display: inline-block; margin: 10px 0 0 2.2em; font-size: 13.5px; font-weight: 600; }
+.guide details > a::after { content: ' \2192'; }
+
+.guide > a:last-child { display: block; width: fit-content; margin: 28px 0 0 auto; font-size: 14px; font-weight: 600; }
+
+@media (max-width: 560px) {
+  .guide > nav { grid-template-columns: 1fr 1fr; }
+  .guide > nav a { font-size: 13.5px; }
+  .guide details li { grid-template-columns: 1.8em 1fr; }
+  .guide details p, .guide details > a { margin-left: 0; }
+  .guide > a:last-child { margin-left: 0; }
+}
+
+.guide h3 a { margin-left:auto; font-size:13px; font-weight:500; letter-spacing:normal; }

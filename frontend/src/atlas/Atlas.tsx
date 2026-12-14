@@ -416,8 +416,8 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
             <span role="status">{copied}</span>
             <button aria-label={t('Cerrar aviso','Dismiss message','Fechar aviso')} onClick={()=>copy('')}>×</button>
           </div>}
-          <a className="tb-menu" {...methodsLink()} aria-label={t('Métodos y fuentes','Methods and sources','Métodos e fontes')}>
-            <Icon name="info" /> {phone ? '' : t('Métodos','Methods','Métodos')}
+          <a className="tb-menu" {...methodsLink()} aria-label={t('Guía de uso','User guide','Guia de utilização')}>
+            {phone ? t('Guía','Guide','Guia') : <><Icon name="info" /> {t('Guía de uso','User guide','Guia de utilização')}</>}
           </a>
         </div>
       </header>
