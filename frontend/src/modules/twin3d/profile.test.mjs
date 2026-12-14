@@ -28,12 +28,12 @@ test('Preserve vertices and never bridge a missing DEM sample', () => {
     points.map((p) => p.point),
     v,
   )
-  assert(Math.abs(points[2].metres - 222.39) < 0.1)
+  assert(Math.abs(points[2].metres - 221.893766615) < 0.001)
   const heights = [10, null, 90]
   const result = measure(points, () => heights.shift())
   assert.equal(result.ascent, null)
   assert.equal(result.samples[2].slope, null)
-  const slope = measure(points, (pt) => (pt[1] === 0 ? 0 : 111.195))
+  const slope = measure(points, (pt) => (pt[1] === 0 ? 0 : 110.57427582))
   assert(Math.abs(slope.samples[2].slope - 45) < 0.001)
 })
 
@@ -114,4 +114,16 @@ test('Export subset and local import rejects bad CRS, range, closure, empty data
     ].map((r) => ({ type: 'Polygon', coordinates: [r] })),
   ])
     assert.throws(() => parse(invalid))
+})
+
+test('The known delivery set governs profiles and exported observations, including non-consecutive captures', () => {
+  const series = Array.from({length:8},(_,i)=>({...steps[0],rings:i===2||i===7?[square]:[],time:new Date(i*1000).toISOString()}))
+  const p={entry:{id:'cut',source:'file',lon:1,lat:1},steps:series,knownSteps:[0,1,7],step:7,clockMs:8000}
+  assert.deepEqual(snapshot(p,[]).rows.map(r=>r.step),[1,2,8])
+  assert.equal(observation([.1,.1],series,7,8000,new Set(p.knownSteps)).index,7)
+})
+test('A profile across the dateline stays near 180° and matches the WGS84 survey distance',()=>{
+  const path=trace([[179.995,0],[-179.995,0]],25)
+  assert.ok(path.every(s=>Math.abs(s.point[0])>179.99))
+  assert.ok(Math.abs(path.at(-1).metres-1113.19490793)<.001)
 })

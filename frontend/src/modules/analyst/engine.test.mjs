@@ -109,3 +109,14 @@ test('published PT-FireSprd, GOFER, EMSR837 and EFFIS values', { skip: !dist }, 
   assert.equal(ask('Natura 2000', effis).points[0].value, (profile.areaHa * profile.naturaPct) / 100)
   assert.equal(ask('perimeter', effis).points[0].value, profile.perimeterM / 1000)
 })
+
+test('A late first delivery and an unavailable capture stay out of answers, series and links',()=>{
+ const cut={knownSteps:[0,2],clockBasis:'delivery',step:2,clockMs:Date.parse(steps[2].time)}
+ const reading=ask('area now',cut)
+ assert.equal(reading.index,2)
+ assert.deepEqual(reading.points.map(p=>p.value),[20,70])
+ assert.equal(new URLSearchParams(reading.href).get('step'),'3')
+ assert.equal(new URLSearchParams(reading.href).get('clock'),'delivery')
+ assert.equal(ask('area now',{...cut,knownSteps:[]}),null)
+ assert.equal(ask('area now',{...cut,knownSteps:[0]}),null)
+})

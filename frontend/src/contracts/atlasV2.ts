@@ -126,6 +126,19 @@ export interface CaseToolsProps {
   steps: Step[]
   step: number // zero based, -1 for no current step
   clockMs: number // UTC milliseconds
+  /** Capture indexes in active clock order, limited to the current cutoff. */
+  knownSteps?: number[]
+  clockBasis?: 'capture' | 'delivery'
+  readOutline?: (index: number) => import('../atlas/data').Point[][]
+  thermalPixels?: Hotspot[]
+  reference?:{on:boolean;opacity:number}
+  reliefLayers?:Record<string,{on:boolean;opacity:number}>
+  setReliefLayers?:(next:Record<string,{on:boolean;opacity:number}>)=>void
+  pause?: () => void
+  exaggeration?:number
+  restoreView?:(view:import('../modules/proTools/project').View)=>boolean
+  comparingDates?:boolean
+  dateView?:()=>Record<string,string>|undefined
   frame: Box
   engine: Engine
   hotspots: Hotspot[]

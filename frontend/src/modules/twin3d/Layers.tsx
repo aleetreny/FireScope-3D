@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { CaseToolsProps } from '../../contracts/atlasV2'
 import { translate } from '../../i18n/field'
-import { ramps, terrainCanvas, themes, type Grid, type Theme } from './terrain'
+import {completeSequence} from '../survey/support'
+import { gridLabel, limits, contourStep, ramps, terrainCanvas, themes, type Grid, type Theme } from './terrain'
 
 type Props = CaseToolsProps & { images?: Partial<Record<'surface' | 'after' | 'land' | 'dnbr', string>> }
 function TerrainLayer({
@@ -51,7 +52,8 @@ function TerrainLayer({
 export function Layers({ p, grid }: { p: Props; grid?: Grid | null }) {
   const { engine, steps, step, clockMs, layers, setLayer, locale, analysis, images } = p
   const t = translate(locale)
-  const [custom, setCustom] = useState<Record<string, { on: boolean; opacity: number }>>({})
+  const [local, setLocal] = useState<Record<string, { on: boolean; opacity: number }>>({})
+  const custom=p.reliefLayers??local
   const [, update] = useState(0)
   useEffect(() => {
     const refresh = () => update((n) => n + 1)
@@ -60,7 +62,7 @@ export function Layers({ p, grid }: { p: Props; grid?: Grid | null }) {
       engine.map.off('idle', refresh)
     }
   }, [engine])
-  const end = step >= 0 && step === steps.length - 1
+  const end = completeSequence(p)
   const data = steps[step],
     dem = engine.status.terrain !== 'off'
   const dates = analysis?.image?.date
@@ -69,21 +71,24 @@ export function Layers({ p, grid }: { p: Props; grid?: Grid | null }) {
   const missing = t('Sin datos', 'No data', 'Sem dados')
   const info = t('Opacidad', 'Opacity', 'Opacidade')
   const [low, high] = useMemo(
-    () => [grid?.values.reduce((a, b) => Math.min(a, b)), grid?.values.reduce((a, b) => Math.max(a, b))],
+    () => grid ? limits(grid) : [],
     [grid],
   )
   const terrain = t('Elevación', 'Elevation', 'Elevação')
   const unavailable = t('Sin datos en este momento', 'No data at this time', 'Sem dados neste momento')
+  const interval=grid?contourStep(grid):100
   const themeHelp = {
-    height: low != null && high != null ? low + ' – ' + high + ' m' : '',
+    height: low != null && high != null ? Math.floor(low) + ' – ' + Math.ceil(high) + ' m' : '',
     slope: t('Inclinación', 'Steepness', 'Inclinação') + ' · 0 · 5 · 15 · 25 · 35°+',
     aspect: t('Hacia dónde mira la ladera', 'Which way the slope faces', 'Para onde está virada a encosta'),
-    contours: t('Marca cada 100 m de altitud', 'Marks every 100 m of height', 'Marca cada 100 m de altitude'),
+    shade: t('Luz simulada desde el noroeste, 45°','Simulated light from the northwest, 45°','Luz simulada de noroeste, 45°'),
+    contours: t('Curvas cada ', 'Contours every ', 'Curvas a cada ') + interval + ' m',
   }
   const titles = {
     height: terrain,
     slope: t('Pendiente', 'Slope', 'Declive'),
     aspect: t('Orientación', 'Aspect', 'Exposição'),
+    shade:t('Sombra de la malla','Grid shading','Sombra da grelha'),
     contours: t('Bandas de cota', 'Elevation bands', 'Faixas de cota'),
   }
   function row(key: string, name: string, available: boolean, swatch: string, slider = true, help = '', reason = missing) {
@@ -91,7 +96,7 @@ export function Layers({ p, grid }: { p: Props; grid?: Grid | null }) {
     const state = theme ? (custom[key] ?? { on: false, opacity: 0.65 }) : layers[key]
     const on = available && state.on
     const change = (enabled: boolean, opacity = state.opacity) => {
-      if (theme) setCustom((prev) => ({ ...prev, [key]: { on: enabled, opacity } }))
+      if (theme) (p.setReliefLayers??setLocal)({ ...custom, [key]: { on: enabled, opacity } })
       else setLayer(key, enabled, opacity)
     }
     return (
@@ -102,7 +107,7 @@ export function Layers({ p, grid }: { p: Props; grid?: Grid | null }) {
           <span className="ft-swatch" style={{ background: swatch }} />
           <span>
             {name}
-            {(!available || (help && !(theme && on && theme !== 'contours'))) && <small>{!available ? reason : help}</small>}
+            {(!available || (help && !(theme && on && theme !== 'contours' && theme !== 'shade'))) && <small>{!available ? reason : help}</small>}
           </span>
         </label>
         {slider && on && (
@@ -116,7 +121,7 @@ export function Layers({ p, grid }: { p: Props; grid?: Grid | null }) {
             onChange={(e) => change(true, +e.target.value)}
           />
         )}
-        {theme && on && theme !== 'contours' && (
+        {theme && on && theme !== 'contours' && theme !== 'shade' && (
           <div className="ft-legend">
             {ramps[theme].map((color, i) => (
               <small key={color}>
@@ -149,12 +154,12 @@ export function Layers({ p, grid }: { p: Props; grid?: Grid | null }) {
             ramps[id].length > 1 ? 'linear-gradient(90deg,' + ramps[id].join(',') + ')' : ramps[id][0],
             true,
             themeHelp[id],
-            grid === undefined ? '…' : missing,
+            grid === undefined ? t('Cargando alturas…','Loading heights…','A carregar altitudes…') : t('No se pudo obtener una malla completa','Could not load a complete grid','Não foi possível obter a grelha completa'),
           ),
         )}
         {grid && (
           <small>
-            AWS Terrain Tiles · {grid.width} × {grid.height} · {t('malla del caso', 'case grid', 'grelha do caso')}
+            {gridLabel(grid)} · {grid.width} × {grid.height} · {t('malla del caso', 'case grid', 'grelha do caso')}. {t('La separación entre muestras no mide su exactitud.','Sample spacing does not measure accuracy.','O intervalo das amostras não mede a precisão.')}
           </small>
         )}
       </div>
@@ -196,7 +201,7 @@ export function Layers({ p, grid }: { p: Props; grid?: Grid | null }) {
         {row(
           'fire',
           t('Focos de calor por satélite (FIRMS)', 'Satellite heat detections (FIRMS)', 'Focos de calor por satélite (FIRMS)'),
-          p.hotspots.some(
+          !!p.profile?.firms?.length || p.hotspots.some(
             (h) =>
               Date.parse(h.time) <= clockMs && (p.entry.collection !== 'gofer' || clockMs - Date.parse(h.time) <= 64800000),
           ),

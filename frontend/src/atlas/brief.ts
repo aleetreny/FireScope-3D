@@ -64,4 +64,4 @@ export function busiestMinute(minutes: ThermalMinute[]) {
   return { position, time:peak.utc, count:peak.pixels.length, prior:peak.prior, size:minutes.length, total, low, shared }
 }
 
-export type PassFocus = NonNullable<ReturnType<typeof busiestMinute>> & { inspect: () => void }
+export type PassFocus = NonNullable<ReturnType<typeof busiestMinute>> & { inspect: () => void; pixels: ThermalMinute['pixels'] }

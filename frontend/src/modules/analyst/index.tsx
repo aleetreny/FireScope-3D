@@ -49,6 +49,10 @@ const Panel = memo(
     return (
       <section className="fa-ask" lang={l}>
         <strong>{entry.name || entry.id}</strong>
+        {props.knownSteps&&props.knownSteps.length<props.steps.length&&<p role="status">
+          {t('Respuestas limitadas a los mapas disponibles. Avanza la cronología para incluir más.','Only available maps are used. Advance the timeline to include more.','Respostas limitadas aos mapas disponíveis. Avance na cronologia para incluir mais.')}
+          {' '}{props.knownSteps.length}/{props.steps.length}
+        </p>}
         <p>
           {t(
             'Elige una pregunta para ver la cifra, su fuente y cómo se calculó. También puedes escribir la tuya sobre un solo dato de este incendio.',
@@ -136,7 +140,7 @@ const Panel = memo(
   },
   (prev, next) =>
     prev.entry === next.entry &&
-    prev.step === next.step &&
+    prev.step === next.step && prev.knownSteps===next.knownSteps && prev.clockMs===next.clockMs && prev.clockBasis===next.clockBasis &&
     prev.locale === next.locale &&
     prev.steps === next.steps &&
     prev.context === next.context &&

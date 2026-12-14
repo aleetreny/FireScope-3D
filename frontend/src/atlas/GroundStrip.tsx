@@ -114,7 +114,7 @@ function Passes({ engine, profile, id, locale, fireOn, onFocus }: Pick<Props, 'e
     if (!list) return
     const focus = busiestMinute(list)
     if (!focus) return
-    onFocus({ ...focus, inspect: () => {
+    onFocus({ ...focus, pixels: list.flatMap(m=>m.pixels), inspect: () => {
       run(false)
       move(focus.position)
       // Even if this is the only minute, land on the measurements below the map.

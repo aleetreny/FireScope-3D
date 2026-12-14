@@ -4,6 +4,7 @@ import { translate, utc } from '../../i18n/field'
 import { csv, download, useGrid } from '../twin3d/shared'
 import { fieldTime, snapshot, type Imported, type Note } from './records'
 import notices from './licenses.txt?url'
+import { gridLabel } from '../twin3d/terrain'
 import { terrainTiff } from './tiff'
 
 const formats = {
@@ -104,7 +105,7 @@ export function Exports({ p, notes, file }: { p: CaseToolsProps; notes: Note[]; 
       <p>
         {t('Relieve (altitud en metros)', 'Terrain (elevation in metres)', 'Relevo (altitude em metros)')} ·{' '}
         {grid
-          ? 'AWS Terrain Tiles · ' + grid.width + ' × ' + grid.height
+          ? gridLabel(grid) + ' · ' + grid.width + ' × ' + grid.height
           : grid === undefined
             ? '…'
             : t('no disponible para este incendio', 'unavailable for this fire', 'indisponível para este incêndio')}

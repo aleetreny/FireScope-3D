@@ -1,5 +1,7 @@
 import type { CaseToolsProps } from '../../contracts/atlasV2'
 import type { Point } from '../../atlas/data'
+import { isoInstant,parseInstant } from '../twoClocks/clock.ts'
+import { known } from '../survey/support.ts'
 import { polygons } from '../../atlas/map/geo.ts'
 
 export type Note = { id: string; body: string; point: Point; at: string | null; created: string }
@@ -92,7 +94,7 @@ export function importAreas(name: string, text: string): Imported {
 // real replay cursors precise, including genuine observations at midnight.
 export function fieldTime(p: Pick<CaseToolsProps, 'clockMs' | 'entry' | 'steps'>, time: number | string | null = p.clockMs) {
   if (time == null || time === '') return null
-  const iso = typeof time === 'number' ? (Number.isFinite(time) ? new Date(time).toISOString() : null) : time
+  const iso = typeof time === 'number' ? (Number.isFinite(time) ? isoInstant(time) : null) : time
   if (!iso || p.steps.length > 1) return iso
   const { start, temporalGranularity } = p.entry
   if (!start || temporalGranularity === 'unknown') return null
@@ -105,8 +107,9 @@ export function snapshot(p: CaseToolsProps, notes: Note[], file?: Imported) {
   const { entry, steps, step, clockMs } = p
   const credit = [entry.credit, entry.license, entry.url].filter(Boolean).join(' · ') || null
   const asOf = fieldTime(p)
-  const rows = steps.slice(0, step + 1).flatMap((s, i) => {
-    if (steps.length > 1 && !(Date.parse(s.time) <= clockMs)) return []
+  const rows = known(p).flatMap((i) => {
+    const s = steps[i]
+    if (steps.length > 1 && !(parseInstant(s.time) <= clockMs)) return []
     const a = p.analysis?.steps[i]
     const analysis = a?.time === s.time ? a : undefined
     return [

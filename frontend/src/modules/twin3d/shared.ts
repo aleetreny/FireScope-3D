@@ -2,26 +2,32 @@ import { useEffect, useState } from 'react'
 import type { CaseToolsProps } from '../../contracts/atlasV2'
 import type { Point } from '../../atlas/data'
 import type { MapMouseEvent } from 'maplibre-gl'
+import {completeSequence} from '../survey/support'
+import { localGrid } from './localGrid'
 import { loadGrid, terrainPath, type Grid } from './terrain'
 
-export function useGrid(p: CaseToolsProps) {
+export function useGrid(p:CaseToolsProps){return useRetryableGrid(p)[0]}
+export function useRetryableGrid(p: CaseToolsProps) {
+  const [attempt,retry]=useState(0)
   const path = terrainPath(p),
     box = p.context?.bbox,
     url = path && p.assetUrl(path)
-  const [grid, set] = useState<Grid | null>()
+  const frame = p.frame
+  const key = [p.entry.id, url, attempt, ...frame].join('/')
+  const [result, set] = useState<{key: string; grid: Grid | null}>()
   useEffect(() => {
-    if (!url || !box) return
     const c = new AbortController()
-    loadGrid(url, box, c.signal)
+    const job = url && box ? loadGrid(url, box, c.signal) : localGrid(frame,c.signal)
+    job
       .then((g) => {
-        if (!c.signal.aborted) set(g)
+        if (!c.signal.aborted) set({key,grid:g})
       })
       .catch(() => {
-        if (!c.signal.aborted) set(null)
+        if (!c.signal.aborted) set({key,grid:null})
       })
     return () => c.abort()
-  }, [box, url])
-  return url ? grid : null
+  }, [box, url, frame, key])
+  return [result?.key===key ? result.grid : undefined,()=>retry(n=>n+1)] as const
 }
 
 export function usePick({ engine: { map } }: CaseToolsProps, active: boolean, pick: (point: Point) => void) {
@@ -67,12 +73,13 @@ export function csv(rows: Cell[][]) {
 
 // Retrospective scene layers can outlive the tool that switched them on.
 export function useSceneClock(p: CaseToolsProps) {
-  const { step, steps, clockMs, layers, setLayer } = p
+  const { clockMs, layers, setLayer } = p
+  const complete = completeSequence(p)
   useEffect(() => {
-    if (step === steps.length - 1 && step >= 0) return
+    if (complete) return
     for (const key of ['after', 'dnbr', 'surface']) {
       if (key === 'surface' && Date.parse(p.analysis?.image?.date ?? '') <= clockMs) continue
       if (layers[key].on) setLayer(key, false)
     }
-  }, [step, steps.length, clockMs, p.analysis, layers, setLayer])
+  }, [complete, clockMs, p.analysis, layers, setLayer])
 }

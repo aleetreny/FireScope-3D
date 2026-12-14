@@ -63,6 +63,35 @@ async function getTile(url: string, signal: AbortSignal) {
   }
 }
 
+export function regionalLimit(lon: number, lat: number) {
+  const x = Math.floor(((lon + 180) % 360) / 360 * 64)
+  const y = Math.floor(32 * (1 - Math.asinh(Math.tan(lat * Math.PI / 180)) / Math.PI))
+  return maxZoom[String(y * 64 + x)] ?? 12
+}
+
+// Thematic rasters and written results require one homogeneous resolution.
+// Never silently use a parent for an individual tile in a survey grid.
+export async function terrainTile(provider: 'Mapterhorn'|'AWS Terrain Tiles', x:number, y:number, z:number, signal:AbortSignal) {
+  signal.throwIfAborted()
+  const primary = provider === 'Mapterhorn'
+  const url = (primary ? service : backup) + '/' + z + '/' + x + '/' + y + (primary ? '.webp' : '.png')
+  if (absent.has(url)) throw RangeError('No elevation tile')
+  try {
+    const blob = await getTile(url,signal)
+    signal.throwIfAborted()
+    const image = await createImageBitmap(blob,{colorSpaceConversion:'none',premultiplyAlpha:'none'})
+    if(image.width!==(primary?512:256) || image.height!==image.width || signal.aborted){
+      image.close()
+      throw Error('Invalid raster')
+    }
+    return image
+  } catch(error) {
+    signal.throwIfAborted()
+    if(absent.has(url)) throw RangeError('No elevation tile')
+    throw error
+  }
+}
+
 async function live(source: string, x: number, y: number, z: number, signal: AbortSignal) {
   const slot = (y >> Math.max(z - 6, 0)) * 64 + (x >> Math.max(z - 6, 0))
   const best = Math.min(z, maxZoom[String(slot)] ?? 12)
