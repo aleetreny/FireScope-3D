@@ -254,7 +254,7 @@ export function NotesSection() {
             <span className="s">{m.detail}</span>
           </div>
         ))}
-        <a className="methods-link" {...methodsLink()} target="_blank" rel="noopener">{L('Methods and sources, in full →', 'Ver métodos y fuentes →', 'Ver métodos e fontes →')}</a>
+        <a className="methods-link" {...methodsLink()} target="_blank" rel="noopener">{L('User guide and sources →', 'Guía de uso y fuentes →', 'Guia de utilização e fontes →')}</a>
         <div className="muted" style={{ fontSize: 11, marginTop: 8 }}>{`Everything runs in your browser from a precomputed data package${manifest ? ` (packaged ${manifest.packaged.slice(0, 10)})` : ''}. No server, no keys.`}</div>
       </div>
       <div className="section">

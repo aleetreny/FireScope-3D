@@ -27,7 +27,16 @@ export default defineConfig({
   base: process.env.VITE_BASE ?? './',
   resolve: { alias: [{ find: /^fireline-ort(?=\?url$)/, replacement: ort.path }, { find: /^fireline-sql(?=\?url$)/, replacement: sql.path }] },
   define: { __ORT_SHA256__: JSON.stringify(ort.digest), __SQL_SHA256__: JSON.stringify(sql.digest), __BUILD__: JSON.stringify(process.env.GITHUB_SHA || Date.now().toString(36)) },   // versions the service-worker cache
-  plugins: [react()],
+  // Module-capable browsers use WOFF2. Avoid shipping a second copy of
+  // each Mono subset in the legacy WOFF format in the bounded Pages client.
+  plugins: [react(), {
+    name: 'mono-woff2',
+    enforce: 'pre',
+    transform(css, id) {
+      if (!id.includes('/@fontsource/jetbrains-mono/') || !id.endsWith('.css')) return
+      return css.replace(/,\s*url\([^)]+\.woff\) format\('woff'\)/g, '')
+    },
+  }],
   // ORT's unused default URL would make Vite emit the uncompressed runtime
   // again. All workers supply wasmBinary and pin the matching module URL.
   worker: {

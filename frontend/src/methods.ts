@@ -1,4 +1,6 @@
+import '@fontsource/jetbrains-mono/400.css';
 import './methods.css'
+import { userGuide } from './guide'
 import { translate } from './i18n/field'
 
 // Keep deep links, scientific references and the original English text usable
@@ -18,7 +20,7 @@ for (const a of document.querySelectorAll<HTMLAnchorElement>('.back,.mf a[href="
   a.textContent = '← ' + back
   a.lang = locale
 }
-const title = t('Métodos y fuentes', 'Methods and sources', 'Métodos e fontes')
+const title = t('Guía de uso', 'User guide', 'Guia de utilização')
 document.title = 'Fireline Atlas · ' + title
 header.querySelector('h1')!.textContent = title
 header.querySelector('.lede')!.textContent = t(
@@ -91,6 +93,18 @@ const topics: Record<string, string> = {
 }
 const index = document.createElement('h2')
 index.textContent = t('Documentación técnica en inglés', 'Technical documentation', 'Documentação técnica em inglês')
-toc.before(guide, index)
+index.id = 'methods'
+guide.id = 'reading'
+const reading = document.createElement('div')
+reading.lang = locale
+reading.append(guide, index, toc)
+document.querySelector('main')!.prepend(userGuide(locale), reading)
+const jump = document.createElement('a')
+jump.href = '#methods'
+jump.textContent = t('Métodos y fuentes ↓','Methods and sources ↓','Métodos e fontes ↓')
+const basics = document.createElement('a')
+basics.href = '#reading'
+basics.textContent = t('Cómo leer los datos ↓','Reading the data ↓','Como ler os dados ↓')
+header.append(basics, ' · ', jump)
 toc.setAttribute('aria-label', index.textContent)
 for (const a of toc.querySelectorAll('a')) a.textContent = topics[a.hash.slice(1)] ?? a.textContent
