@@ -50,16 +50,27 @@ async function report(data: Snapshot) {
         y -= size + 6
         line = ''
       }
-      for (const char of paragraph) {
-        const next = line + char
-        let width
+      const fits = (next: string) => {
         try {
-          width = font.widthOfTextAtSize(next, size)
+          return font.widthOfTextAtSize(next, size) <= 512
         } catch {
-          width = Array.from(next).length * size
+          return Array.from(next).length * size <= 512
         }
-        if (width > 512) await flush()
-        line += char
+      }
+      // Keep words, decimal numbers and grid dimensions whole. Only split
+      // individual characters for a token wider than the printable page.
+      for (const token of paragraph.match(/\s*(?:\d+ × \d+|\S+)/gu) ?? []) {
+        if (fits(line + token)) {
+          line += token
+          continue
+        }
+        if (line) await flush()
+        const word = token.trimStart()
+        if (fits(word)) line = word
+        else for (const char of word) {
+          if (!fits(line + char)) await flush()
+          line += char
+        }
       }
       await flush()
     }
@@ -153,6 +164,7 @@ async function report(data: Snapshot) {
   }
   if (rows.length) {
     y -= 10
+    room(35)
     await text(t('Secuencia observada', 'Observed sequence', 'Sequência observada'), 13, true)
     for (const r of rows)
       await text(
