@@ -1,4 +1,5 @@
 import type { Map as MLMap, RasterSourceSpecification } from 'maplibre-gl'
+import { evaluatePhotoTile, tileKeyFromCanonical, tileKeyFromUrl } from './orthoTile.ts'
 
 export type PhotoState = 'off' | 'below' | 'away' | 'loading' | 'refining' | 'ok' | 'limited' | 'failed'
 export const visiblePhoto = (state: PhotoState) => state === 'ok' || state === 'refining' || state === 'limited'
@@ -9,44 +10,80 @@ interface Options {
   status: (state: PhotoState) => void
 }
 
-const photoURL = /^https:\/\/(?:data\.geopf\.fr|www\.ign\.es|cartografia\.dgterritorio\.gov\.pt|basemap\.nationalmap\.gov|tiles\.maps\.eox\.at)\//
+const photoURL = /^https:\/\/(?:data\.geopf\.fr|www\.ign\.es|cartografia\.dgterritorio\.gov\.pt|irig-sig\.madeira\.gov\.pt|basemap\.nationalmap\.gov|tiles\.maps\.eox\.at)\//
 const scheme = 'fireline-photo://'
 // Multiple failed tiles must not turn a provider outage into hundreds of
 // retries down the pyramid. A successful response clears the short pause.
 const outages = new Map<string, { errors: number; until: number; limited?: boolean }>()
+// Track whether loaded tiles contain real imagery or legitimate edge transparency
+// so a viewport where every tile is 100% transparent is never treated as covered.
+const tileContent = new Map<string, 'content' | 'transparent'>()
+
+function rememberTile(key: string | null, kind: 'content' | 'transparent') {
+  if (!key) return
+  if (tileContent.has(key)) tileContent.delete(key)
+  tileContent.set(key, kind)
+  if (tileContent.size > 1024) {
+    const oldest = tileContent.keys().next().value
+    if (oldest !== undefined) tileContent.delete(oldest)
+  }
+}
+
+function clearHostTiles(host: string) {
+  const prefix = host + '|'
+  for (const key of tileContent.keys()) {
+    if (key.startsWith(prefix)) tileContent.delete(key)
+  }
+}
+
+/** Reset cached outage windows and tile classifications (for deterministic tests). */
+export function resetPhotoState() {
+  outages.clear()
+  tileContent.clear()
+}
+
 export function photoRequest(url: string) {
   if (photoURL.test(url)) return { url: scheme + url }
 }
 
 // An unanswered tile otherwise occupies one of the map's shared image slots
 // indefinitely. Give transient failures one retry. Don't retry rate limits,
-// missing coverage or requests cancelled by a new camera or provider.
+// missing coverage, deterministic HTTP 200 empty tiles or cancelled requests.
 export async function readPhoto(request: string, signal: AbortSignal) {
   const url = request.slice(scheme.length)
   if (!photoURL.test(url)) throw Error('Invalid imagery address')
   const host = new URL(url).hostname
   const wms = url.includes('SERVICE=WMS')
+  const overviewWms = wms && url.includes('WIDTH=384')
   for (let attempt = 0; ; attempt++) {
     signal.throwIfAborted()
     if ((outages.get(host)?.until ?? 0) > Date.now()) throw Error('Imagery provider unavailable')
     const controller = new AbortController()
     const abort = () => controller.abort()
     const wmts = host === 'data.geopf.fr'
-    const timeout = wms ? 12000 : wmts ? [1000, 1800, 5000][attempt] : attempt ? 5000 : 1800
+    const timeout = overviewWms ? 9000 : wms ? 12000 : wmts ? [1000, 1800, 5000][attempt] : attempt ? 5000 : 1800
     const timer = setTimeout(abort, timeout)
     signal.addEventListener('abort', abort)
     let retry = true
     try {
       const response = await fetch(url, { signal: controller.signal })
-      if (!response.ok || !response.headers.get('content-type')?.startsWith('image/')) {
+      const contentType = response.headers.get('content-type') ?? ''
+      if (!response.ok || !contentType.startsWith('image/')) {
         if (response.status === 429) outages.set(host, { errors: 5, until: Date.now() + 30000, limited: true })
         retry = response.status >= 500
         throw Error('Imagery unavailable')
       }
       const data = await response.arrayBuffer()
-      if (!data.byteLength) throw Error('Empty imagery')
+      signal.throwIfAborted()
+      const verdict = await evaluatePhotoTile(url, data, contentType)
+      signal.throwIfAborted()
+      if (!verdict.ok) {
+        retry = verdict.retryable
+        throw Error('Empty imagery: ' + verdict.reason)
+      }
+      rememberTile(tileKeyFromUrl(url), verdict.kind)
       const pause = outages.get(host)
-      if (!pause?.limited || pause.until <= Date.now()) outages.delete(host)
+      if (verdict.kind === 'content' && (!pause?.limited || pause.until <= Date.now())) outages.delete(host)
       return { data, cacheControl: response.headers.get('cache-control'), expires: response.headers.get('expires') }
     } catch (error) {
       signal.throwIfAborted()
@@ -67,28 +104,42 @@ export async function readPhoto(request: string, signal: AbortSignal) {
 }
 
 // isSourceLoaded alone also returns true for empty or failed sources. Inspect
-// only the tiles retained for this view, including pitched terrain levels.
-function coverage(map: MLMap, id: string, backing?: string) {
+// only the tiles retained for this view, including pitched terrain levels, and
+// ensure at least one tile carries real imagery rather than all-transparent PNGs.
+function tileHasRealContent(template: string, z: number, x: number, y: number) {
+  return tileContent.get(tileKeyFromCanonical(template, z, x, y)) !== 'transparent'
+}
+
+function coverage(map: MLMap, id: string, template: string, backing?: string, backingTemplate?: string) {
   const manager = map.style.tileManagers[id]
   if (!manager || !map.isSourceLoaded(id)) return 'pending'
   const keys = manager.getIds()
   if (!keys.length) return 'pending'
-  let good = 0, covered = 0
+  let good = 0, covered = 0, content = 0
   for (const key of keys) {
     const tile = manager.getTileByID(key)
-    if (tile?.hasData()) good++
-    else if (tile) {
+    if (tile?.hasData()) {
+      good++
+      const { z, x, y } = tile.tileID.canonical
+      if (tileHasRealContent(template, z, x, y)) content++
+    } else if (tile) {
       // A failed request can still be covered by a retained parent.
       for (let z = tile.tileID.overscaledZ - 1; z >= 0; z--) {
         const parent = tile.tileID.scaledTo(z)
-        if (manager.getLoadedTile(parent) || (backing && map.style.tileManagers[backing].getLoadedTile(parent))) {
+        const own = manager.getLoadedTile(parent)
+        const back = !own && backing ? map.style.tileManagers[backing]?.getLoadedTile(parent) : undefined
+        if (own || back) {
           covered++
+          const { z: pz, x: px, y: py } = parent.canonical
+          if (tileHasRealContent(own ? template : (backingTemplate ?? template), pz, px, py)) content++
           break
         }
       }
     }
   }
-  return good === keys.length ? 'full' : good + covered === keys.length ? 'covered' : good ? 'partial' : 'empty'
+  if (good === keys.length) return content > 0 ? 'full' : 'empty'
+  if (good + covered === keys.length) return content > 0 ? 'covered' : 'empty'
+  return good ? 'partial' : 'empty'
 }
 
 // Terrain disables per-tile raster fades. Keep the two levels independent:
@@ -99,11 +150,14 @@ export function stagePhoto(map: MLMap, id: string, options: Options) {
   const { minZoom = 0, inView, status } = options
   const overview = id + '-overview'
   const src = map.getSource(id)!.serialize() as RasterSourceSpecification
-  const wms = src.tiles![0].includes('SERVICE=WMS')
+  const detailTemplate = src.tiles![0]
+  const overviewTiles = src.tiles!.map(url => url.replace(/(WIDTH|HEIGHT)=\d+/g, '$1=384'))
+  const overviewTemplate = overviewTiles[0]
+  const wms = detailTemplate.includes('SERVICE=WMS')
   map.addSource(overview, {
     ...src, tileSize: wms ? 2048 : minZoom ? 1536 : 768, minzoom: minZoom ? 6 : 0,
     maxzoom: Math.max(0, (src.maxzoom ?? 19) - 2),
-    tiles: src.tiles!.map(url => url.replace(/(WIDTH|HEIGHT)=\d+/g, '$1=384')),
+    tiles: overviewTiles,
   })
   map.addLayer({
     id: overview, type: 'raster', source: overview, minzoom: minZoom,
@@ -229,8 +283,9 @@ export function stagePhoto(map: MLMap, id: string, options: Options) {
     dirty = false
     // Put the overview into MapLibre's bounded request queue FIRST. Otherwise
     // a hundred high-DPI requests can block the six tiles needed to show it.
-    const level = (key: string) => settled && !map.style.tileManagers[key]?.getIds().length ? 'empty' : coverage(map, key)
-    const low = level(overview)
+    const level = (key: string, tpl: string) =>
+      settled && !map.style.tileManagers[key]?.getIds().length ? 'empty' : coverage(map, key, tpl)
+    const low = level(overview, overviewTemplate)
     if (!detailed && !map.isMoving() && map.getSource(overview)?.loaded() && (!preparing || low !== 'pending')) {
       clearTimeout(firstChoice)
       preparing = false
@@ -238,7 +293,7 @@ export function stagePhoto(map: MLMap, id: string, options: Options) {
       dirty = true
       visibility(id, true)
     }
-    const high = detailed ? level(id) : 'pending'
+    const high = detailed ? level(id, detailTemplate) : 'pending'
     // Fetch both levels in parallel with elevation. Before the first aerial
     // reveal allow the camera to follow the DEM, including a slow fallback.
     // The global background is independent and an outage cannot block either.
@@ -259,20 +314,18 @@ export function stagePhoto(map: MLMap, id: string, options: Options) {
     if (backing || high === 'full' || high === 'covered') {
       lastView = { center: map.getCenter().toArray(), zoom: map.getZoom() }
     }
-    if (high === 'full' || high === 'covered') {
+    if (high === 'full') {
       reveal(backing, true)
-      report(high === 'full' ? 'ok' : 'limited')
+      report('ok')
     } else if (backing) {
-      // Once on screen, retain detail through camera movement. Dropping an
-      // entire level every time a single edge tile loads makes the map blink.
+      // Once on screen, retain detail through active panning/refining. If detail
+      // settles as partial, covered-by-parent or empty, keep only the continuous
+      // uniform overview so no sharp/coarse checkerboard mosaic is ever shown.
       const keep = fine && high === 'pending'
-      reveal(true, keep || (high === 'partial' && opacity === 1 && map.getZoom() >= minZoom + 1))
+      reveal(true, keep)
       report(high === 'pending' ? 'refining' : 'limited')
-    } else if (high === 'partial' && low === 'partial' && opacity === 1 && map.getZoom() >= minZoom + 1
-        && coverage(map, id, overview) === 'covered') {
-      // Disjoint outages: each missing detail cell has a real parent in the
-      // overview, and all overview holes are covered by detail. Swap together.
-      reveal(true, true)
+    } else if (high === 'covered') {
+      reveal(false, true)
       report('limited')
     } else if (low !== 'pending' && high !== 'pending') {
       reveal(false, false)
@@ -306,6 +359,7 @@ export function stagePhoto(map: MLMap, id: string, options: Options) {
     }
     clearTimeout(delayed)
     outages.delete(host)
+    clearHostTiles(host)
     report(coarse || fine ? 'refining' : 'loading')
     if (!coarse) map.refreshTiles(overview)
     if (detailed) map.refreshTiles(id)
