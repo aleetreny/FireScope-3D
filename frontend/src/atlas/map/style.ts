@@ -53,7 +53,7 @@ export function basePaint(base: Base): [string, string, unknown][] {
   const ink = sat ? '#f6f1e7' : '#3b342c'
   const halo = sat ? 'rgba(18,14,10,0.82)' : 'rgba(246,242,234,0.92)'
   const out: [string, string, unknown][] = []
-  for (const id of ['place-country', 'place-state', 'place-city', 'place-town', 'place-village', 'peak', 'water-name']) {
+  for (const id of ['place-country', 'place-state', 'place-city', 'place-town', 'place-village', 'peak', 'water-name', 'place-local', 'road-name', 'lake-name']) {
     out.push([id, 'text-color', id === 'water-name' ? (sat ? '#bcd3e0' : '#5f7d8c') : id === 'place-state' ? (sat ? 'rgba(246,241,231,0.72)' : '#7b7166') : ink])
     out.push([id, 'text-halo-color', halo])
   }
@@ -122,6 +122,18 @@ export function buildStyle(base: Base): StyleSpecification {
       layout: { 'text-field': name, 'text-font': ['Noto Sans Italic'], 'text-size': ['interpolate', ['linear'], ['zoom'], 1, 10, 6, 13], 'text-letter-spacing': 0.15, 'text-max-width': 6 },
       paint: { 'text-color': '#bcd3e0', 'text-halo-color': 'rgba(18,14,10,0.6)', 'text-halo-width': 1 },
     },
+    ...(['road-name','lake-name','place-local'] as const).map((id):LayerSpecification=>({
+      id, type:'symbol', source:'omt',
+      'source-layer':id==='road-name'?'transportation_name':id==='lake-name'?'water_name':'place',
+      minzoom:id==='road-name'?14:13,
+      filter:id==='place-local'?['in',['get','class'],['literal',['neighbourhood','suburb','locality','quarter']]]:['has','name'],
+      layout:{
+        'text-field':['coalesce',['get','name'], name], 'text-font':['Noto Sans Regular'],'text-size':11,
+        'text-padding':5,'symbol-placement':id==='road-name'?'line':'point','symbol-spacing':300,
+        'text-rotation-alignment':id==='road-name'?'map':'viewport','text-pitch-alignment':'viewport',
+      },
+      paint:{'text-color':'#f6f1e7','text-halo-color':'rgba(18,14,10,0.82)','text-halo-width':1.3},
+    })),
     {
       id: 'peak',
       type: 'symbol',

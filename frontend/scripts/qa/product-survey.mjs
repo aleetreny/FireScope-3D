@@ -51,6 +51,13 @@ for(const width of widths)for(const [i,id] of cases.entries()){
    if(mode==='sectors'){
     await draw([[.57,.42],[.72,.44],[.61,.61]])
     await finish()
+    // Reopening A must restore A's history, not B's last edit.
+    await tool.locator('.ft-main').click()
+    await tool.locator('.fa-vx-actions button').first().click()
+    assert.equal(await tool.getAttribute('data-vertices'),'2')
+    await tool.locator('.fa-vx-actions button').nth(1).click()
+    assert.equal(await tool.getAttribute('data-vertices'),'3')
+    await finish()
    }
    await tool.locator('.fs-save').waitFor()
    const title=id+' '+mode

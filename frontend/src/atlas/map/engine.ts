@@ -14,7 +14,7 @@ import { assets, json, short, type Box, type Point, type Step } from '../data'
 import type { LayerId, Packed } from '../corpus'
 
 setWorkerUrl(workerUrl)
-addProtocol('fireline-photo', ({ url }, { signal }) => readPhoto(url, signal))
+addProtocol('fireline-photo', ({ url }, { signal }) => readPhoto(url, signal, true))
 addProtocol('fireline-mosaic', ({url}, {signal}) => readMosaic(url, signal))
 
 export interface Pick {
@@ -86,7 +86,7 @@ function setOrtho(v: Ortho) {
 }
 
 const CORPUS: LayerId[] = ['event', 'expanded', 'scar', 'replay']
-const LABELS = ['water-name', 'place-village', 'place-town', 'place-city', 'place-state', 'place-country']
+const LABELS = ['road-name', 'lake-name', 'place-local', 'water-name', 'place-village', 'place-town', 'place-city', 'place-state', 'place-country']
 const empty: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features: [] }
 const reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches
 

@@ -377,14 +377,14 @@ async function runProfileDrawSuite(browser, device) {
 
       for (let k = 0; k < points.length; k++) {
         const expectedCount = k + 1
-        // Arm in-page INP-style timer: click event -> React DOM + SVG + MapLibre update -> 2x rAF paint.
-        const waitPromise = page.evaluate((targetCount) => {
-          return new Promise((resolveDone, rejectDone) => {
+        // Arm in-page INP-style timer: pointer release -> React DOM + SVG + MapLibre update -> 2x rAF paint.
+        await page.evaluate((targetCount) => {
+          window.vertexPaint = new Promise((resolveDone, rejectDone) => {
             let t0 = 0
             const onClick = () => {
               if (!t0) t0 = performance.now()
             }
-            window.addEventListener('click', onClick, { capture: true, once: true })
+            window.addEventListener('pointerup', onClick, { capture: true, once: true })
 
             const deadline = performance.now() + 8000
             function check() {
@@ -396,14 +396,14 @@ async function runProfileDrawSuite(browser, device) {
                 requestAnimationFrame(() => {
                   requestAnimationFrame(() => {
                     const end = performance.now()
-                    const start = t0 || end
-                    resolveDone(Math.max(0.1, end - start))
+                    if (!t0) return rejectDone(new Error('No pointer release for the measured vertex'))
+                    resolveDone(end - t0)
                   })
                 })
                 return
               }
               if (performance.now() > deadline) {
-                window.removeEventListener('click', onClick, { capture: true })
+                window.removeEventListener('pointerup', onClick, { capture: true })
                 rejectDone(new Error(`Timeout waiting for vertex ${targetCount} (small="${small}")`))
                 return
               }
@@ -418,7 +418,7 @@ async function runProfileDrawSuite(browser, device) {
         } else {
           await page.mouse.click(points[k].x, points[k].y)
         }
-        const paintMs = round(await waitPromise, 1)
+        const paintMs = round(await page.evaluate(() => window.vertexPaint), 1)
         assert.ok(paintMs > 0, `Invalid zero vertex latency on ${device.key} ${item.id} vertex ${expectedCount}`)
         vertexLatencies.push(paintMs)
         if (expectedCount === 2) firstChartMs = paintMs

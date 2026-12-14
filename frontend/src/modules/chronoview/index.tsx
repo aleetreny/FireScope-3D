@@ -3,6 +3,10 @@
 // been observed (or delivered) by its own instant. The archive after a replay cut stays closed
 // unless it is opened explicitly, and every side states its observation, delivery and coverage.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { heatDays } from '../../atlas/dailyHeat'
+import { opticalSummary, spectralPair } from '../../atlas/spectralPair'
+import { selection, sketch } from '../survey/session'
+import { recordKey } from '../survey/measurements'
 import { createPortal } from 'react-dom'
 import type { CaseToolsProps, Locale } from '../../contracts/atlasV2'
 import type { Painter } from '../../atlas/map/mask'
@@ -48,6 +52,7 @@ function Compare(p: Props) {
   const t = useText(locale)
   const caps = capabilities(entry)
   const unit: Unit = caps.sequence === 'hour' ? 'hour' : caps.sequence === 'day' ? 'day' : 'map'
+  const [drawing]=useState(()=>sketch(selection(recordKey(p))))
   const [initial] = useState(() => readState(new URLSearchParams(location.search)))
   const times = useMemo(() => stepTimes(steps), [steps])
   const delivered = useMemo(() => deliveries(steps), [steps])
@@ -164,11 +169,11 @@ function Compare(p: Props) {
     let layers: SideLayers | undefined, live = true
     engine.ready.then(() => {
       if (!live) return
-      layers = new SideLayers(engine.map, 'cv-a')
+      layers = new SideLayers(engine.map, 'cv-a',drawing)
       setHostLayers(layers)
     })
     return () => { live = false; layers?.remove(); setHostLayers(undefined) }
-  }, [engine, hidden])
+  }, [engine, hidden,drawing])
   // Redraw a side only when what it shows changes, not on every frame of the host clock.
   const drawn = useRef(new WeakMap<SideLayers, string>())
   const drawSide = (layers: SideLayers | undefined, s: ReturnType<typeof sideOf>) => {
@@ -200,7 +205,7 @@ function Compare(p: Props) {
       view.map.on('webglcontextlost', lost)
       view.ready.then(() => {
         if (!live || !view) return
-        layers = new SideLayers(view.map, 'cv-b')
+        layers = new SideLayers(view.map, 'cv-b',drawing)
         setSecond({ view, layers })
       })
       setSecondFailed(false)
@@ -208,7 +213,7 @@ function Compare(p: Props) {
       lost()
     }
     return () => { live = false; view?.map.off('webglcontextlost', lost); layers?.remove(); view?.destroy(); setSecond(undefined) }
-  }, [engine, single])
+  }, [engine, single,drawing])
   useEffect(() => drawSide(second?.layers, B))
   // In the curtain the host takes every gesture; with two views either one can lead.
   useEffect(() => { second?.view.setInteractive(mode === 'side') }, [second, mode])
@@ -400,7 +405,12 @@ function Compare(p: Props) {
         (s.scene.usable < 0.995 ? t('; nubes, sombras y huecos en gris', '; clouds, shadows and gaps in grey', '; nuvens, sombras e falhas a cinzento') : '')
     })])
     if (unit === 'map' && steps.some(s => s.ha)) out.push([t('Superficie del mapa', 'Mapped area', 'Área do mapa'), ...both(s => s.known.front >= 0 ? area(steps[s.known.front].ha, locale) : '—')])
-    out.push([t('Detecciones', 'Detections', 'Deteções'), ...both(s => p.hotspots.length ? s.draw.heat.length.toLocaleString(locale) + t(' hasta su hora', ' up to its time', ' até à sua hora') : t('Sin datos térmicos', 'No thermal data', 'Sem dados térmicos'))])
+    out.push([t('Detecciones', 'Detections', 'Deteções'), ...both(s => {
+      if(p.hotspots.length)return s.draw.heat.length.toLocaleString(locale)+t(' hasta su hora', ' up to its time', ' até à sua hora')
+      const days=heatDays(entry,s.at)
+      if(!days?.length)return t('Sin datos térmicos', 'No thermal data', 'Sem dados térmicos')
+      return days.reduce((n,r)=>n+r[4],0).toLocaleString(locale)+t(' · FIRMS, días completos',' · FIRMS, complete days',' · FIRMS, dias completos')
+    })])
     if (p.context?.weather) out.push([t('Tiempo', 'Weather', 'Tempo'), ...both(s => {
       const w = weatherAt(p.context, s.at)
       return w ? `${w.wind == null ? '—' : Math.round(w.wind)} km/h · ${w.temp == null ? '—' : Math.round(w.temp)} °C · ${w.rh == null ? '—' : Math.round(w.rh)} %` : t('Fuera de la serie ERA5', 'Outside the ERA5 series', 'Fora da série ERA5')
@@ -453,6 +463,10 @@ function Compare(p: Props) {
     retrospective: t('Cada hora es una reconstrucción a partir de satélites geoestacionarios, no un mapa de campo.', 'Each hour is a reconstruction from geostationary satellites, not a field map.', 'Cada hora é uma reconstrução a partir de satélites geoestacionários, não um mapa de campo.'),
   }
 
+  // Only attach a statistic to the actual ordered pair from which it was derived.
+  const pair=ma?.id==='lab-b'&&mb?.id==='lab-a'&&A?.scene&&B?.scene&&!A.late&&!B.late&&
+    !A.scene.dates?.length&&!B.scene.dates?.length ? spectralPair(p.spectral) : undefined
+  const matches=pair && A?.scene?.observed.slice(0,10)===pair.before && B?.scene?.observed.slice(0,10)===pair.after
   const modes: [Mode, string][] = [['swipe', t('Cortina', 'Curtain', 'Cortina')], ['side', t('Dos vistas', 'Two views', 'Duas vistas')], ['single', t('Una vista', 'One view', 'Uma vista')]]
   const futureCount = list.filter(m => afterCut(m, cut)).length
   const layout: Layout = p.layout ?? 'table'
@@ -493,7 +507,9 @@ function Compare(p: Props) {
         <dl>{rows.map(([k, a, b]) => <div key={k}><dt>{k}</dt><dd>{i ? b : a}</dd></div>)}</dl>
       </div>)}
     </>}
-    <p className="cv-change" role="status" aria-live="polite">{change}</p>
+    {matches && <p className="cv-support">{opticalSummary(pair,locale)} {pair.median_dnbr!=null && <>dNBR · {pair.median_dnbr.toLocaleString(locale,{maximumFractionDigits:4})}</>}</p>}
+    {drawing.length>0&&<p className="cv-note">{t('Tu dibujo en turquesa es la misma referencia en ambas vistas.','Your turquoise sketch marks the same location in both views.','O seu desenho a turquesa marca o mesmo local nas duas vistas.')}</p>}
+    <p className="cv-change"  role="status" aria-live="polite">{change}</p>
     {mode === 'swipe' && <label className="cv-range">
       <span>{t('Cortina', 'Curtain', 'Cortina')} <b>{Math.round(x)} %</b></span>
       <input type="range" min={0} max={100} value={x} onChange={e => setX(Number(e.target.value))}

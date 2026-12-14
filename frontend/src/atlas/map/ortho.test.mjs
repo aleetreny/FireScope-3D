@@ -407,3 +407,28 @@ test('stagePhoto suppresses partial mosaics, rejects all-transparent viewports, 
 
   photo.destroy()
 })
+
+test('the decoded image is transferred once and blank-looking centres never hide coastal edges',async t=>{
+  let reads=0, closes=0, land=true, owned
+  const image={width:64,height:64,close(){closes++}}
+  globalThis.createImageBitmap=async()=>image
+  globalThis.OffscreenCanvas=class{
+    getContext(){
+      return {drawImage(){},getImageData(x,y,w,h){
+        reads++
+        const data=new Uint8ClampedArray(w*h*4)
+        if(!x&&!y&&land)data.set([87,32,9,255])
+        return {data}
+      }}
+    }
+  }
+  t.after(()=>{delete globalThis.createImageBitmap;delete globalThis.OffscreenCanvas})
+  const testTile=()=>evaluatePhotoTile('https://tiles.maps.eox.at/12/1/2.jpg', VALID_PNG.buffer,'image/png',{take:i=>{owned=i}})
+  assert.deepEqual(await testTile(),{ok:true,kind:'content'})
+  assert.equal(owned,image)
+  assert.equal(reads,2)
+  assert.equal(closes,0)
+  land=false
+  assert.equal((await testTile()).ok,false)
+  assert.equal(closes,1)
+})

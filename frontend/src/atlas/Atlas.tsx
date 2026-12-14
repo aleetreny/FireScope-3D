@@ -337,7 +337,7 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
     } catch {
       copy(t('Copia la dirección del navegador','Copy the address bar','Copie o endereço do navegador'))
     }
-    setTimeout(() => copy(''), 2400)
+    setTimeout(() => copy(''), 4000)
   }
   const rawSelected = row?.id === caseId ? row : undefined
   const selected = rawSelected

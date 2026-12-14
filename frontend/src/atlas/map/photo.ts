@@ -49,7 +49,7 @@ export function photoRequest(url: string) {
 // An unanswered tile otherwise occupies one of the map's shared image slots
 // indefinitely. Give transient failures one retry. Don't retry rate limits,
 // missing coverage, deterministic HTTP 200 empty tiles or cancelled requests.
-export async function readPhoto(request: string, signal: AbortSignal) {
+export async function readPhoto(request: string, signal: AbortSignal, reuseImage=false) {
   const url = request.slice(scheme.length)
   if (!photoURL.test(url)) throw Error('Invalid imagery address')
   const host = new URL(url).hostname
@@ -75,8 +75,10 @@ export async function readPhoto(request: string, signal: AbortSignal) {
       }
       const data = await response.arrayBuffer()
       signal.throwIfAborted()
-      const verdict = await evaluatePhotoTile(url, data, contentType)
-      signal.throwIfAborted()
+      // Let MapLibre upload the bitmap we just validated, once per request.
+      let decoded: ImageBitmap|undefined
+      const verdict = await evaluatePhotoTile(url,data,contentType,reuseImage ? {take:image=>{decoded=image}} : undefined)
+      if(signal.aborted){decoded?.close();signal.throwIfAborted()}
       if (!verdict.ok) {
         retry = verdict.retryable
         throw Error('Empty imagery: ' + verdict.reason)
@@ -84,7 +86,7 @@ export async function readPhoto(request: string, signal: AbortSignal) {
       rememberTile(tileKeyFromUrl(url), verdict.kind)
       const pause = outages.get(host)
       if (verdict.kind === 'content' && (!pause?.limited || pause.until <= Date.now())) outages.delete(host)
-      return { data, cacheControl: response.headers.get('cache-control'), expires: response.headers.get('expires') }
+      return { data: decoded??data, cacheControl: response.headers.get('cache-control'), expires: response.headers.get('expires') }
     } catch (error) {
       signal.throwIfAborted()
       if (!retry) throw error

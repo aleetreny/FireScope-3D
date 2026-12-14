@@ -5,7 +5,8 @@ import { gzipSync } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const source = resolve(root, 'frontend/dist')
+// Promote the exact isolated directory that passed the gates, without rebuilding it.
+const source = resolve(root, process.argv[3] || 'frontend/dist')
 const dest = resolve(root, process.argv[2] || 'data/cache/cloudflare-pages')
 const limit = 25 * 1024 ** 2
 const allowed = ['assets', 'corrections', 'evidence', 'index.html', 'methods.html', 'sw.js', 'data-base.json']

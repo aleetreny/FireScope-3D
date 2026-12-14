@@ -234,6 +234,7 @@ export function classifyTilePixels(pixels: Uint8ClampedArray): TilePixelClass {
     if (g > maxG) maxG = g
     if (b < minB) minB = b
     if (b > maxB) maxB = b
+    if (maxR-minR>2 || maxG-minG>2 || maxB-minB>2) return 'content'
   }
   if (opaque === 0) return 'transparent'
   const span = Math.max(maxR - minR, maxG - minG, maxB - minB)
@@ -248,33 +249,33 @@ export function classifyTilePixels(pixels: Uint8ClampedArray): TilePixelClass {
   return 'content'
 }
 
-/** Decode an image buffer into RGBA pixels in browser/worker environments (null if no canvas API). */
-export async function decodeTilePixels(data: ArrayBuffer, contentType: string): Promise<Uint8ClampedArray | null> {
-  if (typeof createImageBitmap !== 'function') return null
-  const blob = new Blob([data], { type: contentType || 'application/octet-stream' })
-  const bitmap = await createImageBitmap(blob, { colorSpaceConversion: 'none' })
-  try {
-    if (!bitmap.width || !bitmap.height) return new Uint8ClampedArray(0)
-    if (typeof OffscreenCanvas === 'function') {
-      const canvas = new OffscreenCanvas(bitmap.width, bitmap.height)
-      const ctx = canvas.getContext('2d')
-      if (!ctx) return null
-      ctx.drawImage(bitmap, 0, 0)
-      return ctx.getImageData(0, 0, bitmap.width, bitmap.height).data
-    }
-    if (typeof document !== 'undefined' && typeof document.createElement === 'function') {
-      const canvas = document.createElement('canvas')
-      canvas.width = bitmap.width
-      canvas.height = bitmap.height
-      const ctx = canvas.getContext('2d')
-      if (!ctx) return null
-      ctx.drawImage(bitmap, 0, 0)
-      return ctx.getImageData(0, 0, bitmap.width, bitmap.height).data
-    }
-    return null
-  } finally {
-    bitmap.close()
+// Read a small interior patch first. A contrast above two already proves
+// non-uniformity. For apparent blanks we always examine the full image,
+// including edge pixels, before deciding to hide a coastal tile.
+function imageClass(bitmap: ImageBitmap): TilePixelClass {
+  const {width,height}=bitmap
+  if (!width || !height) throw Error('Invalid image dimensions')
+  const canvas=typeof OffscreenCanvas==='function' ? new OffscreenCanvas(width,height) :
+    typeof document==='undefined' ? null : Object.assign(document.createElement('canvas'),{width,height})
+  const ctx=canvas?.getContext('2d',{willReadFrequently:true})
+  if(!ctx)return 'content'
+  ctx.drawImage(bitmap,0,0)
+  if(width>32 && height>32){
+    const probe=ctx.getImageData((width>>1)-8,(height>>1)-8,16,16).data
+    if(hasContrast(probe))return 'content'
   }
+  return classifyTilePixels(ctx.getImageData(0,0,width,height).data)
+}
+
+// Almost uniform white must still be rejected, even if the patch is cream.
+function hasContrast(pixels:Uint8ClampedArray) {
+  let first=-1
+  for(let i=0;i<pixels.length;i+=4){
+    if(!pixels[i+3])continue
+    if(first<0)first=i
+    for(let j=0;j<3;j++)if(Math.abs(pixels[i+j]-pixels[first+j])>2)return true
+  }
+  return false
 }
 
 /**
@@ -285,7 +286,7 @@ export async function evaluatePhotoTile(
   url: string,
   data: ArrayBuffer,
   contentType: string,
-  opts?: { forceDecode?: boolean },
+  opts?: { forceDecode?: boolean; take?: (image:ImageBitmap)=>void },
 ): Promise<TileEvaluation> {
   if (!data.byteLength) return { ok: false, reason: 'empty-body', retryable: true }
   const bytes = new Uint8Array(data)
@@ -295,16 +296,24 @@ export async function evaluatePhotoTile(
   if (!opts?.forceDecode && data.byteLength > INSPECT_MAX_BYTES) {
     return { ok: true, kind: 'content' }
   }
-  let pixels: Uint8ClampedArray | null
+  if(typeof createImageBitmap!=='function')return {ok:true,kind:'content'}
+  let image:ImageBitmap|undefined
   try {
-    pixels = await decodeTilePixels(data, contentType)
+    image=await createImageBitmap(new Blob([data],{type:contentType}),{colorSpaceConversion:'none'})
+    const verdict=classifyForLocation(url,imageClass(image))
+    if (verdict.ok && opts?.take){
+      opts.take(image)
+      image=undefined
+    }
+    return verdict
   } catch {
     return { ok: false, reason: 'corrupt-image', retryable: true }
+  } finally {
+    image?.close()
   }
-  if (!pixels) return { ok: true, kind: 'content' }
-  if (!pixels.length) return { ok: false, reason: 'corrupt-image', retryable: true }
+}
 
-  const kind = classifyTilePixels(pixels)
+function classifyForLocation(url:string,kind:TilePixelClass):TileEvaluation {
   if (kind === 'content' || kind === 'uniform-fill') return { ok: true, kind: 'content' }
 
   const footprint = providerFootprintForUrl(url)

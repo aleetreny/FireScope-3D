@@ -68,7 +68,8 @@ export function elevation({ box: [w, s, e, n], width, height, values }: Grid, [l
   const k = j * width + i,
     u = x - i,
     v = y - j
-  return (1 - v) * ((1 - u) * values[k] + u * values[k + 1]) + v * ((1 - u) * values[k + width] + u * values[k + width + 1])
+  const value = (1 - v) * ((1 - u) * values[k] + u * values[k + 1]) + v * ((1 - u) * values[k + width] + u * values[k + width + 1])
+  return Number.isFinite(value)?value:null
 }
 
 export const themes = ['height', 'slope', 'aspect', 'contours','shade'] as const

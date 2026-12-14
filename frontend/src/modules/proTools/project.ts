@@ -1,8 +1,9 @@
+import {selection,setDraft} from '../survey/session.ts'
 // A work file is separate from the public record, its URL and its scientific export.
 // Only explicit, typed view state crosses the trust boundary. Never open an imported URL.
 import type {CaseToolsProps} from '../../contracts/atlasV2'
 import {importAreas, key as libraryKey, readLibrary, type Note, type Imported, type Library} from './records.ts'
-import {readSaved, validDrawing, writeSaved, type Measurement} from '../survey/measurements.ts'
+import {readSaved, validDrawing, writeSaved, type Measurement, type Drawing} from '../survey/measurements.ts'
 
 export const projectSchema='fireline/workspace/2'
 export const projectKey='fireline.workspace.v2/'
@@ -19,7 +20,7 @@ export type View={
 export type Project={
   schema:typeof projectSchema
   id:string; name:string; edition:string; source:string; created:string
-  view:View; notes:Note[]; collections:string[]; measurements:Measurement[]; file?:Imported
+  view:View; selection?:Drawing; notes:Note[]; collections:string[]; measurements:Measurement[]; file?:Imported
 }
 export const maxSize=24*1024*1024
 const finite=(n:number,a:number,b:number)=>Number.isFinite(n)&&n>=a&&n<=b
@@ -41,6 +42,11 @@ function check(p:Project){
   verify(Array.isArray(p.notes)&&p.notes.every(n=>text(n.id)&&text(n.body,50000)&&point(n.point)&&timestamp(n.at)&&text(n.created)&&timestamp(n.created)))
   verify(Array.isArray(p.collections)&&p.collections.every(b=>text(b,500)))
   verify(Array.isArray(p.measurements)&&p.measurements.every(m=>validDrawing(m)&&text(m.uid,160)&&text(m.name,500)&&text(m.created)&&timestamp(m.created)&&m.result!=null&&typeof m.result==='object'))
+  if(p.selection)verify(validDrawing(p.selection))
+  for (const m of p.measurements) {
+    const r=m.result as {caseId?:string;collection?:string;year?:number}
+    if(r.caseId!=null || r.collection!=null)verify([r.collection,r.year,r.caseId].join('/')===p.id)
+  }
   if(p.file){
     verify(text(p.file.name,500)&&Array.isArray(p.file.areas))
     p.file=importAreas(p.file.name,JSON.stringify({type:'FeatureCollection',features:p.file.areas}))
@@ -58,7 +64,7 @@ export async function encodeProject(project:Project){
   return encoded
 }
 export async function decodeProject(raw:string){
-  verify(raw.length<=maxSize)
+  verify(raw.length<=maxSize&&new TextEncoder().encode(raw).length<=maxSize)
   const {project,sha256}=JSON.parse(raw)
   verify(text(sha256,64)&&await digest(JSON.stringify(project))===sha256)
   return check(project as Project)
@@ -99,6 +105,7 @@ export function attach(project:Project,id:string,href:string){
     else localStorage.setItem(libraryKey,before)
     throw err
   }
+  if(project.selection)setDraft(id,project.selection)
   return next
 }
 
@@ -117,6 +124,6 @@ export function capture(p:CaseToolsProps,id:string,file?:Imported):Project {
      basis:p.clockBasis??'capture',time:p.steps.length>1&&Number.isFinite(p.clockMs)?p.clockMs:null,
      step:p.step,timestamp:p.steps[p.step]?.time||null,comparison:query.get('against')||undefined,dateView},
     notes:lib.notes[id]??[],collections:lib.books.filter(b=>b.items.some(i=>i.id===id)).map(b=>b.name),
-    measurements:readSaved(id),file,
+    measurements:readSaved(id),selection:selection(id),file,
   })
 }

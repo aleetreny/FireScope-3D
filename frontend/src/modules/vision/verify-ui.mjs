@@ -66,6 +66,13 @@ try {
   await page.goto(site + '?case=pt-002&tool=analyst&lang=es&step=1')
   await find('.fa-ask input').fill('¿Cuánto creció entre el paso 1 y el paso 2?')
   await find('.fa-ask form button').click()
+  // Do not disclose a later result to a visitor who pinned the first map.
+  await page.getByRole('button',{name:'Otra pregunta'}).waitFor()
+  assert.doesNotMatch(await find('.fa-ask').innerText(), /45,3751/)
+  assert.equal(await page.locator('.fa-jump').count(),0)
+  await page.goto(site + '?case=pt-002&tool=analyst&lang=es')
+  await find('.fa-ask input').fill('¿Cuánto creció entre el paso 1 y el paso 2?')
+  await find('.fa-ask form button').click()
   assert.match(await find('.fa-ask h3').innerText(), /45,3751/)
   await find('.fa-jump').click()
   await page.waitForURL((url) => url.searchParams.get('step') === '2')

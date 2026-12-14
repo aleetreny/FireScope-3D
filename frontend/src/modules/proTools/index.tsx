@@ -272,9 +272,9 @@ export default function ProTools(p: CaseToolsProps) {
           {invalid && (
             <p role="alert">
               {t(
-                'No se pudo leer el archivo. Revisa el formato, el tamaño y el cierre de los anillos. Máximo 100.000 vértices.',
-                'The file could not be read. Check format, size and ring closure. Limit 100,000 vertices.',
-                'Não foi possível ler o ficheiro. Verifique o formato, o tamanho e o fecho dos anéis. Máximo de 100 000 vértices.',
+                'No se pudo leer el archivo. Revisa el formato, el tamaño y los anillos. Deben estar cerrados, sin cruces ni huecos exteriores. Máximo 100.000 vértices.',
+                'The file could not be read. Check format, size and rings. Close all rings and check for intersections or holes outside the outline. Limit 100,000 vertices.',
+                'Não foi possível ler o ficheiro. Verifique o formato, o tamanho e os anéis. Feche os anéis e verifique cruzamentos e buracos exteriores. Máximo de 100 000 vértices.',
               )}
             </p>
           )}

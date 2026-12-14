@@ -1,3 +1,4 @@
+import { checkPolygon } from './topology.ts'
 import type { CaseToolsProps } from '../../contracts/atlasV2'
 import type { Point } from '../../atlas/data'
 import { isoInstant,parseInstant } from '../twoClocks/clock.ts'
@@ -83,6 +84,7 @@ export function importAreas(name: string, text: string): Imported {
     for (const part of parts) {
       if (!Array.isArray(part) || !part.length) throw Error('Empty')
       part.forEach(checkRing)
+      checkPolygon(part)
     }
     areas.push({ type: g.type, coordinates: g.coordinates })
   }

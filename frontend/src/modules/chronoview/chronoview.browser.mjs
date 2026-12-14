@@ -4,9 +4,9 @@
 // BASE=http://127.0.0.1:5173 reuses a running Vite server; otherwise one is started on a free port.
 // LIVE=0 skips the record that queries Sentinel-2 at Planetary Computer.
 import { chromium } from 'playwright'
-import { spawn, execSync } from 'node:child_process'
+import { execSync } from 'node:child_process'
 import { mkdirSync, writeFileSync, readFileSync, existsSync } from 'node:fs'
-import { createServer } from 'node:net'
+import { createServer } from 'vite'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import assert from 'node:assert/strict'
@@ -18,18 +18,16 @@ const out = resolve(process.argv[2] ?? join(frontend, '../data/cache/chronoview'
 mkdirSync(out, { recursive: true })
 if (!existsSync(join(frontend, 'public/atlas/euro-atlas/index.json'))) throw Error('frontend/public/atlas is missing')
 
-async function freePort() {
-  return new Promise(res => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const p = s.address().port; s.close(() => res(p)) }) })
-}
 let server, base = process.env.BASE
 if (!base) {
-  const port = await freePort()
-  server = spawn(join(frontend, 'node_modules/.bin/vite'), ['--port', String(port), '--strictPort', '--host', '127.0.0.1'], { cwd: frontend, stdio: ['ignore', 'pipe', 'pipe'] })
-  await new Promise((res, rej) => {
-    const t = setTimeout(() => rej(Error('Vite did not start')), 60000)
-    server.stdout.on('data', d => { if (String(d).includes('Local:')) { clearTimeout(t); res() } })
+  // A discovery reload in the development server can interrupt the first gesture.
+  // Prebundle the bench too, and verify actual document loads independently of HMR.
+  server=await createServer({
+    root: frontend, logLevel: 'error', server:{host:'127.0.0.1',port:0,hmr:false,watch:null},
+    optimizeDeps:{entries:['src/modules/chronoview/harness.html','index.html']},
   })
-  base = `http://127.0.0.1:${port}`
+  await server.listen()
+  base='http://127.0.0.1:'+server.httpServer.address().port
 }
 const harness = base + '/src/modules/chronoview/harness.html'
 const browser = await chromium.launch({ channel: process.env.CHANNEL ?? 'chrome', args: ['--use-angle=metal', '--ignore-gpu-blocklist'] })
@@ -382,5 +380,5 @@ report.failures = failures
 writeFileSync(join(out, 'report.json'), JSON.stringify(report, null, 2))
 console.log((failures ? failures + ' failed' : 'all passed') + ' · ' + out)
 await browser.close()
-server?.kill()
+await server?.close()
 process.exit(failures ? 1 : 0)
