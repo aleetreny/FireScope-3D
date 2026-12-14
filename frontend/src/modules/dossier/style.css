@@ -108,3 +108,9 @@
 .fd-season-anchor {scroll-margin-top:6px;}
 .fd-season-anchor:focus {outline:none;}
 .fd-season-anchor:focus-visible .fd-season h3 {text-decoration:underline;text-underline-offset:3px}
+.fd-questions { margin-bottom:12px; }
+.fd .fd-questions details { border-top:1px solid var(--line); }
+.fd .fd-questions summary { line-height:1.45; padding:8px 0; font-weight:620; }
+.fd-questions .fd-fact small { display:block; font-size:11px; }
+.fd-deeper { display:flex; flex-wrap:wrap; gap:5px; padding:4px 0 12px; }
+.fd .fd-deeper button { font-size:12px; padding:5px 6px; }

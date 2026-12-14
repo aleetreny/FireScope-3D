@@ -39,3 +39,8 @@
 .ft-block a {
   color: var(--link);
 }
+.fp-project summary {font-weight:650;cursor:pointer}
+.fp-project fieldset {padding:0;border:0;display:grid;grid-template-columns:1fr 1fr;gap:5px;margin:9px 0;min-width:0}
+.fp-project label,.fp-project button.ft-main {grid-column:1/-1;min-width:0}
+.fp-project label {margin-top:6px}
+.fp-project input {margin-top:4px;width:100%}

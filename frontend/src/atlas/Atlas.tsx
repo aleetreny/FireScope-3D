@@ -96,6 +96,9 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
   const go: Go = useCallback((changes, replace = false) => {
     if (navKind.current !== 'back' && navKind.current !== 'brand') navKind.current = 'go'
     const next = new URLSearchParams(location.search)
+    if (('tool' in changes && changes.tool!=='twin3d') || ('case' in changes && changes.case!==next.get('case')) || ('cv' in changes && !changes.cv)){
+      for(const k of ['cv','cva','cvb','cvx','cvd','cvk','cvf']) next.delete(k)
+    }
     if ('tool' in changes && changes.tool !== 'dossier') next.delete('climate')
     if ('tool' in changes || 'case' in changes) next.delete('section')
     if ('tool' in changes && changes.tool !== 'twoClocks') {

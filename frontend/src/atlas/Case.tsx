@@ -49,7 +49,7 @@ import { padBox, RingsField } from './map/firefx'
 import { inSpain } from './map/spain'
 import { colorize, coverColor, DNBR, feather, summits, type Summit } from './map/raster'
 import type { Base } from './map/style'
-import { RegionalOrtho, RegionalOrthoControl, useRegionalOrtho, orthoRegionFor } from './RegionalOrtho'
+import { GroundReference,restoreReferencePhoto,RegionalOrtho, RegionalOrthoControl, useRegionalOrtho, orthoRegionFor } from './RegionalOrtho'
 import { ToolBar, ToolBody, toolFrom, localeFrom } from './Tools'
 import type { Locale, ToolId, Resource } from '../contracts/atlasV2'
 import { SceneFinder } from './SceneFinder'
@@ -80,6 +80,7 @@ interface Compare {
   ha: number
 }
 interface State {
+  reliefLayers?:Record<string,Layer>
   issues?: Resource[]
   retryExtras?: ()=>void
   data?: Data
@@ -98,6 +99,7 @@ interface State {
   photoTint?: number
   photoIssue?: 'absent' | 'failed'
   fxPreference?: boolean
+  savedDates?:Record<string,string>
   passFocus?: PassFocus
   finalSurface?: boolean
   hover: CaseHover | null
@@ -1533,17 +1535,63 @@ function layerFromTool(key: string, on: boolean, opacity?: number) {
   setLayer(key as LayerKey, opacity != null && Number.isFinite(opacity)
     ? {on, opacity:Math.min(1,Math.max(0,opacity))} : {on})
 }
-function ActiveTool({data, engine, go, locale, tool, close}: {
+function restoreProject(engine:Engine,view:import('../modules/proTools/project').View){
+  const s=useCase.getState()
+  if (!s.data)return true
+  const delivery=view.basis==='delivery'&&!!s.data.delivered
+  const data=onAxis(s.data,delivery)
+  const time=view.time==null?s.clock:Math.min(data.end,Math.max(view.time,data.start))
+  const k=view.time==null?s.k:stepAt(data.times,time)
+  const layers=structuredClone(s.layers)
+  let partial=(view.basis==='delivery'&&!delivery)||(view.time!=null&&view.time!==time)
+  for(const name of Object.keys(layers) as LayerKey[]){
+    const next=view.layers[name]
+    if(!next){partial=true;continue}
+    const drape=['surface','after','land','dnbr'].includes(name)
+    const allowed=!drape || (s.images[name as ImageId] && (name==='land'||k===data.steps.length-1||
+      (name==='surface'&&Date.parse(data.analysis?.image?.date??'')<=time)))
+    if(next.on&&!allowed)partial=true
+    layers[name]={on:!!allowed&&next.on,opacity:next.opacity}
+  }
+  if(view.reference)restoreReferencePhoto(view.reference.on,view.reference.opacity)
+  set({data,delivery,k,clock:time,layers,reliefLayers:view.reliefLayers,playing:false,flight:false,orbit:false,photo:undefined,observation:undefined,hover:null,
+    fxPreference:layers.fx.on,exaggeration:view.exaggeration,savedDates:view.dateView})
+  const {lon,lat,bearing,pitch,zoom}=view.camera
+  engine.map.stop().jumpTo({center:[lon,lat],bearing,pitch,zoom})
+  s.go?.({base:view.base==='map'?'map':undefined,against:view.comparison},true)
+  return partial
+}
+function ActiveTool({data, engine, go, locale, tool, close, q}: {
+  q?:URLSearchParams
   data:Data; engine:Engine; go:Go; locale:Locale; tool:ToolId; close:()=>void
 }) {
+  const comparingDates=tool==='twin3d'&&!!q?.has('cv')
+  useEffect(()=>{
+    if(!comparingDates||!q)return
+    const savedDates=Object.fromEntries([...q].filter(([k])=>/^cv[abxdkf]?$/.test(k)))
+    set({playing:false,orbit:false,savedDates})
+  },[comparingDates,q])
   const rank = useCase(s=>s.k)
+  const exaggeration = useCase(s=>s.exaggeration)
   const step = data.order?.[rank] ?? rank
   const study = data.captured ?? data
+  const regional=useRegionalOrtho()
+  const reliefLayers=useCase(s=>s.reliefLayers)
+  const thermalPixels = useCase(s=>s.passFocus?.pixels)
+  const knownSteps = useMemo(()=>data.order?.slice(0,rank+1) ?? Array.from({length:rank+1},(_,i)=>i),[data.order, rank])
+  const readOutline = useMemo(()=> {
+    const painter = study.painter
+    return painter ? (index:number)=>knownSteps.includes(index)?painter.inspectionRings(index):[] : undefined
+  },[study.painter, knownSteps])
   const clockMs = useCase(s=>s.clock)
   const layers = useCase(s=>s.layers)
   const images = useCase(s=>s.images)
   return <ToolBody {...{tool,engine,locale,go,close,step,clockMs,layers,images}}
     entry={data.entry} frame={data.frame} steps={study.steps} hotspots={data.hotspots}
+    comparingDates={comparingDates} exaggeration={exaggeration} dateView={()=>useCase.getState().savedDates} restoreView={view=>restoreProject(engine,view)}
+    reference={regional.region?{on:regional.on,opacity:regional.opacity}:undefined}
+    reliefLayers={reliefLayers} setReliefLayers={next=>set({reliefLayers:next})}
+    pause={()=>set({playing:false,orbit:false,hover:null})} knownSteps={knownSteps} clockBasis={data.order?'delivery':'capture'} readOutline={readOutline} thermalPixels={thermalPixels}
     context={data.context} analysis={study.analysis} profile={data.profile} spectral={data.spectral}
     setLayer={layerFromTool} seek={seekFromTool} />
 }
@@ -1609,8 +1657,8 @@ function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
   const setTab = (t: Tab) => {
     go?.({ tool:undefined, tab: t === 'layers' ? undefined : t }, true)
   }
-  const bar = data && go && <ToolBar id={data.entry.id} {...{go,tool,choose,locale}} />
-  const active = data && go && tool && <ActiveTool {...{data,engine,go,tool,locale,close}} />
+  const bar = data && go && <>{!tool&&<GroundReference engine={engine} locale={locale}/>}<ToolBar id={data.entry.id} {...{go,tool,choose,locale}} /></>
+  const active = data && go && tool && <ActiveTool {...{data,engine,go,tool,locale,close,q}} />
   if (layout === 'phone') {
     if ((!sheet && !tool) || !data) return null
     const heading = labels[sheet ?? '']

@@ -2,14 +2,17 @@ import { useMemo, useState } from 'react'
 import type { CaseToolsProps } from '../../contracts/atlasV2'
 import type { Point } from '../../atlas/data'
 import { translate, utc } from '../../i18n/field'
+import { parseInstant } from '../twoClocks/clock'
 import { usePick, useSceneClock } from '../twin3d/shared'
 import { useOverlay } from '../twin3d/overlay'
 import { fieldTime, importAreas, key, readLibrary, type Imported, type Library, type Note } from './records'
 import { Teaching } from './Teaching'
+import Workspace from './Workspace'
 import { Exports } from './Exports'
 import '../twin3d/field.css'
 import './style.css'
 
+const imports=new Map<string,Imported>()
 export default function ProTools(p: CaseToolsProps) {
   const {
     entry,
@@ -32,14 +35,20 @@ export default function ProTools(p: CaseToolsProps) {
   const [editing, edit] = useState<Note>()
   const [position, locate] = useState<Point>()
   const [picking, pick] = useState(false)
-  const [file, load] = useState<Imported>()
+  const record=[entry.collection,entry.year,entry.id].join('/')
+  const [file, present] = useState<Imported|undefined>(()=>imports.get(record))
+  function load(value?:Imported){
+    if(value) imports.set(record,value)
+    else imports.delete(record)
+    present(value)
+  }
   const [invalid, fail] = useState(false)
   const [view, show] = useState(0)
   const [recording, live] = useState(false)
-  const id = [entry.collection, entry.year, entry.id].join('/')
+  const id=record
   // Keep large imported polygons out of MapLibre's worker queue on each clock tick.
   const byTime = useMemo(() => [...(lib?.notes[id] ?? [])].sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '')), [lib, id])
-  const hidden = byTime.findIndex((n) => n.at && Date.parse(n.at) > clockMs)
+  const hidden = byTime.findIndex((n) => n.at && parseInstant(n.at) > clockMs)
   const notes = useMemo(() => byTime.slice(0, hidden === -1 ? byTime.length : hidden).reverse(), [byTime, hidden])
   const features = useMemo(() => {
     const points: GeoJSON.Feature[] = notes.map((n) => ({
@@ -139,6 +148,7 @@ export default function ProTools(p: CaseToolsProps) {
           </button>
         ))}
       </div>
+      <Workspace p={p} file={file} restore={(library,area)=>{setLib(library);load(area);pick(false);fail(false)}}/>
       <div hidden={view !== 0}>
         <div className="ft-block">
           <h3>

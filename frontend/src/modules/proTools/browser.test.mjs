@@ -162,7 +162,9 @@ try {
     await click('Clase y vídeo')
     await click('1 · Inicio')
     await click('Siguiente')
-    await page.locator('.ft summary').click()
+    const lessonData = page.locator('.ft summary').filter({hasText:'Ver los datos'})
+    await lessonData.click()
+    assert(await lessonData.evaluate(el=>el.parentElement.open))
     await check('lesson')
     if (!mobile) {
       await click('Exportar')

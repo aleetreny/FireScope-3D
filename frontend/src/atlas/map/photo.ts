@@ -110,6 +110,29 @@ function tileHasRealContent(template: string, z: number, x: number, y: number) {
   return tileContent.get(tileKeyFromCanonical(template, z, x, y)) !== 'transparent'
 }
 
+// Nominal Mercator sampling at the centre. Always use the tile actually
+// loaded there. Camera zoom alone overstates detail during parent fallback.
+export function centreSampling(map: MLMap, source: string, overview:boolean) {
+  const id=source+(overview?'-overview':'')
+  const manager=map.style.tileManagers[id]
+  const spec=map.getSource(id)?.serialize() as RasterSourceSpecification|undefined
+  const template=spec?.tiles?.[0]
+  if(!manager || !template)return
+  const {lng,lat}=map.getCenter().wrap()
+  const u=(lng+180)/360, v=(1-Math.asinh(Math.tan(lat*Math.PI/180))/Math.PI)/2
+  const width=Number(/WIDTH=(\d+)/.exec(template)?.[1]??256)
+  let level=-1
+  for(const key of manager.getIds()){
+    const tile=manager.getTileByID(key)
+    if(!tile?.hasData())continue
+    const {x,y,z}=tile.tileID.canonical
+    if(z<=level||Math.floor(u*2**z)!==x||Math.floor(v*2**z)!==y)continue
+    if(tileHasRealContent(template,z,x,y))level=z
+  }
+  if(level<0)return
+  return 40075016.686*Math.cos(lat*Math.PI/180)/(2**level*width)
+}
+
 function coverage(map: MLMap, id: string, template: string, backing?: string, backingTemplate?: string) {
   const manager = map.style.tileManagers[id]
   if (!manager || !map.isSourceLoaded(id)) return 'pending'

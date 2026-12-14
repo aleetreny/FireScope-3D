@@ -1,3 +1,4 @@
+import { Questions } from './Questions'
 import { methodsLink } from '../../lib/methods'
 import { Retrieval } from '../../atlas/Tools'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
@@ -319,6 +320,7 @@ export default function File({dossier:raw,dossierState,entry,locale,go,steps,see
       </button>}
     </header>
     <div hidden={!!find}>
+      <Questions {...{entry,go,locale,steps,describe,title,display}} record={d}/>
       <DateNotice d={d} locale={locale}/>
       {series && <Chronology key={d.id} series={series} locale={locale} seek={seek} step={step}/>}
       {entry.collection==='effis' && profile?.firms===null && <p className="fd-caveat">

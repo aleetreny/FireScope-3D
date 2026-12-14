@@ -349,7 +349,7 @@ async function runProfileDrawSuite(browser, device) {
 
       const drawBtn = page.locator('.fa-tool-body[data-tool="twin3d"] .ft-main')
       await drawBtn.waitFor({ state: 'visible', timeout: 15000 })
-      await page.waitForFunction(() => Boolean(window.__atlas?.map?.getSource('twin-section')), { timeout: 10000 })
+      await page.waitForFunction(() => Boolean(window.__atlas?.map?.getSource('twin-section') || window.__atlas?.map?.getSource('first-sector')), { timeout: 10000 })
       const openMs = round((await page.evaluate(() => performance.now())) - openStart, 1)
 
       // Allow any async DEM grid or dossier retrieval to settle so drawing is measured cleanly
@@ -366,7 +366,7 @@ async function runProfileDrawSuite(browser, device) {
       // Enter drawing mode
       await drawBtn.click()
       await page.waitForFunction(
-        () => document.querySelector('.fa-tool-body[data-tool="twin3d"] .ft-main')?.getAttribute('aria-pressed') === 'true',
+        () => document.querySelector('.fa-tool-body[data-tool="twin3d"] .ft-main')?.getAttribute('aria-pressed') === 'true' || Boolean(document.querySelector('.ft .fa-vx-actions')),
       )
 
       const points = await findSafeCanvasPoints(page, 4)
@@ -389,7 +389,7 @@ async function runProfileDrawSuite(browser, device) {
             const deadline = performance.now() + 8000
             function check() {
               const small = document.querySelector('.fa-tool-body[data-tool="twin3d"] .ft h3 small')?.textContent?.trim() || ''
-              const hasCount = small.startsWith(targetCount + '/64')
+              const hasCount = small.startsWith(targetCount + '/64') || Number(document.querySelector('[data-vertices]')?.dataset.vertices)===targetCount
               const chartPath = document.querySelector('.fa-tool-body[data-tool="twin3d"] .ft-chart path[stroke="#176361"]')
               const hasChart = targetCount < 2 || Boolean(chartPath && (chartPath.getAttribute('d') || '').trim().length > 0)
               if (hasCount && hasChart) {
@@ -425,7 +425,7 @@ async function runProfileDrawSuite(browser, device) {
       }
 
       // Finish drawing
-      await drawBtn.click()
+      await page.locator('.fa-vx-actions button.primary, .ft-main[aria-pressed="true"]').first().click()
       const profileCheck = await page.evaluate(() => {
         const metrics = [...document.querySelectorAll('.fa-tool-body[data-tool="twin3d"] .ft-metrics b')].map((el) =>
           el.textContent?.trim(),

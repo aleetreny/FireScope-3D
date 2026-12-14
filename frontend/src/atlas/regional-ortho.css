@@ -49,3 +49,8 @@
   pointer-events: auto; font: inherit; color: inherit; text-decoration: underline;
   border: 0; padding: 2px 4px; margin-left: 4px; background: none; cursor: pointer;
 }
+
+.fa-ref-note { font-size:12px; line-height:1.4; padding:7px 14px; border-bottom:1px solid var(--line); color:var(--ink-2); }
+.fa-ref-note summary {cursor:pointer; font-weight:600; overflow-wrap:anywhere;}
+.fa-ref-note p {margin:5px 0;}
+.fa-ref-note a {color:var(--ink);text-decoration:underline;}

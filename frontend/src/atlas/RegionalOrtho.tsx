@@ -3,9 +3,9 @@ import { portugalCredit, portugalOrtho } from '../lib/portugal'
 // Two levels of the same product, above the 2016 mosaic and PNOA and below every case layer, so a
 // geographic reference never covers evidence of the fire. Sources are public, keyless, CORS * and were
 // checked live (see docs/COBERTURA_ORTO.md). An unavailable region leaves the current basemap in place.
-import { useEffect, useRef, useSyncExternalStore } from 'react'
+import { useEffect, useRef, useSyncExternalStore,useState } from 'react'
 import { createPortal } from 'react-dom'
-import { stagePhoto, visiblePhoto, type PhotoState } from './map/photo'
+import { centreSampling,stagePhoto, visiblePhoto, type PhotoState } from './map/photo'
 import {
   FRANCE_METRO_FOOTPRINT,
   MADEIRA_FOOTPRINT,
@@ -207,6 +207,9 @@ const store = {
 const usePhoto = () => useSyncExternalStore(store.subscribe, store.get)
 /** The dated-image fallback in Case needs to react when the first complete
  * photo appears, including a lower level or PNOA on an otherwise offline map. */
+export function restoreReferencePhoto(on:boolean,opacity:number){
+  patch({on,opacity})
+}
 export function useRegionalOrtho() {
   const s = usePhoto()
   const pnoa = useSyncExternalStore(orthoStore.subscribe, orthoStore.get)
@@ -284,11 +287,12 @@ export function RegionalOrtho({ engine, entry, base, locale = 'en' }: { engine: 
   const spanish = photos.pnoa !== 'off' && photos.pnoa !== 'below' && photos.pnoa !== 'away'
   const status = regional ? current : spanish ? photos.pnoa : photos.sat
   const label = regional ? t('Ortofoto','Orthophoto','Ortofoto') : spanish ? 'PNOA' : t('Mosaico satelital','Satellite mosaic','Mosaico de satélite')
+  const fallback = status==='failed'&&visiblePhoto(photos.sat)&&!visiblePhoto(photos.pnoa)?' · EOX 2016':''
   const subject = label === 'PNOA' ? label : label.toLowerCase()
   const message = status === 'loading' ? t('Cargando ','Loading ','A carregar ')+subject+'…'
     : status === 'refining' ? t('Cargando detalle…','Loading finer detail…','A carregar detalhe…')
     : status === 'limited' ? label+t(' · detalle limitado',' · limited detail',' · detalhe limitado')
-    : status === 'failed' ? label+t(' sin servicio',' unavailable',' indisponível') : ''
+    : status === 'failed' ? label+t(' sin servicio',' unavailable',' indisponível')+fallback : ''
   if (!credit && !message) return null
   return createPortal(
     <>
@@ -297,13 +301,41 @@ export function RegionalOrtho({ engine, entry, base, locale = 'en' }: { engine: 
       </span>}
       {credit && (
         <a className="fa-rortho-credit" href={region.link} target="_blank" rel="noreferrer" title={`${region.product} · ${region.gsd} · ${periodLabel(region,locale)}. ${t('Referencia geográfica. La fecha puede ser distinta a la del incendio.','Geographic reference. The date may differ from the fire.','Referência geográfica. A data pode diferir da do incêndio.')}`}>
-          <span className="full">{region.credit}</span>
-          <span className="short">{region.phone}</span>
+          <span className="full">{region.credit}{region.key==='madeira'?' · '+periodLabel(region,locale):''}</span>
+          <span className="short">{region.key==='madeira'?periodLabel(region,locale)+' © DROTe Madeira':region.phone}</span>
         </a>
       )}
     </>,
     engine.map.getContainer().closest('.fa-stage') ?? engine.map.getContainer(),
   )
+}
+
+export function GroundReference({engine,locale}:{engine:Engine;locale:Locale}){
+  const t=translate(locale)
+  const s=usePhoto()
+  const photos=useSyncExternalStore(engine.photos.subscribe,engine.photos.get)
+  const source=s.region&&visiblePhoto(s.status)?ID:visiblePhoto(photos.pnoa)?'pnoa':visiblePhoto(photos.sat)?'sat':undefined
+  const status=source===ID?s.status:source?photos[source as 'pnoa'|'sat']:undefined
+  const [sampling,save]=useState<number>()
+  useEffect(()=>{
+    const map=engine.map
+    const refresh=()=>save(source?centreSampling(map,source,status!=='ok'):undefined)
+    refresh()
+    map.on('moveend',refresh)
+    map.on('idle',refresh)
+    return ()=>{map.off('moveend',refresh);map.off('idle',refresh)}
+  },[source,status,engine])
+  if(!source||s.base!=='satellite')return null
+  const name=source==='sat'?'EOX 2016':source==='pnoa'?t('PNOA · última cobertura','PNOA · latest coverage','PNOA · última cobertura'):periodLabel(s.region!,locale)
+  const native=source==='sat'?'10 m':source==='pnoa'?t('hasta 25 cm','up to 25 cm','até 25 cm'):s.region!.gsd
+  return <details className="fa-ref-note">
+    <summary>{t('Fondo de referencia','Reference background','Fundo de referência')} · {name}</summary>
+    <p>{t('La fecha del fondo es independiente de la del incendio. El contorno procede de otra fuente.','The background has its own date. The outline comes from a separate source.','O fundo tem data própria. O perímetro vem de outra fonte.')}</p>
+    <p>{t('Píxel original','Native pixel','Píxel original')} · {native}
+    {sampling!=null&&<> · {t('Tesela central','Centre tile','Mosaico central')} ≈ {sampling.toLocaleString(locale,{maximumSignificantDigits:2})} m/px</>}</p>
+    <p>{t('Ampliar la imagen no aumenta su precisión ni la del relieve.','Magnifying the image does not improve its accuracy or terrain accuracy.','Ampliar a imagem não aumenta a precisão da fotografia nem do relevo.')}</p>
+    {source===ID&&s.region&&<a href={s.region.link} target="_blank" rel="noreferrer">{s.region.provider} ↗</a>}
+  </details>
 }
 
 // ---------- control row (sibling of the LayerRow entries) ----------

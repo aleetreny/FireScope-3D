@@ -1,6 +1,6 @@
 import type { Answer, CaseToolsProps, Locale, SourceRef } from '../../contracts/atlasV2'
 
-type Input = Pick<CaseToolsProps, 'entry' | 'steps' | 'step' | 'locale' | 'analysis' | 'profile' | 'context' | 'spectral'>
+type Input = Partial<Pick<CaseToolsProps,'clockMs'|'clockBasis'|'knownSteps'>> & Pick<CaseToolsProps, 'entry' | 'steps' | 'step' | 'locale' | 'analysis' | 'profile' | 'context' | 'spectral'>
 export type Finding = Answer & { index: number; time: string }
 type Point = Answer['points'][number]
 export const words = (l: Locale) => (es: string, en: string, pt: string) => (l === 'es' ? es : l === 'en' ? en : pt)
@@ -71,12 +71,21 @@ const parse = (q: string) => {
 export function answer(input: Input, question: string): Finding | null {
   const query = parse(question)
   if (!query) return null
-  const { entry: e, steps, locale: l, context, analysis, profile, spectral } = input
+  // Analyse only the delivered subset. Keep capture indices in answers and
+  // links, even when the sequence arrived out of order.
+  const limited=!!input.knownSteps&&input.steps.length>1&&input.knownSteps.length<input.steps.length
+  const indexes=limited?input.knownSteps!.slice().sort((a,b)=>a-b):undefined
+  const steps=indexes?indexes.map(i=>input.steps[i]):input.steps
+  if(limited&&!steps.length)return null
+  const sourceIndex=(i:number)=>indexes?.[i]??i
+  const localIndex=(i:number)=>indexes?indexes.indexOf(i):i
+  const { entry: e, locale: l, context, analysis, profile, spectral } = input
   const t = words(l),
     f = (n: number) => format(l, n)
   const { intent: k, here, peak, first } = query
   const last = steps.length - 1
-  const focus = query.steps.slice()
+  if(limited && (k==='dnbr'||k==='natura'))return null
+  const focus = query.steps.map(localIndex)
   if (focus.length && query.dates.length) return null
   for (const iso of query.dates) {
     const rows = steps.flatMap((s, i) =>
@@ -93,7 +102,7 @@ export function answer(input: Input, question: string): Finding | null {
     return null
   if (peak && (here || first || focus.length > 0)) return null
   if (k === 'span' && peak) return null
-  const index = focus[focus.length - 1] ?? (here ? input.step : first ? 0 : last)
+  const index = focus[focus.length - 1] ?? (here ? localIndex(input.step) : first ? 0 : last)
   const specific = here || first || focus.length > 0
   if (specific && (!steps[index] || ['counts', 'frp', 'dnbr', 'relief', 'natura'].includes(k))) return null
   const sources: SourceRef[] = [{ id: e.id, title: e.source, url: e.url, license: e.license }]
@@ -135,14 +144,15 @@ export function answer(input: Input, question: string): Finding | null {
     }
     if (i >= 0 && steps[i]?.source) sources.push({ id: 'map', title: steps[i].source!, url: e.url })
     const params = new URLSearchParams()
-    if (e.incident) {
+    if (e.incident && !limited) {
       params.set('incident', e.incident)
       if (time.includes('T') && dated(time) && dated(e.start) && hours(e.start, time) >= 0)
         params.set('t', String(hours(e.start, time) * 3600))
     } else {
       params.set('case', e.id)
       if (e.year) params.set('gy', String(e.year))
-      if (i >= 0 && last > 0 && dated(time)) params.set('step', String(i + 1))
+      if (input.clockBasis==='delivery')params.set('clock','delivery')
+      if (i >= 0 && input.steps.length>1 && dated(time)) params.set('step', String(sourceIndex(i) + 1))
       else if (
         last > 0 &&
         time.includes('T') &&
@@ -158,9 +168,9 @@ export function answer(input: Input, question: string): Finding | null {
       formula,
       points: series,
       sources,
-      uncertainty,
+      uncertainty:limited?t('Solo mapas disponibles en este corte. ','Only maps available by this time. ','Apenas mapas disponíveis até esta hora. ')+uncertainty:uncertainty,
       time,
-      index: i,
+      index: sourceIndex(i),
       href: '?' + params,
     }
   }
@@ -169,7 +179,7 @@ export function answer(input: Input, question: string): Finding | null {
   const highest = (series: Point[]) =>
     series.reduce((best, p, i) => (finite(p.value) && (best < 0 || p.value > series[best].value!) ? i : best), -1)
   if (k === 'area') {
-    if (!specific && !peak && finite(e.ha) && e.ha > 0 && (!steps.length || e.collection === 'world')) {
+    if (!limited && !specific && !peak && finite(e.ha) && e.ha > 0 && (!steps.length || e.collection === 'world')) {
       const time = e.end || e.start
       return single(
         t('Área registrada', 'Recorded area', 'Área registada'),
@@ -191,10 +201,10 @@ export function answer(input: Input, question: string): Finding | null {
       t('Área cartografiada', 'Mapped area', 'Área cartografada'),
       n,
       'ha',
-      'A[' + (i + 1) + '] = ' + f(n) + ' ha',
+      'A[' + (sourceIndex(i) + 1) + '] = ' + f(n) + ' ha',
       points,
       i,
-      last === 0 ? t(
+      last === 0 && !limited ? t(
         'Solo hay un mapa. Permite medir la superficie, pero no reconstruir cómo creció el incendio.',
         'There is only one map. It shows the area, but cannot tell us how the fire grew.',
         'Só há um mapa. Permite medir a área, mas não reconstruir como cresceu o incêndio.',
@@ -380,7 +390,7 @@ export function answer(input: Input, question: string): Finding | null {
   }
   if (k === 'frp' || k === 'counts') {
     const power = k === 'frp'
-    const rows =
+    const allRows =
       analysis?.thermal?.map((r) => ({ time: r[0], value: power ? r[3] : 1 })) ??
       profile?.firms?.map((r) => ({ time: r[0], value: power ? r[5] : r[1] })) ??
       (dated(e.start)
@@ -389,6 +399,7 @@ export function answer(input: Input, question: string): Finding | null {
             value: power ? r[5] : r[4],
           }))
         : undefined)
+    const rows=limited ? allRows?.filter(r=>Date.parse(r.time)<=(input.clockMs??-Infinity)):allRows
     if (!rows?.length || rows.some((r) => !dated(r.time) || (!power && !finite(r.value)))) return null
     const groups = new Map<string, number | null>()
     for (const r of rows) {

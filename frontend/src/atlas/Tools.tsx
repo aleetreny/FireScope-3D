@@ -11,7 +11,7 @@ const labels: Record<RecordTool, [string, string, string]> = {
   dossier: ['Read the case file', 'Consultar el expediente', 'Consultar o dossiê'],
   twoClocks: ['When did maps arrive?', '¿Cuándo llegó el mapa?', 'Quando chegou o mapa?'],
   compare: ['Find similar fires', 'Buscar fuegos similares', 'Procurar fogos parecidos'],
-  twin3d: ['Measure a slope', 'Medir una pendiente', 'Medir um declive'],
+  twin3d: ['Measure on the map', 'Medir en el mapa', 'Medir no mapa'],
   analyst: ['Ask about this fire', 'Preguntar por este fuego', 'Perguntar pelo incêndio'],
   proTools: ['Take notes or export', 'Anotar o descargar', 'Anotar ou descarregar'],
 }
@@ -19,7 +19,7 @@ const subject: Record<RecordTool, [string, string, string]> = {
   dossier: ['Sources', 'Fuentes', 'Fontes'],
   twoClocks: ['Copernicus', 'Copernicus', 'Copernicus'],
   compare: ['Compare', 'Comparar', 'Comparar'],
-  twin3d: ['Profile', 'Perfil', 'Perfil'],
+  twin3d: ['Area · slope', 'Área · pendiente', 'Área · declive'],
   analyst: ['Figures', 'Cifras', 'Valores'],
   proTools: ['GIS · PDF', 'SIG · PDF', 'SIG · PDF'],
 }
@@ -169,7 +169,7 @@ export function ToolBody({ tool, ...p }: Bound) {
     }),
     [entry, p.steps, p.context, p.spectral, p.analysis, p.profile, p.hotspots],
   )
-  const { dossier, dossierState, retry } = useDossier(base, tool !== 'twoClocks' && tool !== 'compare')
+  const { dossier, dossierState, retry } = useDossier(base, tool !== 'twoClocks' && tool !== 'compare' && tool !== 'twin3d')
   return (
     <div className="fa-tool-body" data-tool={tool} lang={locale}>
       <ToolBoundary key={key} locale={locale}>
