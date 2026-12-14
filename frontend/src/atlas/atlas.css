@@ -74,7 +74,7 @@
 .fa-ctl.case .fa-ex { min-width: 46px; font-variant-numeric: tabular-nums; }
 .fa-ctl svg { display: block; }
 .fa-compass { z-index: 5; border: 0; }
-.fa-compass .n { pointer-events: none; }
+.fa-compass .n { pointer-events: none; background:var(--ink); padding-inline:2px; line-height:12px; }
 
 .fa-line {display:flex;align-items:center;justify-content:space-between}
 /* the year and its reset share the first row, so a two-line count still fits inside the card */

@@ -94,6 +94,12 @@ try {
       await page.locator('.fa-credits-pop .fa-active-photo').waitFor()
       assert.match(await page.locator('.fa-credits-pop').innerText(),/jun–oct 2023.*DROTe.*[\s\S]*Mosaico inferior.*EOX/)
       await page.screenshot({path:out+'/madeira-credits.png'})
+      await page.getByRole('button',{name:'Créditos del mapa'}).tap()
+      await page.locator('.fa-bottom.single .fa-details').tap()
+      const count=page.locator('.fa-pass-table th:nth-child(2)').first()
+      await count.waitFor()
+      assert.equal(await count.innerText(),'Focos')
+      assert.ok(await count.evaluate(th=>th.clientHeight>=th.scrollHeight && th.scrollWidth<=th.clientWidth))
       assert.deepEqual(errors,[])
     }finally{await page.close()}
   }

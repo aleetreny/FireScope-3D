@@ -2,6 +2,15 @@ import {strict as assert} from 'node:assert'
 import test from 'node:test'
 import {area, geodesic, invalid, traversal, gradient} from './geometry.ts'
 import {inspect, zone, nearest, viewshed} from './analysis.ts'
+import {measurementNumber} from '../../i18n/field.ts'
+test('A small nonzero sector mean is distinct from zero and absent data',()=>{
+  for(const locale of ['pt','en','es']){
+    assert.equal(measurementNumber(locale,null,2),'—')
+    for(const v of [-0,0])assert.equal(measurementNumber(locale,v,2),'0')
+    for(const v of [-0.0049,0.0049])assert.equal(measurementNumber(locale,v,2),'≈0')
+    assert.equal(measurementNumber(locale,-0.005,2),locale==='en'?'-0.01':'-0,01')
+  }
+})
 const square=(x=0,y=0,w=.01,h=w)=>[[x,y],[x+w,y],[x+w,y+h],[x,y+h]]
 const grid={values:Float32Array.from({length:121},(_,i)=>i%11*10),width:11,height:11,box:[0,0,.01,.01]}
 const near=(actual,expected,epsilon)=>assert.ok(Number.isFinite(actual)&&Math.abs(actual-expected)<=epsilon,actual+' vs '+expected)

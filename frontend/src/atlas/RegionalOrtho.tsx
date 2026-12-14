@@ -221,8 +221,9 @@ export function useRegionalOrtho() {
 
 // ---------- map layer ----------
 
-export function RegionalOrtho({ engine, entry, base, locale = 'en' }: { engine: Engine; entry: Entry; base: Base; locale?: Locale }) {
+export function RegionalOrtho({ engine, entry, base, locale = 'en', underScene }: { engine: Engine; entry: Entry; base: Base; locale?: Locale; underScene?:boolean }) {
   const t=translate(locale)
+  const background=underScene?t('Bajo la foto','Under photo','Sob a foto'):t('Fondo','Base','Fundo')
   const region = orthoRegionFor(entry)
   const s = usePhoto()
   const retry = useRef<(() => void) | undefined>(undefined)
@@ -302,11 +303,11 @@ export function RegionalOrtho({ engine, entry, base, locale = 'en' }: { engine: 
       {message && <span role="status" className="fa-rortho-status" data-status={status}>{message}
         {(status === 'limited' || status === 'failed') && <button type="button" onClick={() => regional ? retry.current?.() : engine.retryPhoto(spanish ? 'pnoa' : 'sat')}>{t('Reintentar','Retry','Tentar novamente')}</button>}
       </span>}
-      {showEOX && <span className="fa-background-year">{t('Fondo','Base','Fundo')} · EOX 2016</span>}
+      {showEOX && <span className="fa-background-year">{background} · EOX 2016</span>}
       {credit && (
         <a className="fa-rortho-credit" href={region.link} target="_blank" rel="noreferrer" title={`${region.product} · ${region.gsd} · ${periodLabel(region,locale)}. ${t('Referencia geográfica. La fecha puede ser distinta a la del incendio.','Geographic reference. The date may differ from the fire.','Referência geográfica. A data pode diferir da do incêndio.')}`}>
           <span className="full">{region.credit}{region.key==='madeira'?' · '+periodLabel(region,locale):''}</span>
-          <span className="short">{t('Fondo','Base','Fundo')} · {region.key==='madeira'?periodLabel(region,locale)+' © DROTe Madeira':region.phone}</span>
+          <span className="short">{background} · {region.key==='madeira'?periodLabel(region,locale)+' © DROTe Madeira':region.phone}</span>
         </a>
       )}
     </>,

@@ -4,7 +4,7 @@ import type {Point} from '../../atlas/data'
 import { Marker } from 'maplibre-gl'
 import { weatherAt } from '../../atlas/caseFormat'
 import {COVER} from '../../atlas/map/raster'
-import { number,translate } from '../../i18n/field'
+import { measurementNumber,translate } from '../../i18n/field'
 import { gridLabel, gridSpacing, type Grid } from '../twin3d/terrain'
 import { useOverlay } from '../twin3d/overlay'
 import { area,traversal,local } from './geometry'
@@ -81,7 +81,7 @@ export function Result({p,grid,d,children}:Props){
     return features
   },[points,second,nearby,pt])
   useOverlay(map,'field-answer', highlights)
-  const unit=(v:number|null|undefined,u=' m',n=1)=>v==null||!Number.isFinite(v)?'—':number(locale,v,n)+u
+  const unit=(v:number|null|undefined,u=' m',n=1)=>v==null||!Number.isFinite(v)?'—':measurementNumber(locale,v,n)+u
   const pct=(v:number|null)=>unit(v===null?null:v*100,' %')
   const ha=(v:number|null)=>v===null?'—':v<10000?unit(v,' m²'):unit(v/10000,' ha',2)
   const altitude=t('Altitud','Elevation','Altitude'), slope=t('Pendiente','Slope','Declive')

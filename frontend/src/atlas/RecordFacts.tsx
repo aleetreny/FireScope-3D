@@ -154,7 +154,7 @@ function FirmsTable({ rows, label }: { rows: EffisProfile['firms'] & object; lab
         <thead>
           <tr>
             <th>{t('Día UTC', 'UTC day', 'Dia UTC')}</th>
-            <th>{t('Detecciones', 'Detections', 'Deteções')}</th>
+            <th title={t('Detecciones', 'Detections', 'Deteções')}>{t('Focos', 'Count', 'Focos')}</th>
             <th>{t('Primera–última UTC', 'First–last UTC', 'Primeira–última UTC')}</th>
             <th>{t('Máx. MW', 'Peak MW', 'Máx. MW')}</th>
             <th>{t('Satélites', 'Satellites', 'Satélites')}</th>
