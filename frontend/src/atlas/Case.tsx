@@ -51,7 +51,7 @@ import { padBox, RingsField } from './map/firefx'
 import { inSpain } from './map/spain'
 import { colorize, coverColor, DNBR, feather, summits, type Summit } from './map/raster'
 import type { Base } from './map/style'
-import { GroundReference,restoreReferencePhoto,RegionalOrtho, RegionalOrthoControl, useRegionalOrtho, orthoRegionFor } from './RegionalOrtho'
+import { GroundReference,RegionalCredit,restoreReferencePhoto,RegionalOrtho, RegionalOrthoControl, useRegionalOrtho, orthoRegionFor } from './RegionalOrtho'
 import { ToolBar, ToolBody, toolFrom, localeFrom } from './Tools'
 import type { Locale, ToolId, Resource } from '../contracts/atlasV2'
 import { SceneFinder } from './SceneFinder'
@@ -953,7 +953,7 @@ function Stage({ engine, locale, reference, contrast, retry }: { retry?:()=>void
             rings={flightRings} onClose={closeFlight} />
         </Suspense>
       ) : <CaseControls engine={engine} phone={phone} locale={locale} />}
-      <Credits phone={phone} extra={extra} />
+      <Credits phone={phone} extra={extra} locale={locale}><RegionalCredit locale={locale}/></Credits>
     </>
   )
 }
@@ -1446,7 +1446,10 @@ function Timeline({ data, compact, locale }: { data: Data; compact?: boolean; lo
         </div>
       )}
       <div className="tl-row">
-        {compact&&byTime}
+        {compact&&<span className="fa-step-choice">
+          <span aria-hidden="true">{unitName(data,locale)} {k<0?'—':mapNumber(data,k)} / {times.length}</span>
+          <span aria-hidden="true">▾</span>{byTime}
+        </span>}
         <div className="tl-ctrl">
           <button onClick={() => stepBy(-1)} aria-label={previous} title={previous+' (←)'}>
             <Icon name="prev" size={11} />
@@ -1686,12 +1689,12 @@ function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
     previous.current = tool
     const target = tool
       ? '.fa-tool-bar .back'
-      : '.fa-shelf [data-id="' + (returnTo.current || last) + '"]'
+      : returnTo.current==='dates' ? '.fa-shelf [data-dates]' : '.fa-shelf [data-id="' + (returnTo.current || last) + '"]'
     document.querySelector<HTMLElement>(target)?.focus()
     if (!tool) returnTo.current = null
   }, [tool])
   const choose = useCallback((next?:ToolId,dates=false) => {
-    if (next && !tool) returnTo.current = next
+    if (next && !tool) returnTo.current = dates?'dates':next
     expand(false)
     if (layout === 'phone') set({sheet:next ? null : tab})
     go?.({tool:next,...(dates?{cv:'swipe',...useCase.getState().savedDates}:{})}, true)
@@ -1717,7 +1720,12 @@ function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
   const setTab = (t: Tab) => {
     go?.({ tool:undefined, tab: t === 'layers' ? undefined : t }, true)
   }
-  const bar = data && go && <>{!tool&&<GroundReference engine={engine} locale={locale}/>}<ToolBar comparingDates={tool==='twin3d'&&q?.has('cv')} id={data.entry.id} dates={data.dated||!!data.spectral||data.entry.collection==='effis'||(/^\d{4}-\d\d-\d\d/.test(data.entry.start)&&Number(data.entry.start.slice(0,4))>=2016)} {...{go,tool,choose,locale}} /></>
+  // The background source can appear or wrap as imagery loads. It must not
+  // move the row a visitor is about to press.
+  const bar = data && go && <>
+    <ToolBar comparingDates={tool==='twin3d'&&q?.has('cv')} id={data.entry.id} dates={data.dated||!!data.spectral||data.entry.collection==='effis'||(/^\d{4}-\d\d-\d\d/.test(data.entry.start)&&Number(data.entry.start.slice(0,4))>=2016)} {...{go,tool,choose,locale}} />
+    {!tool&&<GroundReference engine={engine} locale={locale}/>}
+  </>
   const active = data && go && tool && <ActiveTool {...{data,engine,go,tool,locale,close,q}} />
   if (layout === 'phone') {
     if ((!sheet && !tool) || !data) return null

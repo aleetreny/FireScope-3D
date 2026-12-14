@@ -30,7 +30,7 @@ export function opticalSummary(sp:NonNullable<ReturnType<typeof spectralPair>>,l
   const t=translate(locale)
   const n=(x:number)=>x.toLocaleString(locale,{maximumFractionDigits:2})
   return n(sp.valid_pixels)+' / '+n(sp.mapped_pixels)+t(' píxeles del contorno final son comparables',' pixels in the final outline are comparable',' píxeis do perímetro final são comparáveis')+' ('+n(sp.fraction*100)+' %). '+
-    t('La foto puede cubrir todo el mapa. El cálculo exige señal válida en las dos fechas.','A photo can cover the entire map. The calculation requires valid readings on both dates.','A foto pode cobrir todo o mapa. O cálculo exige leituras válidas nas duas datas.')+
+    t('La cobertura se mide por foto. Aquí solo cuentan los píxeles con señal válida en ambas fechas.','Coverage is measured per photo. Only pixels with valid readings on both dates count here.','A cobertura é medida por foto. Aqui só contam píxeis com sinal válido nas duas datas.')+
     (sp.mask ? ' '+sp.mask+' · NIR, SWIR > 0.' : '')+
     ' '+t('Se cuentan celdas de una malla de 512 × 512 ajustada al recorte. El remuestreo no añade detalle.',
        'Counts use a 512 × 512 grid fitted to the crop. Resampling adds no detail.',

@@ -4,6 +4,57 @@ import { strict as assert } from 'node:assert'
 import { launch, session, site, link, out } from './mirror.mjs'
 const browser = await launch()
 try {
+  // Check the real hit target at the position seen before the photographs
+  // arrive. Looking up the button again after the tiles load hid this bug.
+  for(const width of [1440,390]){
+    const env=await session(browser,{width,tiles:true})
+    const {page,errors}=env
+    env.fault=host=>['tiles.maps.eox.at','cartografia.dgterritorio.gov.pt','www.ign.es'].includes(host)?{ms:1800}:null
+    try{
+      await page.goto(site+link('pt-010'))
+      if(width===390)await page.locator('.fa-ptabs button').filter({hasText:'Capas'}).tap()
+      const dates=page.locator('.fa-shelf [data-dates]')
+      await dates.waitFor()
+      await dates.scrollIntoViewIfNeeded()
+      const b=await dates.boundingBox()
+      assert.equal(await page.locator('.fa-ref-note').count(),0)
+      await page.locator('.fa-ref-note').waitFor()
+      const [x,y]=[b.x+b.width/2,b.y+b.height/2]
+      if(width===390)await page.touchscreen.tap(x,y)
+      else await page.mouse.click(x,y)
+      assert.equal(await page.locator('.fs-views button').last().getAttribute('aria-pressed'),'true')
+      await page.locator('.cv-pick').first().waitFor()
+      await page.locator('.fa-tool-bar .back').click()
+      await page.waitForFunction(()=>document.activeElement?.hasAttribute('data-dates'))
+      assert.deepEqual(errors,[])
+      console.log('stable first click and focus after late imagery',width)
+    }finally{await page.close()}
+  }
+  for(const width of [320,390]){
+    const {page,errors}=await session(browser,{width,tiles:true})
+    try{
+      await page.goto(site+link('gofer-2020-bobcat',undefined,'en')+'&step=29')
+      await page.getByRole('tab',{name:'Key events',exact:true}).tap()
+      const last=await page.locator('.fa-psheet .ev').last().boundingBox()
+      const shelf=await page.locator('.fa-psheet .fa-shelf-h').boundingBox()
+      assert.ok(last.y+last.height<=shelf.y,'last event must clear the tools')
+      assert.equal(await page.locator('.fa-step-choice span').first().textContent(),'Hour 29 / 433')
+      assert.ok(await page.locator('.fa-step-choice').evaluate(el=>el.scrollWidth<=el.clientWidth))
+      await page.screenshot({path:out+'/events-'+width+'.png'})
+      assert.deepEqual(errors,[])
+    }finally{await page.close()}
+  }
+  {
+    const {page,errors}=await session(browser,{width:390,tiles:true})
+    try{
+      await page.goto(site+link('effis-245115'))
+      await page.getByRole('button',{name:'Créditos del mapa'}).tap()
+      await page.locator('.fa-credits-pop .fa-active-photo').waitFor()
+      assert.match(await page.locator('.fa-credits-pop').innerText(),/jun–oct 2023.*DROTe.*[\s\S]*Mosaico inferior.*EOX/)
+      await page.screenshot({path:out+'/madeira-credits.png'})
+      assert.deepEqual(errors,[])
+    }finally{await page.close()}
+  }
   for (const [width,id] of [[390,'effis-18764'],[320,'pt-044'],[390,'gofer-2020-glass']]) {
     const {page, errors} = await session(browser,{width,tiles:true})
     page.setDefaultTimeout(10000)

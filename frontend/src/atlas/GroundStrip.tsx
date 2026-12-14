@@ -193,7 +193,7 @@ function Passes({ engine, profile, id, locale, fireOn, onFocus }: Pick<Props, 'e
       {prior && <b>{t('Antes del primer mapa', 'Before first map', 'Antes do primeiro mapa')} · </b>}
       {low > 0 && <b>{low} {t('de confianza baja', 'low confidence', 'de baixa confiança')} · </b>}
       {shared > 0 && <b>{shared} {t('compartidas', 'shared', 'partilhadas')} · </b>}
-      {t('Pico por píxel', 'Peak pixel', 'Pico por píxel')} {number(locale, current.maxMW, 2)} MW
+      {t('Pico por píxel en este minuto', 'Peak pixel this minute', 'Pico por píxel neste minuto')} {number(locale, current.maxMW, 2)} MW
     </div>
   </section>
 }

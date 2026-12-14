@@ -520,7 +520,7 @@ function MapControls({ engine, base, setBase,locale }: {locale:Locale; engine: E
   )
 }
 
-export function Credits({ phone, extra, locale = 'en' }: { phone: boolean; extra?: string[]; locale?: Locale }) {
+export function Credits({ phone, extra, locale = 'en', children }: { phone: boolean; extra?: string[]; locale?: Locale; children?: React.ReactNode }) {
   const t = translate(locale)
   const [open, setOpen] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
@@ -565,7 +565,7 @@ export function Credits({ phone, extra, locale = 'en' }: { phone: boolean; extra
       <button aria-expanded={open} onClick={() => setOpen(!open)} aria-label={t('Créditos del mapa', 'Map credits', 'Créditos do mapa')}>
         ⓘ
       </button>
-      {open && <div className="fa-credits-pop">{text}</div>}
+      {open && <div className="fa-credits-pop">{children}{text}</div>}
       {ortho === 'on' && !open && (
         <a className="fa-pnoa-phone" href={PNOA_LINK} target="_blank" rel="noreferrer">
           Ortofoto PNOA © IGN · CC BY 4.0
