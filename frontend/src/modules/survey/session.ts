@@ -3,14 +3,15 @@
 import {canonical, modes, validDrawing, type Drawing} from './measurements.ts'
 import {local} from './geometry.ts'
 
-const active=new Map<string,Drawing>()
-const byMode=new Map<string,Drawing>()
-function remember(slot:Map<string,Drawing>, key:string, next:Drawing) {
+export type Draft = Drawing & {name?:string}
+const active=new Map<string,Draft>()
+const byMode=new Map<string,Draft>()
+function remember(slot:Map<string,Draft>, key:string, next:Draft) {
   slot.delete(key)
   if(slot.size>=64)slot.delete(slot.keys().next().value!)
   slot.set(key,next)
 }
-export function setDraft(key:string, next:Drawing){
+export function setDraft(key:string, next:Draft){
   remember(active,key,next)
   remember(byMode,key+'/'+next.mode,next)
 }

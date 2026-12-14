@@ -2471,7 +2471,7 @@ function EvidenceTab({ data, engine }: { data: Data; engine: Engine }) {
   return (
     <>
       {(an?.image || an?.after) && (
-        <Section title={t('Imágenes de satélite', 'Satellite scenes', 'Imagens de satélite')} sub="(Sentinel-2 L2A)" badge="EXTERNAL">
+        <Section title={t('Imágenes de satélite', 'Satellite scenes', 'Imagens de satélite')} badge="EXTERNAL">
           {scene(an?.image?.relation === 'reference' ? t('Imagen de referencia', 'Reference scene', 'Imagem de referência') : t('Antes del incendio', 'Before the fire', 'Antes do incêndio'), an?.image, 'surface.jpg', 'surface')}
           {scene(t('Después del incendio', 'After the fire', 'Depois do incêndio'), an?.after, 'after.jpg', 'after')}
         </Section>
