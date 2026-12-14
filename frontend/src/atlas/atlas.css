@@ -156,10 +156,6 @@
 .fa-tl .tl-ctrl > button:not(.on):hover { background: var(--panel-2); }
 .fa-speed { position: relative; }
 .fa-speed .speed { height: 24px; }
-.fa-speed-menu { top: auto; bottom: 30px; left: 0; min-width: 210px; }
-.fa-speed-menu button { align-items: baseline; gap: 10px; }
-.fa-speed-menu button small { color: var(--muted); font-size: 11px; }
-.fa-speed-menu button[aria-checked='true'] { background: var(--red-soft); color: #973419; font-weight: 600; }
 .fa-tl .track { outline: none; }
 .fa-tl .track:focus-visible .handle { box-shadow: 0 0 0 1px #2f2b27, 0 0 0 5px rgba(210, 64, 42, .25); }
 .fa-tl .track .handle { z-index: 2; transition: none; }

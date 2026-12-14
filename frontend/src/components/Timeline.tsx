@@ -1,4 +1,4 @@
-import { L, tr } from './replayText';
+import { L, LANG, tr } from './replayText';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { useStore, qt } from '../state/store';
@@ -6,7 +6,8 @@ import { profileRef, selectEvent } from '../scene/SceneView';
 import { fmtClock, fmtDay, fmtDayClock, fmtNow, fmtWhen, isMultiDay } from '../lib/format';
 import { speedLabel, speedsFor, timeSteps } from '../lib/incident';
 import { follow, getWin, nights, panBy, resetWin, zoomAround } from '../lib/timewin';
-import { downloadCsv, useDismiss } from '../lib/ui';
+import { SpeedMenu } from './SpeedMenu';
+import { downloadCsv } from '../lib/ui';
 import type { AnalysisEvent, EventType } from '../api/types';
 import { Icon } from './Icon';
 import { MiniChart, type Pt } from './MiniChart';
@@ -83,10 +84,6 @@ export function TimelineBar({ compact = false }: { compact?: boolean }) {
   const SPEEDS = speedsFor(incident), [stepS, stepL] = timeSteps(incident), regional = incident?.scale === 'regional';
   const track = useRef<HTMLDivElement>(null);
   const [drag, setDrag] = useState<'time' | 'before' | null>(null);
-  const [speedOpen, setSpeedOpen] = useState(false);
-  const [speedAt, setSpeedAt] = useState({ left: 0, bottom: 0 });
-  const speedRef = useRef<HTMLDivElement>(null);
-  useDismiss(speedOpen, () => setSpeedOpen(false), speedRef);
   const span = w1 - w0 || 1;
   const pct = (t: number) => ((t - w0) / span) * 100;
   const atX = (clientX: number) => { const r = track.current!.getBoundingClientRect(); return w0 + Math.min(1, Math.max(0, (clientX - r.left) / r.width)) * span; };
@@ -176,10 +173,8 @@ export function TimelineBar({ compact = false }: { compact?: boolean }) {
               <button onClick={() => set({ playing: false })} className={!playing ? 'on' : ''} title={L('Pause (Space)', 'Pausar (espacio)', 'Pausar (espaço)')} aria-label={L('Pause', 'Pausar', 'Pausar')}><Icon name="pause" size={12} /></button>
               <button onClick={() => stepEvent(-1)} title={L('Previous event ([)', 'Evento anterior ([)', 'Evento anterior ([)')} aria-label={L('Previous event', 'Evento anterior', 'Evento anterior')} disabled={!events.some((e) => Date.parse(e.timestamp) < time - 1000)}><Icon name="prev" size={12} /></button>
               <button onClick={() => stepEvent(1)} title={L('Next event (])', 'Evento siguiente (])', 'Evento seguinte (])')} aria-label={L('Next event', 'Evento siguiente', 'Evento seguinte')} disabled={!events.some((e) => Date.parse(e.timestamp) > time + 1000)}><Icon name="step" size={12} /></button>
-              <div style={{ position: 'relative' }} ref={speedRef}>
-                <button className="speed" onClick={(e) => { const r = e.currentTarget.getBoundingClientRect(); setSpeedAt({ left: r.left, bottom: innerHeight - r.top + 4 }); setSpeedOpen(!speedOpen); }} aria-haspopup="menu" aria-expanded={speedOpen} title={L('Playback speed', 'Velocidad de reproducción', 'Velocidade de reprodução')}>{speedLabel(speed)} <Icon name="chev" size={10} /></button>
-                {speedOpen && <div className="menu-pop fixed" role="menu" style={{ ...speedAt, top: 'auto', minWidth: 70 }}>{SPEEDS.map((s) => <button key={s} role="menuitemradio" aria-checked={s === speed} onClick={() => { set({ speed: s }); setSpeedOpen(false); }}>{speedLabel(s)}</button>)}</div>}
-              </div>
+              <SpeedMenu locale={LANG} value={speed} label={speedLabel} options={SPEEDS}
+                seconds={s => (t1 - t0) / 1000 / s} onChange={speed => set({ speed })} />
               {compact && zoomed && <button className="tl-fit" onClick={resetWin} title={regional ? L('Show the whole fire', 'Ver el incendio completo', 'Ver o incêndio completo') : L('Show the whole recording', 'Ver toda la grabación', 'Ver toda a gravação')} aria-label={L('Show the whole timeline', 'Ver todo el periodo', 'Ver todo o período')}><Icon name="full" size={12} /></button>}
             </div>
             <div className="track" ref={track} role="slider" tabIndex={0} aria-label={L('Timeline position', 'Instante de la reproducción', 'Instante da reprodução')} aria-valuemin={0} aria-valuemax={Math.round((t1 - t0) / 1000)} aria-valuenow={Math.round((time - t0) / 1000)} aria-valuetext={`${fmtNow(time)} UTC`}

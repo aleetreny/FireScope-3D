@@ -12,7 +12,8 @@ import { create } from 'zustand'
 import { Icon } from '../components/Icon'
 import { type Pt } from '../components/MiniChart'
 import { currentLayout, useLayout } from '../lib/layout'
-import { downloadCsv, useDismiss } from '../lib/ui'
+import { SpeedMenu } from '../components/SpeedMenu'
+import { downloadCsv } from '../lib/ui'
 import { Credits, type Go } from './Atlas'
 import { nearDateLineGap } from './map/mosaic'
 import { isoInstant, parseInstant } from '../modules/twoClocks/clock'
@@ -196,7 +197,7 @@ const setLayer = (key: LayerKey, p: Partial<Layer>) => {
 const speedLabel = (s: number) => (s === 0 ? 'Map by map' : s < 1 / 60 ? Math.round(s * 3600) + '×' : s < 1 ? Math.round(s * 60) + ' min/s' : s + ' h/s')
 const SPEEDS = [0.25, 0.5, 1, 2, 3, 6, 12, 24, 48, 96]
 const shortSpeeds = [1, 4, 8, 16, 32, 48, 60, 120].map(s => s / 3600)
-const playTime = (sec: number) => (sec < 90 ? Math.round(sec) + ' s' : Math.round(sec / 60) + ' min')
+
 const rampCss = 'linear-gradient(90deg,' + RAMP.map(([p, c]) => c + ' ' + p * 100 + '%').join(',') + ')'
 
 // weather rows: indices of the ERA5 fields
@@ -492,8 +493,8 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
         seek(c, false)
       } else {
         wait += dt
-        if (wait > 1150) {
-          wait = 0
+        if (wait >= 1000) {
+          wait -= 1000
           const times = activeTimes(s.data, s.delivery)
           if (s.k >= times.length - 1) {
             seek(s.data.end)
@@ -1299,9 +1300,6 @@ function Timeline({ data, compact, locale }: { data: Data; compact?: boolean; lo
   const speed = useCase((s) => s.speed)
   const delivery = useCase((s) => s.delivery)
   const track = useRef<HTMLDivElement>(null)
-  const [menu, setMenu] = useState(false)
-  const menuRef = useRef<HTMLDivElement>(null)
-  useDismiss(menu, () => setMenu(false), menuRef)
   const times = activeTimes(data, delivery)
   const span = Math.max(1, data.end - data.start)
   const x = (t: number) => ((t - data.start) / span) * 100
@@ -1397,29 +1395,8 @@ function Timeline({ data, compact, locale }: { data: Data; compact?: boolean; lo
           <button onClick={() => stepBy(1)} aria-label={next} title={next+' (→)'}>
             <Icon name="step" size={11} />
           </button>
-          <div className="fa-speed" ref={menuRef}>
-            <button className="speed" aria-haspopup="menu" aria-expanded={menu} onClick={() => setMenu(!menu)}>
-              {speed===0?tr('Mapa a mapa','Map by map','Mapa a mapa'):speedLabel(speed)} <Icon name="chev" size={10} />
-            </button>
-            {menu && (
-              <div className="menu-pop fa-speed-menu" role="menu">
-                {[0, ...(shortSeries(data) ? shortSpeeds : SPEEDS)].map((s) => (
-                  <button
-                    key={s}
-                    role="menuitemradio"
-                    aria-checked={s === speed}
-                    onClick={() => {
-                      set({ speed: s })
-                      setMenu(false)
-                    }}
-                  >
-                    {s===0?tr('Mapa a mapa','Map by map','Mapa a mapa'):speedLabel(s)}
-                    <small>{s === 0 ? tr('un mapa por segundo','one map a second','um mapa por segundo') : tr('duración total ','whole record in ','duração total ') + playTime(span / H / s)}</small>
-                  </button>
-                ))}
-              </div>
-            )}
-          </div>
+          <SpeedMenu locale={locale} value={speed} label={speedLabel} options={[0, ...(shortSeries(data) ? shortSpeeds : SPEEDS)]}
+            seconds={s => span / H / s} onChange={speed => set({ speed })} />
         </div>
         <div className="track" ref={track} onPointerDown={drag} role="slider" aria-label={tr('Tiempo de reproducción','Replay time','Tempo de reprodução')} aria-valuemin={data.start} aria-valuemax={data.end} aria-valuenow={clock} aria-valuetext={when2(data,clock,locale) + utc(data)} tabIndex={0}
           onKeyDown={(e) => {

@@ -414,6 +414,15 @@ button.tb-incident:disabled { cursor: default; }
 @container (max-width: 560px) { .feed-bar .replay { display: none; } }
 .lbl-event.flip { flex-direction: row-reverse; transform: translate(calc(-100% + 7px), -7px); }
 .menu-pop.fixed { position: fixed; z-index: 70; }   /* escapes the clipped top bar / timeline */
+.fa-speed-menu { width: min(268px, 100vw - 16px); min-width: 0; overflow-y: auto; overscroll-behavior: contain; background: var(--card); border-color: var(--ink-2); }
+.fa-speed-menu > div, .fa-speed-menu button { display: flex; align-items: baseline; justify-content: space-between; gap: 6px; padding: 7px 8px; }
+.fa-speed-menu > div { font-size: 11px; color: var(--ink-2); border-bottom: 1px solid var(--line); }
+.fa-speed-menu button { font-variant-numeric: tabular-nums; min-height: 30px; }
+.fa-speed-menu button small { color: var(--ink-2); font-size: 12px; }
+.fa-speed-menu button[aria-checked='true'] { background: var(--red-soft); color: #973419; font-weight: 600; }
+.fa-speed-menu button:focus-visible { outline-offset: -2px; }
+@media (pointer: coarse) { .fa-speed-menu button { min-height: 40px; } }
+
 /* Layers tab: everything down to Weather fits without scrolling */
 .right > .scroll.fit { gap: 8px; }
 .right > .scroll.fit .section { padding: 8px 12px 10px; }
