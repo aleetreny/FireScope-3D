@@ -348,7 +348,7 @@ export default function File({dossier:raw,dossierState,entry,locale,go,steps,see
       'Abre un apartado para ver sus datos. Cada uno indica su fuente y si es publicado, calculado o estimado.',
       'Abra uma secção para ver os dados. Cada um indica a fonte e se é publicado, calculado ou estimado.')}</small>
     <div className="fd-exports">
-      <span>{t('Download','Descargar','Descarregar')}</span>
+      <span>{t('Case file','Expediente','Dossiê')}</span>
       <button onClick={()=>save(d)}>JSON ↓</button><button onClick={()=>csv(d)}>CSV ↓</button>
       <button onClick={()=>toggle(!showAll)}>{showAll?t('Collapse all','Cerrar todo','Fechar tudo'):t('Expand all','Abrir todo','Abrir tudo')}</button>
     </div>

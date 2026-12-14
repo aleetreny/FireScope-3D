@@ -16,7 +16,7 @@ import { type Pt } from '../components/MiniChart'
 import { currentLayout, useLayout } from '../lib/layout'
 import { SpeedMenu } from '../components/SpeedMenu'
 import { downloadCsv } from '../lib/ui'
-import { Credits, type Go } from './Atlas'
+import { Credits, parseAt, type Go } from './Atlas'
 import { nearDateLineGap } from './map/mosaic'
 import { isoInstant, parseInstant } from '../modules/twoClocks/clock'
 import { loadGeometry, assemble, thermalPoints, peakPower, activeTimes, onAxis, stepAt, type Data } from './caseData'
@@ -282,6 +282,13 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
           engine.startView()
           return
         }
+        const shared=parseAt(initial,'caseAt')
+        if(shared && Math.abs(shared.center[0])<=180 && Math.abs(shared.center[1])<=85.05113 &&
+          shared.zoom<=engine.map.getMaxZoom() && shared.pitch<=engine.map.getMaxPitch()){
+          engine.startView()
+          engine.map.stop().jumpTo(shared)
+          return
+        }
         engine.flyToBox(b, { focus: true, pitch: small ? 52 : 60, bearing: -12, maxZoom, duration: animate ? 450 : 0, extra: small ? 90 : 36 })
       }
       const detail = entry.collection === 'europe'
@@ -406,17 +413,21 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
   // If the satellite mosaic fails, use a dated study image while no sharper orthophoto
   // is available. A manual change of the scene always takes precedence.
   const regional = useRegionalOrtho()
+  const canShowReference=!data?.dated || Date.parse(data.analysis?.image?.date ?? "")<=clock
   const autoScene = useRef<{entry:Entry; selected?: Layer; touched?:boolean} | undefined>(undefined)
   useEffect(()=>{
-    if(!data || !images.surface || data.scene || !noMosaic) return
+    if(!data || !images.surface || data.scene) return
+    // Recovery also needs to run this effect, otherwise a temporary scene
+    // becomes a permanent user selection after EOX comes back.
+    if(!noMosaic && !autoScene.current?.selected) return
     if(autoScene.current?.entry!==data.entry) autoScene.current={entry:data.entry}
     const state=autoScene.current
     const update=()=>{
-      const {layers}=useCase.getState()
+      const {layers,observation,photo}=useCase.getState()
       if(state.selected && state.selected!==layers.surface) state.touched=true
-      if(state.touched || layers.after.on) return
+      if(state.touched || layers.after.on || observation || photo) return
       const sharp=engine.map.getZoom()>=10.5 && (regional.status==='ok' || (engine.orthoTiles.ok>0 && inSpain(data.entry.lon,data.entry.lat)))
-      const want=!sharp && base==='satellite'
+      const want=!!noMosaic && canShowReference && !sharp && base==='satellite' && layers.sat.on
       if(!state.selected && layers.surface.on) { state.touched=true; return }
       if(want!==layers.surface.on){
         setLayer('surface',{on:want})
@@ -426,7 +437,7 @@ function Controller({ engine, terrainReady, row, q, go, base, setBase, back, noM
     update()
     engine.map.on('moveend',update)
     return ()=>{engine.map.off('moveend',update)}
-  },[data,images.surface,engine,noMosaic,base,regional.status])
+  },[data,images.surface,engine,noMosaic,canShowReference,base,regional.status])
 
   // the map follows the clock
   const lastK = useRef(-2)
@@ -1941,7 +1952,7 @@ function LayersTab({ data, locale, bar }: { data: Data; locale: Locale; bar: Rea
         )}
         {(data.hotspots.length > 0 || data.profile?.firms?.length || research) ? <LayerRow id="fire" label={t('Detecciones satelitales','Satellite detections','Deteções por satélite')}  swatch="radial-gradient(circle,#fff3b0 0 20%,#ffb02e 35%,#e0461c 60%,#2a1a12 62%)" slider={false} available={!!(data.hotspots.length || data.profile?.firms?.length)} note={data.dated ? t('Cada punto aparece cuando pasa el satélite de NASA FIRMS.','NASA FIRMS points appear at the satellite pass time.','Os pontos do NASA FIRMS aparecem à passagem do satélite.') : t('El calor dentro del perímetro puede tener otro origen.','Heat inside the outline may have other sources.','O calor dentro do perímetro pode ter outra origem.')} /> : null}
         {research && <LayerRow id="land" label={t('Cobertura del suelo 2021','Land cover 2021','Ocupação do solo 2021')}  swatch="conic-gradient(#006400 0 30%,#ffbb22 0 55%,#ffff4c 0 75%,#f096ff 0)" available={!!images.land} />}
-        {research && <LayerRow id="dnbr" label={t('Cambio dNBR','dNBR change','Variação dNBR')}  swatch={'linear-gradient(90deg,' + DNBR.map((d) => d[1]).join(',') + ')'} available={!!images.dnbr} note={t('El dNBR compara dos imágenes Sentinel-2. El amarillo indica un cambio pequeño y el morado uno mayor. El color por sí solo no mide el daño.', 'dNBR compares two Sentinel-2 images. Yellow shows a small change and purple a larger one. Colour alone cannot establish burn severity.', 'O dNBR compara duas imagens Sentinel-2. O amarelo indica uma pequena alteração e o roxo uma maior. A cor por si só não mede os danos.')} />}
+        {research && <LayerRow id="dnbr" label={t('Cambio dNBR','dNBR change','Variação dNBR')}  swatch={'linear-gradient(90deg,' + DNBR.map((d) => d[1]).join(',') + ')'} available={!!images.dnbr} note={(data.spectral?.source ? data.spectral.source+' · ' : '')+t('El dNBR compara dos imágenes. El amarillo indica un cambio pequeño y el morado uno mayor. El color por sí solo no mide el daño.', 'dNBR compares two images. Yellow shows a small change and purple a larger one. Colour alone cannot establish burn severity.', 'O dNBR compara duas imagens. O amarelo indica uma pequena alteração e o roxo uma maior. A cor por si só não mede os danos.')} />}
         {data.undated && <LayerRow id="undated" label={t('Sin fecha','Unknown timing','Sem data') + ' · ' + haShort(data.undated.ha,locale)} swatch="#62cce4" slider={false} />}
         {data.undatedCells && (
           <LayerRow
@@ -1971,7 +1982,7 @@ function LayersTab({ data, locale, bar }: { data: Data; locale: Locale; bar: Rea
             label={(scene?.relation === 'reference' && !data.scene?.before ? t('Referencia','Reference','Referência') : t('Antes','Before','Antes')) + imageDate(data.scene?.before?.time,scene?.date)}
             swatch="linear-gradient(135deg,#55613f,#9a906c 60%,#46503a)"
             available={!!images.surface}
-            note={images.surface ? t('Imagen Sentinel-2 sobre el relieve','Sentinel-2 image on the terrain','Imagem Sentinel-2 sobre o relevo') : t('Sin imagen con fecha','No dated image published','Sem imagem datada')}
+            note={images.surface ? ((scene?.source ?? (data.scene?.before?'Sentinel-2':''))+' · '+t('Imagen sobre el relieve','Image on the terrain','Imagem sobre o relevo')) : t('Sin imagen con fecha','No dated image published','Sem imagem datada')}
           />
         )}
         {(research || !!data.scene?.after) && (

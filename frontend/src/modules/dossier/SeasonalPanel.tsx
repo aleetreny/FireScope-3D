@@ -167,7 +167,7 @@ export function SeasonalPanel({state,locale:l,id}:{state:State;locale:Locale;id:
       'Estimativa regional no ponto da ficha, não uma medição no local. As datas da ficha podem divergir do início e do fim reais do incêndio.')}</small>
     <div className="fd-period">
       <a {...methodsLink('seasonal-weather')} target="_blank" rel="noreferrer">{t('Método y fuentes','Method and sources','Método e fontes')} ↗</a>
-      <button onClick={daily}>{t('Serie diaria','Daily series','Série diária')} CSV ↓</button>
+      <button onClick={daily}>{t('Clima diario','Daily weather','Clima diário')} CSV ↓</button>
     </div>
   </section>
 }

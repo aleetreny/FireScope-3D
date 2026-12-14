@@ -49,8 +49,8 @@ function migrate(raw: URLSearchParams) {
   for (const k of ['cell', 'bin', 'with', 'sort', 'against'].filter((k) => k !== 'against' || !q.has('case'))) q.delete(k)
   return { q, hint }
 }
-function parseAt(q: URLSearchParams) {
-  const values = q.get('at')?.split(',')
+export function parseAt(q: URLSearchParams,key='at') {
+  const values = q.get(key)?.split(',')
   if (!values || values.length < 3 || values.length > 5 || values.some(v => !v.trim())) return
   const [lon, lat, zoom, bearing = 0, pitch = 0] = values.map(Number)
   if (![lon,lat,zoom,bearing,pitch].every(Number.isFinite) || Math.abs(lat) > 90 || zoom < 0 || pitch < 0 || pitch > 90) return
@@ -105,7 +105,7 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
       for (const key of ['aoi','axis','cutoff']) next.delete(key)
     }
     if ('case' in changes && changes.case !== next.get('case')) {
-      for (const key of ['time','t','step','tool','tab','fx','render','clock','against','reference','contrast','aoi','cutoff','axis','climate']) next.delete(key)
+      for (const key of ['caseAt','time','t','step','tool','tab','fx','render','clock','against','reference','contrast','aoi','cutoff','axis','climate']) next.delete(key)
     }
     for (const [key, value] of Object.entries(changes)) {
       if (value == null || value === '') next.delete(key)
@@ -334,6 +334,14 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
   useEffect(()=>()=>clearTimeout(receipt.current),[])
   const share = async () => {
     clearTimeout(receipt.current)
+    // Only an explicit share in the map viewer records its camera. Keep the
+    // globe's "at" for Atlas Back. Never include a private drawing or note.
+    if (engine && selected?.entry && !unlocated && !separateClock && !q.has('tool')) {
+      const map=engine.map
+      const c=map.getCenter().wrap()
+      go({caseAt:[c.lng.toFixed(6),c.lat.toFixed(6),map.getZoom().toFixed(3),
+        map.getBearing().toFixed(2),map.getPitch().toFixed(2)].join(',')},true)
+    }
     try {
       await navigator.clipboard.writeText(location.href)
       copy(t('Enlace copiado','Link copied','Ligação copiada'))

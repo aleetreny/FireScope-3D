@@ -67,7 +67,10 @@ try {
     if (mobile) await target(page, '.fa-details,.fa-ptabs button:nth-child(3)').tap()
     const panel = target(page, '.fa-psheet,.fa-right')
     await panel.locator('.ev-summary').waitFor()
-    await panel.getByText(sample, { exact: false }).first().waitFor()
+    // The collapsed basemap note can also mention terrain ("relieve").
+    // Require the visible layer itself, not the hidden explanatory paragraph.
+    const scope = sample === 'Relieve' ? panel.locator('label.layer') : panel
+    await scope.getByText(sample, { exact: false }).first().waitFor()
     const summary = panel.locator('.ev-summary')
     assert.equal(await summary.getAttribute('lang'), lang)
     assert.ok(
