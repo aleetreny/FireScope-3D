@@ -153,7 +153,7 @@ def screen():
         "calendar",
         "thermal",
     )
-    for check in ("ortho-verify", "product-terrain", "product-survey", "product-workspace"):
+    for check in ("ortho-verify", "product-terrain", "product-survey", "product-workspace", "product-reading"):
         destination = out / check
         destination.mkdir(exist_ok=True)
         qa(check, QA_OUT=str(destination), SURVEY_LIVE="0", LIVE="0")

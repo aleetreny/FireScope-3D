@@ -75,9 +75,9 @@ export function localeFrom(q?: URLSearchParams): Locale {
   return lang === 'pt' || lang === 'es' ? lang : 'en'
 }
 
-type Nav = Pick<CaseToolsProps, 'go' | 'locale'> & { id: string; tool?: ToolId; choose: (tool?: ToolId) => void }
+type Nav = Pick<CaseToolsProps, 'go' | 'locale'> & { id: string; tool?: ToolId; dates?:boolean; choose: (tool?: ToolId, dates?:boolean) => void }
 
-export function ToolBar({ id, tool, locale, go, choose }: Nav) {
+export function ToolBar({ id, tool, locale, go, choose, dates }: Nav) {
   const tools = recordTools(id)
   const idx = locale === 'es' ? 1 : locale === 'pt' ? 2 : 0
   const copy = dictionary[locale]
@@ -96,12 +96,16 @@ export function ToolBar({ id, tool, locale, go, choose }: Nav) {
         </span>
         {language}
         <div className="fa-shelf ruled-list" role="group" aria-label={copy[0]}>
-          {tools.map((id) => (
+          {tools.flatMap((id) => [
             <button key={id} data-id={id} type="button" title={labels[id][idx]} aria-label={labels[id][idx]} onClick={() => choose(id)}>
               <span>{labels[id][idx]}</span>
               <small aria-hidden="true" data-note={subject[id][idx]} />
-            </button>
-          ))}
+            </button>,
+            id==='twin3d'&&dates&&<button key="dates" data-dates type="button" onClick={()=>choose(id,true)}>
+              <span>{['Compare dates','Comparar fechas','Comparar datas'][idx]}</span>
+              <small aria-hidden="true" data-note={['Same place','Mismo lugar','Mesmo lugar'][idx]} />
+            </button>,
+          ])}
         </div>
       </div>
     )

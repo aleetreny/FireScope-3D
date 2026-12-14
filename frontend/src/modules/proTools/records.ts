@@ -1,7 +1,8 @@
 import type { CaseToolsProps } from '../../contracts/atlasV2'
 import type { Point } from '../../atlas/data'
 import { isoInstant,parseInstant } from '../twoClocks/clock.ts'
-import { known } from '../survey/support.ts'
+import { spectralPair } from '../../atlas/spectralPair.ts'
+import { completeSequence, known } from '../survey/support.ts'
 import { polygons } from '../../atlas/map/geo.ts'
 
 export type Note = { id: string; body: string; point: Point; at: string | null; created: string }
@@ -107,6 +108,8 @@ export function snapshot(p: CaseToolsProps, notes: Note[], file?: Imported) {
   const { entry, steps, step, clockMs } = p
   const credit = [entry.credit, entry.license, entry.url].filter(Boolean).join(' · ') || null
   const asOf = fieldTime(p)
+  const pair = completeSequence(p) ? spectralPair(p.spectral) : undefined
+  const clock = p.clockBasis ?? 'capture'
   const rows = known(p).flatMap((i) => {
     const s = steps[i]
     if (steps.length > 1 && !(parseInstant(s.time) <= clockMs)) return []
@@ -117,6 +120,8 @@ export function snapshot(p: CaseToolsProps, notes: Note[], file?: Imported) {
         case_id: entry.id,
         step: i + 1,
         time_utc: entry.collection === 'world' && entry.chronicle && !s.rings.length ? s.time.slice(0, 10) : s.time || null,
+        delivered_utc: s.delivered ?? null,
+        clock_basis: clock,
         as_of_utc: asOf,
         coverage_fraction: s.seen ?? null,
         area_ha: s.ha,
@@ -126,6 +131,9 @@ export function snapshot(p: CaseToolsProps, notes: Note[], file?: Imported) {
         mean_slope_deg: analysis?.meanSlopeDeg ?? null,
         wind_kmh: analysis?.windKmh ?? null,
         credit,
+        // The optical pair is a final-outline statistic, never a time series.
+        ...(pair ? Object.fromEntries(Object.entries(pair).map(([key,v]) =>
+          ['pair_'+key,i===step?v:null])) : {}),
       },
     ]
   })
@@ -155,9 +163,11 @@ export function snapshot(p: CaseToolsProps, notes: Note[], file?: Imported) {
   }
   add({ type: 'Point', coordinates: [entry.lon, entry.lat] }, 'reference', null, null, entry.source, entry.name)
   const current = steps[step]
-  if (current?.rings.length && rows[rows.length - 1]?.step === step + 1) {
+  if (current && rows[rows.length - 1]?.step === step + 1) {
+    const native = current.rings.length > 0
+    const outline = native ? current.rings : p.readOutline?.(step)
     for (const [kind, rings] of [
-      ['outline', current.rings],
+      ['outline', outline],
       ['unobserved', current.missing],
     ] as const) {
       if (!rings?.length) continue
@@ -169,12 +179,12 @@ export function snapshot(p: CaseToolsProps, notes: Note[], file?: Imported) {
           current.time || null,
           kind === 'outline' ? current.ha : null,
           current.source ?? entry.source,
-          current.quality ?? null,
+          native ? current.quality ?? null : 'Approximate contour derived from dated cells',
         )
     }
   }
   for (const n of notes) add({ type: 'Point', coordinates: n.point }, 'note', fieldTime(p, n.at), null, 'local', n.body)
   for (const g of file?.areas ?? []) add(g, 'import', null, null, 'local', file!.name)
-  return { features, rows, asOf, locale: p.locale, title: entry.name, id: entry.id, credit, source: entry.source }
+  return { features, rows, asOf, clock, pair, locale: p.locale, title: entry.name, id: entry.id, credit, source: entry.source }
 }
 export type Snapshot = ReturnType<typeof snapshot>

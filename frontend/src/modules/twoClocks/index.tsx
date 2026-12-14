@@ -13,11 +13,11 @@ const fmt = (s: string) =>
     .replace('T', ' ')
 const iso = (t: number) => new Date(t).toISOString()
 
-type ClockProps = Pick<CaseToolsProps,'engine'|'go'|'assetUrl'|'locale'> & Partial<Pick<CaseToolsProps,'entry'|'clockMs'>>
+type ClockProps = Pick<CaseToolsProps,'engine'|'go'|'assetUrl'|'locale'> & Partial<Pick<CaseToolsProps,'entry'|'clockMs'|'steps'>>
 export default function TwoClocks(props: ClockProps) {
   return <Viewer key={props.entry?.id} {...props} />
 }
-function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: ClockProps) {
+function Viewer({ entry, steps, locale, engine, clockMs, assetUrl, go: navigate }: ClockProps) {
   const t = (es: string, en: string, pt: string) => ({ es, en, pt })[locale]
   const [areas, setAreas] = useState<Area[]>([])
   const [retry, setRetry] = useState(0)
@@ -93,6 +93,7 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Cloc
     if (!selected && !entry && navigate) navigate({aoi:undefined,axis:undefined,cutoff:undefined},true)
     else if (area && navigate) navigate({aoi:area.id,axis:mode,cutoff:manual==null?undefined:isoInstant(manual)},true)
   },[area,mode,manual,navigate,entry,selected])
+  const regional = current && steps?.find(s=>s.source===current.product)
   const delta = !!prior && !!current?.changes
   const imageUrl = current ? assetUrl(path + current.raster) : ''
   const activeFocus = delta || focus === 1 || focus === 2 ? focus : null
@@ -333,6 +334,13 @@ function Viewer({ entry, locale, engine, clockMs, assetUrl, go: navigate }: Cloc
               {cells ? t('Ver en ha', 'Show ha', 'Ver em ha') : t('Ver en celdas', 'Show cells', 'Ver em células')}
             </button>
           </div>
+          {regional && steps && steps.length>1 && <p className="tc-scope">
+            {t('Aquí se cuenta toda la zona de Copernicus en celdas de 120 m. La cronología recorta otra ventana con varios incendios. Para esta misma entrega registra ',
+              'This total covers the Copernicus area at 120 m. The timeline uses a different window containing several fires. Its figure for this delivery is ',
+              'Aqui conta-se toda a zona Copernicus em células de 120 m. A cronologia recorta uma janela diferente com vários incêndios. Nesta entrega regista ')}
+            <b>{regional.ha.toLocaleString(locale,{maximumFractionDigits:2})} ha</b>.
+            {' '}{t('Los archivos no incluyen necesariamente las mismas versiones.','The archives may include different versions.','Os arquivos podem incluir versões diferentes.')}
+          </p>}
           {delta ? (
             <p>
               {t('Comparado con el mapa entregado el', 'Compared with the map delivered', 'Comparado com o mapa entregue em')}{' '}

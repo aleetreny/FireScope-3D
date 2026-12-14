@@ -75,7 +75,8 @@ try {
         (e) => !!(e.compareDocumentPosition(document.querySelector('.fa-shelf')) & Node.DOCUMENT_POSITION_FOLLOWING),
       ),
     )
-    assert.equal(await panel.locator('.fa-shelf button').count(), id === 'ourense' ? 6 : 5)
+    assert.equal(await panel.locator('.fa-shelf button[data-id]').count(), id === 'ourense' ? 6 : 5)
+    assert.equal(await panel.locator('.fa-shelf [data-dates]').count(), /^(1999_|pt-icnf-)/.test(id) ? 0 : 1, id)
     assert.equal(await page.locator('[data-id=vision],[data-id=lab],.fa-mobile-video,.fa-feature').count(), 0)
     assert.equal(await panel.locator('.fa-layer-help').count() >= 2, true)
     if (id === 'pt-icnf-ardida_2014-48357') {

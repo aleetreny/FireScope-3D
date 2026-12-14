@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CaseToolsProps } from '../../contracts/atlasV2'
 import { translate, utc } from '../../i18n/field'
+import {spectralPair,opticalSummary} from '../../atlas/spectralPair'
+import {completeSequence} from '../survey/support'
 import { csv, download, useGrid } from '../twin3d/shared'
 import { fieldTime, snapshot, type Imported, type Note } from './records'
 import notices from './licenses.txt?url'
@@ -18,6 +20,7 @@ const formats = {
 type Format = keyof typeof formats
 export function Exports({ p, notes, file }: { p: CaseToolsProps; notes: Note[]; file?: Imported }) {
   const grid = useGrid(p)
+  const pair = completeSequence(p) ? spectralPair(p.spectral) : undefined
   const t = translate(p.locale)
   const [include, check] = useState(false)
   const [busy, work] = useState<Format>()
@@ -67,7 +70,7 @@ export function Exports({ p, notes, file }: { p: CaseToolsProps; notes: Note[]; 
         <small>{utc(fieldTime(p) ?? '')}</small>
       </h3>
       <p>
-        {p.steps[p.step]?.rings.length
+        {!p.steps[p.step]?.rings.length && p.step>=0 && p.readOutline ? t('Referencia y contorno aproximado de las celdas fechadas','Reference and approximate outline from dated cells','Referência e perímetro aproximado das células datadas') : p.steps[p.step]?.rings.length
           ? t(
               'Para programas de mapas (SIG): referencia y contorno del momento actual',
               'For mapping software (GIS): reference and current outline',
@@ -102,6 +105,14 @@ export function Exports({ p, notes, file }: { p: CaseToolsProps; notes: Note[]; 
         {button('pdf', t('Informe PDF', 'PDF report', 'Relatório PDF'))}
         {button('csv', 'CSV', p.step >= 0)}
       </div>
+      {pair&&<details>
+        <summary>{t('Comparación incluida en el informe y la última fila CSV','Image comparison in the report and last CSV row','Comparação no relatório e na última linha CSV')}</summary>
+        <p>{pair.source} · {pair.before} / {pair.after}</p>
+        <p>{opticalSummary(pair,p.locale)}</p>
+        <button onClick={()=>download(name+'-pair.csv',csv([Object.keys(pair),Object.values(pair)]),formats.csv)}>
+          {t('Descargar la comparación','Download comparison','Descarregar comparação')} · CSV
+        </button>
+      </details>}
       <p>
         {t('Relieve (altitud en metros)', 'Terrain (elevation in metres)', 'Relevo (altitude em metros)')} ·{' '}
         {grid
