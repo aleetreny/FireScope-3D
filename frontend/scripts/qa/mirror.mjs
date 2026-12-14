@@ -146,6 +146,7 @@ export async function session(
           'www.ign.es',
           'data.geopf.fr',
           'cartografia.dgterritorio.gov.pt',
+          'irig-sig.madeira.gov.pt',
           'basemap.nationalmap.gov',
         ].includes(hostname)
       )

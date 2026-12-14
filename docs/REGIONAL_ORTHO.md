@@ -15,6 +15,7 @@ panel and the credit both say so. The dated images of the fire (before/after sce
 
 | Region | Provider and product | Endpoint | GSD | Period | Max zoom | Licence |
 |---|---|---|---|---|---|---|
+| Madeira, Porto Santo and Desertas | DROTe, Ortofotomapas 2023 | WMS `irig-sig.madeira.gov.pt`, layer `Ortos`, EPSG:3857 | 10 cm native | June–October 2023 | 19 | [HVD, service and geographic limits](COBERTURA_ORTO.md) |
 | Continental Portugal | Direção-Geral do Território, Ortos 2025 RGB | WMS 1.3.0 `cartografia.dgterritorio.gov.pt/wms/ortos2025`, layer `Ortos2025-RGB`, EPSG:3857, transparent PNG | 25 cm | 2025 | 19 | CC BY 4.0 (capabilities: `Fees: no conditions apply`, `AccessConstraints: None`) |
 | Metropolitan France and Corsica | IGN France Géoplateforme, BD ORTHO® | WMTS `data.geopf.fr/wmts`, `ORTHOIMAGERY.ORTHOPHOTOS`, matrix set `PM` | 20 cm | latest departmental coverage (2021–2025) | 19 | Licence Ouverte 2.0 (Etalab) |
 | United States | USGS The National Map, USGSImageryOnly (NAIP and HRO) | ArcGIS tiles `basemap.nationalmap.gov/.../USGSImageryOnly/MapServer/tile/{z}/{y}/{x}` | 0.3–1 m | latest NAIP cycle (service updated 2024) | 16 (z17+ answers 404) | Public domain |
