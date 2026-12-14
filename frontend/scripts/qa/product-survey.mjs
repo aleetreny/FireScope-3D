@@ -80,6 +80,7 @@ for(const width of widths)for(const [i,id] of cases.entries()){
    if(mode==='profile'||mode==='sectors'){
     await tool.locator('.fs-save button').first().click()
     await tool.getByRole('button',{name:title,exact:true}).waitFor()
+    assert.equal(await tool.locator('.fs-save input').inputValue(),title)
     await page.screenshot({path:out+'/'+id+'-'+width+'-'+mode+'.png'})
    }
    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth),false)

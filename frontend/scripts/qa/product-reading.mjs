@@ -71,6 +71,17 @@ try{
   assert.equal(await picker.inputValue(),'2')
   await page.screenshot({path:out+'/noon-'+width+'.png'})
   if(width===390 || width===1440){
+    if(width===1440){
+      for(const [id,sensor] of [['pt-018','USGS Landsat 8'],['pt-081','Copernicus Sentinel-2']]){
+        await page.goto(site+link(id)+'&tab=evidence')
+        const scenes=page.locator('.fa-scene-card')
+        await scenes.nth(1).waitFor()
+        assert.equal(await scenes.count(),2)
+        for(const row of await scenes.all())assert.ok((await row.innerText()).includes(sensor))
+        // Each row carries the original source. A fixed subtitle used to contradict Landsat.
+        assert.equal(await page.getByText('(Sentinel-2 L2A)',{exact:true}).count(),0)
+      }
+    }
     await page.goto(site+link('pt-002'))
     if(width===390)await page.locator('.fa-details, .fa-ptabs button:nth-child(3)').first().click()
     await page.locator('.fa-shelf button[data-dates]').click()

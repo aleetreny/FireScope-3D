@@ -8,20 +8,20 @@ import {download} from '../twin3d/shared'
 import { Result } from './Result'
 import Editor from './editor'
 import type {History} from './editor/core'
-import {canonical,clearSelection,selectedMeasurement,draft, instruments, modes, readSaved, recordKey, validDrawing, writeSaved, type Drawing, type Instrument, type Measurement} from './measurements'
+import {canonical,clearSelection,selectedMeasurement,draft, instruments, modes, readSaved, recordKey, validDrawing, writeSaved, type Instrument, type Measurement} from './measurements'
 import {frameAt,known} from './support'
 import {invalid} from './geometry'
 import {useOverlay} from '../twin3d/overlay'
 import './survey.css'
 
-import {setDraft,getDraft} from './session'
+import {setDraft,getDraft,type Draft} from './session'
 export default function Workbench({p,grid}:{p:CaseToolsProps; grid?:Grid|null}) {
   const key=recordKey(p)
   const {locale,engine:{map}}=p
   const t=translate(locale), titles=instruments(locale)
   const [recall]=useState(()=>selectedMeasurement(key))
   useEffect(()=>{if(recall)setDraft(key,recall);clearSelection()},[key,recall])
-  const [d,set]=useState<Drawing>(()=>recall??getDraft(key)??draft())
+  const [d,set]=useState<Draft>(()=>recall??getDraft(key)??draft())
   const [which,edit]=useState<0|1|2>(0)
   const [version,reset]=useState(0)
   // Keep each side's real edits when switching between two polygons.
@@ -29,7 +29,7 @@ export default function Workbench({p,grid}:{p:CaseToolsProps; grid?:Grid|null}) 
   const beforeEdit=useRef(histories)
   const [receipt,notify]=useState('')
   const [warning,warn]=useState('')
-  const [label,name]=useState(recall?.name??'')
+  const [label,name]=useState(d.name??'')
   const [saved,show]=useState<Measurement[]|null>(()=>{try{return readSaved(key)}catch{return null}})
   const undo=useRef(d)
   const {mode}=d
@@ -45,15 +45,16 @@ export default function Workbench({p,grid}:{p:CaseToolsProps; grid?:Grid|null}) 
   const snap=useMemo(()=>which?frameAt(p,p.step)?.rings:undefined,[p,which])
   const shadow=useMemo<GeoJSON.Feature[]>(()=>which===1&&d.second.length?[{type:'Feature',geometry:{type:'Polygon',coordinates:[[...d.second,d.second[0]]]},properties:{}}]:which===2?[{type:'Feature',geometry:{type:'Polygon',coordinates:[[...d.points,d.points[0]]]},properties:{}}]:[],[d.points,d.second,which])
   useOverlay(map,'first-sector',shadow)
-  const store=(next:Drawing)=>{
-    setDraft(key,next)
-    set(next)
+  const store=(next:Draft,title=label)=>{
+    const value={...next,name:title}
+    setDraft(key,value)
+    set(value)
     notify('')
     warn('')
   }
-  const replace=(next:Drawing, previous:typeof histories={})=>{
+  const replace=(next:Draft, previous:typeof histories={},title=next.name??'')=>{
     hist(previous)
-    store(next);reset(n=>n+1);edit(0);name('')
+    store(next,title);reset(n=>n+1);edit(0);name(title)
   }
   useEffect(()=>{
     if(!which)return
@@ -84,7 +85,6 @@ export default function Workbench({p,grid}:{p:CaseToolsProps; grid?:Grid|null}) 
       writeSaved(key,next)
       show(next);warn('')
       if(saving){
-        name('')
         notify(t('Guardado en este navegador','Saved in this browser','Guardado neste navegador')+' · '+next[0].name)
       }
     }catch{warn(t('No se pudo guardar. Descarga una copia.','Could not save. Download a copy.','Não foi possível guardar. Descarregue uma cópia.'))}
@@ -104,13 +104,18 @@ export default function Workbench({p,grid}:{p:CaseToolsProps; grid?:Grid|null}) 
   }
   const renderSave=(result:unknown)=>{
     const measurement=()=>({...drawing,uid:crypto.randomUUID(),name:label.trim()||title,created:new Date().toISOString(),result})
+    // Export the exact saved record until the inputs or their derived values change.
+    const snapshot=()=>{
+      const last=receipt&&saved?.[0]
+      return last&&JSON.stringify(last.result)===JSON.stringify(result)?last:measurement()
+    }
     return <div className="fs-save">
       <label>{t('Nombre de la medición','Measurement name','Nome da medição')}
-        <input value={label} placeholder={title} maxLength={100} onChange={e=>{name(e.target.value);notify('')}}/>
+        <input value={label} placeholder={title} maxLength={100} onChange={e=>{name(e.target.value);setDraft(key,{...d,name:e.target.value});notify('')}}/>
       </label>
       <div className="ft-actions">
         <button disabled={!saved} onClick={()=>persist(old=>[measurement(),...old],true)}>{t('Guardar aquí','Save here','Guardar aqui')}</button>
-        <button onClick={()=>download(p.entry.id+'-'+mode+'.json',JSON.stringify(measurement(),null,2),'application/json')}>{t('Descargar','Download','Descarregar')} · JSON</button>
+        <button onClick={()=>download(p.entry.id+'-'+mode+'.json',JSON.stringify(snapshot(),null,2),'application/json')}>{t('Descargar','Download','Descarregar')} · JSON</button>
       </div>
       {receipt&&<p role="status">{receipt}</p>}
       {warning&&<p role="alert">{warning}</p>}
@@ -149,7 +154,7 @@ export default function Workbench({p,grid}:{p:CaseToolsProps; grid?:Grid|null}) 
         hist(prev=>({...prev,[which===2?'B':'A']:h}))
         store({...d,[which===2?'second':'points']:path})
       }}
-      onCancel={()=>replace(undo.current,beforeEdit.current)} onFinish={finish} snap={snap}/>
+      onCancel={()=>replace(undo.current,beforeEdit.current,label)} onFinish={finish} snap={snap}/>
     {!which&&datesOK&&<div className="ft-actions">
       <button className="ft-main" onClick={()=>begin(1)}>{d.points.length?(mode==='sectors'?t('Editar A','Edit A','Editar A'):t('Editar dibujo','Edit drawing','Editar desenho')):marker}</button>
       {mode==='sectors'&&!invalid(d.points,true)&&<button onClick={()=>begin(2)}>{d.second.length?t('Editar B','Edit B','Editar B'):t('Dibujar B','Draw B','Desenhar B')}</button>}
@@ -171,7 +176,7 @@ export default function Workbench({p,grid}:{p:CaseToolsProps; grid?:Grid|null}) 
     {!!saved?.length&&!which&&<div className="ft-block">
       <h3>{t('En este navegador','On this browser','Neste navegador')} · {saved.length}</h3>
       {saved.map(m=><div className="ft-actions" key={m.uid}>
-        <button onClick={()=>{replace(m);name(m.name)}}>{m.name}</button>
+        <button onClick={()=>replace(m)}>{m.name}</button>
         <button onClick={()=>{if(confirm(t('¿Eliminar esta medición?','Delete this measurement?','Eliminar esta medição?')))persist(list=>list.filter(a=>a.uid!==m.uid))}}>{t('Eliminar','Delete','Eliminar')}</button>
       </div>)}
     </div>}
