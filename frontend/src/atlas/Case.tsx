@@ -1393,7 +1393,7 @@ function Timeline({ data, compact, locale }: { data: Data; compact?: boolean; lo
   const span0 = (data.times[data.times.length - 1] - data.times[0]) / H
   return (
     <div className={'tl-top fa-tl' + (compact ? ' compact' : '')}>
-      <dialog className="fa-jump" ref={jump} aria-label={jumpLabel}>
+      <dialog className="fa-time-dialog" ref={jump} aria-label={jumpLabel}>
         <form method="dialog" onSubmit={event => {
           event.preventDefault()
           const value = cutInput.current?.value
@@ -1412,9 +1412,9 @@ function Timeline({ data, compact, locale }: { data: Data; compact?: boolean; lo
           <p>{delivery ? tr('Verás el último mapa entregado hasta entonces. La publicación pudo ser posterior.',
             'You will see the latest map delivered by then. Publication may have come later.',
             'Verá o último mapa entregue até então. A publicação pode ter ocorrido mais tarde.') :
-            tr('Verás el último mapa hasta esa fecha. Su superficie es una estimación que puede corregirse. El mapa pudo publicarse después.',
-            'You will see the latest map by that date. Its area is an estimate subject to revision. It may have been published later.',
-            'Verá o último mapa até essa data. A área é uma estimativa sujeita a revisão. A publicação pode ter ocorrido mais tarde.')}</p>
+            tr('Verás el último mapa hasta esa fecha. La superficie real puede quedar fuera de ambas estimaciones. Los mapas y los focos pueden publicarse más tarde.',
+            'You will see the latest map by that date. The actual area can fall outside both estimates. The maps and heat readings may have been published later.',
+            'Verá o último mapa até essa data. A área real pode ficar fora das duas estimativas. Os mapas e os focos podem ter sido publicados mais tarde.')}</p>
           <button type="submit">{tr('Ir a la fecha','Go to date','Ir para a data')}</button>
           <button type="button" onClick={()=>jump.current?.close()}>{tr('Cancelar','Cancel','Cancelar')}</button>
         </form>

@@ -217,7 +217,7 @@ def smoke():
     run("mirror", "node", "infra/check-mirror.mjs", bundle)
     qa("cache", "anchors", "parity")
     frontend("terrain-transport-test")
-    qa("recovery")
+    qa("recovery", "first-paint")
 
 
 def units():

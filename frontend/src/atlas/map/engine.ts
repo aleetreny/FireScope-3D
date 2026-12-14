@@ -1,6 +1,7 @@
 // The single MapLibre map behind the whole atlas: the globe of records and, on the same canvas,
 // the 3D terrain of an opened case. Nothing is rebuilt between them; the camera flies.
-import { Map as MLMap, Marker, addProtocol, setWorkerUrl, type GeoJSONSource, type LngLatLike, type MapMouseEvent, type MapGeoJSONFeature, type ImageSource, type CanvasSource, type FilterSpecification, type ExpressionSpecification } from 'maplibre-gl'
+import { initialMap } from './initialMap'
+import { type Map as MLMap, Marker, addProtocol, setWorkerUrl, type GeoJSONSource, type LngLatLike, type MapMouseEvent, type MapGeoJSONFeature, type ImageSource, type CanvasSource, type FilterSpecification, type ExpressionSpecification } from 'maplibre-gl'
 import { relief } from './relief'
 import { mosaicRequest, readMosaic } from './mosaic'
 import 'maplibre-gl/dist/maplibre-gl.css'
@@ -140,7 +141,7 @@ export class Engine {
         layer.layout = { ...layer.layout, visibility: 'none' }
       }
     }
-    this.map = new MLMap({
+    this.map = initialMap({
       container,
       style,
       transformRequest: url => mosaicRequest(url) ?? photoRequest(url),
@@ -194,15 +195,6 @@ export class Engine {
       }
       if (map.isStyleLoaded()) start()
       else map.once('style.load', start)
-      // the style is applied on an animation frame, which a hidden or throttled tab may hold back: once the
-      // style object is parsed, the layers go in without waiting for any tile service
-      const poll = setInterval(() => {
-        if (map.getLayer('replay-point')) return clearInterval(poll)
-        if ((map.style as unknown as { _loaded?: boolean })?._loaded) {
-          clearInterval(poll)
-          start()
-        }
-      }, 500)
     })
     map.on('sourcedata', (e) => {
       if (e.sourceId && e.sourceId !== 'sat' && e.tile && e.isSourceLoaded !== undefined) this.mark(e.sourceId, true)

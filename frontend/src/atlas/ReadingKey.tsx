@@ -50,9 +50,9 @@ export function TimelineKey({data}: {data:Data}) {
       'Captura ordena as imagens pela hora da fotografia. Entrega mostra os mapas à medida que chegaram, por vezes fora de ordem.',
     )}</p>}
     <p>{t(
-      'La primera gráfica muestra hectáreas en cada mapa. La segunda compara mapas consecutivos. Una bajada puede deberse a una corrección o a un cambio de cobertura. La curva no mide la velocidad del frente.',
-      'The first chart shows hectares on each map. The second compares consecutive maps. A drop can reflect a correction or a change in coverage. The curve cannot tell you how fast flames moved.',
-      'O primeiro gráfico mostra hectares em cada mapa. O segundo compara mapas consecutivos. Uma descida pode refletir uma correção ou mudança de cobertura. A curva não mede a velocidade da frente.',
+      'La primera gráfica muestra hectáreas en cada mapa. La segunda compara mapas consecutivos. Una bajada puede deberse a una corrección o a un cambio de cobertura. La curva no mide la velocidad del frente. Entre dos mapas no se conocen los límites del área quemada.',
+      'The first chart shows hectares on each map. The second compares consecutive maps. A drop can reflect a correction or a change in coverage. The curve cannot tell you how fast flames moved. The area between observations can fall outside both estimates.',
+      'O primeiro gráfico mostra hectares em cada mapa. O segundo compara mapas consecutivos. Uma descida pode refletir uma correção ou mudança de cobertura. A curva não mede a velocidade da frente. Entre dois mapas desconhecem-se os limites da área ardida.',
     )}</p>
     {data.hotspots.length > 0 && <p>{t(
       'La gráfica de potencia suma las lecturas de calor por intervalos de',

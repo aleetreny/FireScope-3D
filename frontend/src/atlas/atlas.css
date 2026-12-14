@@ -486,11 +486,11 @@ kbd { font-family: inherit; font-size: 10.5px; padding: 0 4px; border: 1px solid
   color:var(--ink); background:var(--panel); font-size:10px; pointer-events:none;
 }
 .fa.in-case.phone .fa-compass { top:16px; }
-.fa-jump { margin:auto; padding:18px; width:min(350px,94vw); background:var(--panel); color:var(--ink); border:1px solid var(--line); white-space:normal; font:14px/1.45 var(--sans,sans-serif); }
-.fa-jump label { display:block; font-weight:600; }
-.fa-jump input { display:block; width:100%; margin:8px 0; font:inherit; padding:6px; color:var(--ink); background:var(--card); border:1px solid var(--line); }
-.fa-jump p { margin:8px 0 12px; font-size:13px; }
-.fa-jump button { padding:8px; background:var(--card); margin-right:6px; border:1px solid var(--line); }
-.fa-jump button[type=submit] { color:var(--card); background:var(--ink); }
+.fa-time-dialog { margin:auto; padding:18px; width:min(350px,94vw); background:var(--panel); color:var(--ink); border:1px solid var(--line); white-space:normal; font:14px/1.45 var(--sans,sans-serif); }
+.fa-time-dialog label { display:block; font-weight:600; }
+.fa-time-dialog input { display:block; width:100%; margin:8px 0; font:inherit; padding:6px; color:var(--ink); background:var(--card); border:1px solid var(--line); }
+.fa-time-dialog p { margin:8px 0 12px; font-size:13px; }
+.fa-time-dialog button { padding:8px; background:var(--card); margin-right:6px; border:1px solid var(--line); }
+.fa-time-dialog button[type=submit] { color:var(--card); background:var(--ink); }
 .fa .fa-stage:has(.cv-stage:not([hidden])) :is(.fa-legend,.fa-fx-note,.fa-ctl .fa-fly,.fa-ctl .ctlgrp:has(.fa-fx-btn),.fa-mark,.fa-cmp-pill,.fa-tip,.fa-peak,.fa-banner .pill:not([role=alert])) { display:none; }
 .fa .fa-stage:has(.cv-stage:not([hidden])) .fa-rortho-status { top:auto;bottom:100px; }
