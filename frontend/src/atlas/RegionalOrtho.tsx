@@ -5,6 +5,7 @@ import { portugalCredit, portugalOrtho } from '../lib/portugal'
 // checked live (see docs/COBERTURA_ORTO.md). An unavailable region leaves the current basemap in place.
 import { useEffect, useRef, useSyncExternalStore,useState } from 'react'
 import { createPortal } from 'react-dom'
+import { nearDateLineGap } from './map/mosaic'
 import { centreSampling,stagePhoto, visiblePhoto, type PhotoState } from './map/photo'
 import {
   FRANCE_METRO_FOOTPRINT,
@@ -293,12 +294,15 @@ export function RegionalOrtho({ engine, entry, base, locale = 'en' }: { engine: 
     : status === 'refining' ? t('Cargando detalle…','Loading finer detail…','A carregar detalhe…')
     : status === 'limited' ? label+t(' · detalle limitado',' · limited detail',' · detalhe limitado')
     : status === 'failed' ? label+t(' sin servicio',' unavailable',' indisponível')+fallback : ''
-  if (!credit && !message) return null
+  const showEOX=!credit && !visiblePhoto(photos.pnoa) && visiblePhoto(photos.sat) &&
+    !nearDateLineGap(entry.lon,entry.lat)
+  if (!credit && !message && !showEOX) return null
   return createPortal(
     <>
       {message && <span role="status" className="fa-rortho-status" data-status={status}>{message}
         {(status === 'limited' || status === 'failed') && <button type="button" onClick={() => regional ? retry.current?.() : engine.retryPhoto(spanish ? 'pnoa' : 'sat')}>{t('Reintentar','Retry','Tentar novamente')}</button>}
       </span>}
+      {showEOX && <span className="fa-background-year">{t('Fondo','Base','Fundo')} · EOX 2016</span>}
       {credit && (
         <a className="fa-rortho-credit" href={region.link} target="_blank" rel="noreferrer" title={`${region.product} · ${region.gsd} · ${periodLabel(region,locale)}. ${t('Referencia geográfica. La fecha puede ser distinta a la del incendio.','Geographic reference. The date may differ from the fire.','Referência geográfica. A data pode diferir da do incêndio.')}`}>
           <span className="full">{region.credit}{region.key==='madeira'?' · '+periodLabel(region,locale):''}</span>

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import type { CaseToolsProps } from '../../contracts/atlasV2'
 import { translate, utc } from '../../i18n/field'
-import {spectralPair,opticalSummary} from '../../atlas/spectralPair'
+import {opticalRecord,opticalSummary} from '../../atlas/spectralPair'
 import {completeSequence} from '../survey/support'
 import { csv, download, useGrid } from '../twin3d/shared'
 import { fieldTime, snapshot, type Imported, type Note } from './records'
@@ -20,7 +20,7 @@ const formats = {
 type Format = keyof typeof formats
 export function Exports({ p, notes, file }: { p: CaseToolsProps; notes: Note[]; file?: Imported }) {
   const grid = useGrid(p)
-  const pair = completeSequence(p) ? spectralPair(p.spectral) : undefined
+  const pair = completeSequence(p) ? opticalRecord(p) : undefined
   const t = translate(p.locale)
   const [include, check] = useState(false)
   const [busy, work] = useState<Format>()

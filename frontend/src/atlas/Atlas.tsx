@@ -330,14 +330,18 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
     return ()=>{root.lang=previous}
   }, [locale])
   const [copied, copy] = useState('')
+  const receipt = useRef<number>(undefined)
+  useEffect(()=>()=>clearTimeout(receipt.current),[])
   const share = async () => {
+    clearTimeout(receipt.current)
     try {
       await navigator.clipboard.writeText(location.href)
       copy(t('Enlace copiado','Link copied','Ligação copiada'))
     } catch {
       copy(t('Copia la dirección del navegador','Copy the address bar','Copie o endereço do navegador'))
     }
-    setTimeout(() => copy(''), 4000)
+    clearTimeout(receipt.current)
+    receipt.current = window.setTimeout(() => copy(''), 10000)
   }
   const rawSelected = row?.id === caseId ? row : undefined
   const selected = rawSelected
@@ -400,7 +404,10 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
           <button className="tb-menu" onClick={share} aria-label={t('Compartir esta vista','Share this view','Partilhar esta vista')}>
             <Icon name="share" /> {phone ? '' : copied || t('Compartir','Share','Partilhar')}
           </button>
-          {phone && copied && <span className="fa-copy-status" role="status">{copied}</span>}
+          {phone && copied && <div className="fa-copy-status">
+            <span role="status">{copied}</span>
+            <button aria-label={t('Cerrar aviso','Dismiss message','Fechar aviso')} onClick={()=>copy('')}>×</button>
+          </div>}
           <a className="tb-menu" {...methodsLink()} aria-label={t('Métodos y fuentes','Methods and sources','Métodos e fontes')}>
             <Icon name="info" /> {phone ? '' : t('Métodos','Methods','Métodos')}
           </a>

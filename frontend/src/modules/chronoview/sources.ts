@@ -1,5 +1,5 @@
 // What each side draws, loaded only when a side asks for it. Reuses the atlas loaders:
-// the prepared Sentinel-2 pairs (lab, GOFER, EFFIS), the on-demand Sentinel-2 L2A crop with its
+// the prepared Sentinel-2 and Landsat pairs (lab, GOFER, EFFIS), the on-demand Sentinel-2 L2A crop with its
 // scene classification mask, and the hourly and daily extent painters.
 import type { Box, Entry } from '../../atlas/data'
 import { effisScene, effisSceneUrl, gofer, goferStudy } from '../../atlas/data'
@@ -38,9 +38,16 @@ const metres = (box: Box, pixels: number) => {
   const lat = ((s + n) / 2) * Math.PI / 180
   return (e - w) * 111_319.49 * Math.cos(lat) / Math.max(1, pixels)
 }
-const platformOf = (item?: string) => {
-  const m = item && /^S2([ABC])_/.exec(item)
-  return m ? 'Sentinel-2' + m[1] : 'Sentinel-2'
+const platformOf = ({source,item}: Prepared) => {
+  const ids=item?.split(' · ')??[]
+  const platforms=new Set<string>()
+  for(const id of ids){
+    const landsat=/^L[CETM]0(\d)_/.exec(id)
+    const sentinel=/^S2([ABC])_/.exec(id)
+    if(landsat)platforms.add('Landsat '+landsat[1])
+    if(sentinel)platforms.add('Sentinel-2'+sentinel[1])
+  }
+  return [...platforms].join(' / ') || source || item || '—'
 }
 
 function decode(url: string, signal: AbortSignal) {
@@ -71,8 +78,8 @@ async function prepared(m: Moment, p: Prepared, signal: AbortSignal): Promise<Lo
   return {
     status: 'ready',
     scene: {
-      id: m.id, origin: p.origin, observed: p.date, dayOnly: p.date.length <= 10, platform: platformOf(p.item ?? p.source?.match(/S2[ABC]_\S+/)?.[0]),
-      source: p.source ?? 'Copernicus Sentinel-2 L2A', usable: p.usable, box: p.box, url: p.url, item: p.item,
+      id: m.id, origin: p.origin, observed: p.date, dayOnly: p.date.length <= 10, platform: platformOf(p),
+      source: p.source ?? platformOf(p), usable: p.usable, box: p.box, url: p.url, item: p.item,
       resolutionM: metres(p.box, img.naturalWidth), dates: p.dates,
     },
   }

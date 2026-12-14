@@ -75,9 +75,9 @@ export function localeFrom(q?: URLSearchParams): Locale {
   return lang === 'pt' || lang === 'es' ? lang : 'en'
 }
 
-type Nav = Pick<CaseToolsProps, 'go' | 'locale'> & { id: string; tool?: ToolId; dates?:boolean; choose: (tool?: ToolId, dates?:boolean) => void }
+type Nav = Pick<CaseToolsProps, 'go' | 'locale'> & { id: string; tool?: ToolId; dates?:boolean; comparingDates?:boolean; choose: (tool?: ToolId, dates?:boolean) => void }
 
-export function ToolBar({ id, tool, locale, go, choose, dates }: Nav) {
+export function ToolBar({ id, tool, locale, go, choose, dates, comparingDates }: Nav) {
   const tools = recordTools(id)
   const idx = locale === 'es' ? 1 : locale === 'pt' ? 2 : 0
   const copy = dictionary[locale]
@@ -119,7 +119,7 @@ export function ToolBar({ id, tool, locale, go, choose, dates }: Nav) {
         <option value="">{copy[1]}</option>
         {tools.map((id) => (
           <option key={id} value={id}>
-            {labels[id][idx]}
+            {id==='twin3d'&&comparingDates ? ['Compare dates','Comparar fechas','Comparar datas'][idx] : labels[id][idx]}
           </option>
         ))}
       </select>
