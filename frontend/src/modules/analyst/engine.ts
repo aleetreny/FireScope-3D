@@ -25,7 +25,10 @@ const intents = {
   span: /\b(intervalo|elapsed|between maps|entre mapas|duracion de la serie|series span|duracao da serie)\b/,
   area: /\b(area|superficie|extension|extent|hect\w*|ha|ardio|ardeu|quemo|quemad\w*|ardieron|burn|burned|burnt)\b/,
 }
-type Intent = keyof typeof intents
+type Intent = keyof typeof intents | 'spread'
+// How the fire spread is answered from the strongest evidence available, never as front speed.
+const spreading =
+  /\b(avanz\w*|avanc\w*|progres\w*|propag\w*|spread\w*|advanc\w*|evolu\w*|evolv\w*|extendi\w*|alastr\w*)\b|\bcomo (crecio|cresceu)\b|\bhow did (the |this )?(fire |it )?(grow|develop)\b/
 const parse = (q: string) => {
   const s = q
     .normalize('NFD')
@@ -39,14 +42,18 @@ const parse = (q: string) => {
     )
   )
     return
-  if (/%/.test(q) || /\b(front|frente|avance|avanco|spread)\b/.test(s)) return
-  const matches = (Object.keys(intents) as Intent[]).filter((key) => intents[key].test(s))
+  const spread = spreading.test(s)
+  if (/%/.test(q) || /\b(front|frente)\b/.test(s) || (spread && /\b(velocidad|velocidade|speed)\b/.test(s))) return
+  const matches = (Object.keys(intents) as (keyof typeof intents)[]).filter((key) => intents[key].test(s))
   const categories = matches.filter((k) => !['area', 'delta', 'rate', 'span'].includes(k))
-  if (categories.length > 1 && !categories.every((k) => k === 'counts' || k === 'frp')) return
-  if (categories.length && matches.includes('delta')) return
-  const intent = matches[0]
-  if (!intent || (matches.includes('rate') && categories.length && intent !== 'wind')) return
-  if (matches.includes('area') && categories.length && intent !== 'natura') return
+  let intent: Intent | undefined = matches[0]
+  if (spread) intent = matches.includes('rate') ? 'rate' : 'spread'
+  else {
+    if (categories.length > 1 && !categories.every((k) => k === 'counts' || k === 'frp')) return
+    if (categories.length && matches.includes('delta')) return
+    if (!intent || (matches.includes('rate') && categories.length && intent !== 'wind')) return
+    if (matches.includes('area') && categories.length && intent !== 'natura') return
+  }
   const steps = Array.from(s.matchAll(/\b(?:paso|mapa|step|map|passo) (\d+)\b/g), (m) => Number(m[1]) - 1)
   const dates = q.match(/\d{4}-\d{2}-\d{2}(?:T\d\d:\d\d(?::\d\d)?Z)?/gi) ?? []
   if (
@@ -58,12 +65,15 @@ const parse = (q: string) => {
     )
   )
     return
+  const here = /\b(ahora|aqui|actual|current|now|this step|this map|este paso|este mapa|agora|neste passo|neste mapa|atual)\b/.test(s)
+  // Spread at a named step or between two steps is the net change there.
+  if (intent === 'spread' && (steps.length || dates.length || here)) intent = 'delta'
   return {
     intent,
     steps,
     dates,
-    peak: /\b(maxim\w*|pico|mayor|maior|mas|mais|peak|highest|biggest|fastest|largest|most|strongest)\b/.test(s),
-    here: /\b(ahora|aqui|actual|current|now|this step|this map|este paso|este mapa|agora|neste passo|neste mapa|atual)\b/.test(s),
+    peak: intent !== 'spread' && /\b(maxim\w*|pico|mayor|maior|mas|mais|peak|highest|biggest|fastest|largest|most|strongest)\b/.test(s),
+    here,
     first: /\b(first|primer\w*|primeir\w*|inicial|initial)\b/.test(s),
   }
 }
@@ -104,7 +114,7 @@ export function answer(input: Input, question: string): Finding | null {
   if (k === 'span' && peak) return null
   const index = focus[focus.length - 1] ?? (here ? localIndex(input.step) : first ? 0 : last)
   const specific = here || first || focus.length > 0
-  if (specific && (!steps[index] || ['counts', 'frp', 'dnbr', 'relief', 'natura'].includes(k))) return null
+  if (specific && (!steps[index] || ['counts', 'frp', 'dnbr', 'relief', 'natura', 'spread'].includes(k))) return null
   const sources: SourceRef[] = [{ id: e.id, title: e.source, url: e.url, license: e.license }]
   const points = steps.map((s) => ({
     time: e.collection === 'world' ? s.time.slice(0, 10) : s.time,
@@ -163,7 +173,7 @@ export function answer(input: Input, question: string): Finding | null {
         params.set('time', time)
     }
     return {
-      text: title + ' · ' + f(n) + ' ' + unit,
+      text: title + ' · ' + f(n) + (unit ? ' ' + unit : ''),
       unit,
       formula,
       points: series,
@@ -178,6 +188,113 @@ export function answer(input: Input, question: string): Finding | null {
     result(label, n, unit, formula, [{ time, value: n }], -1, warning, time)
   const highest = (series: Point[]) =>
     series.reduce((best, p, i) => (finite(p.value) && (best < 0 || p.value > series[best].value!) ? i : best), -1)
+  // Satellite heat by time (FRP) or by UTC day (counts), limited to the active cutoff.
+  const heat = (power: boolean) => {
+    const allRows =
+      analysis?.thermal?.map((r) => ({ time: r[0], value: power ? r[3] : 1 })) ??
+      profile?.firms?.map((r) => ({ time: r[0], value: power ? r[5] : r[1] })) ??
+      (dated(e.start)
+        ? e.signals?.map((r) => ({
+            time: new Date(Date.parse(e.start.slice(0, 10)) + 86400000 * r[0]).toISOString().slice(0, 10),
+            value: power ? r[5] : r[4],
+          }))
+        : undefined)
+    const rows=limited ? allRows?.filter(r=>Date.parse(r.time)<=(input.clockMs??-Infinity)):allRows
+    // An empty list is a recorded absence. Missing rows stay unknown.
+    if (!rows || rows.some((r) => !dated(r.time) || (!power && !finite(r.value)))) return null
+    const groups = new Map<string, number | null>()
+    for (const r of rows) {
+      const time = power ? r.time : r.time.slice(0, 10),
+        old = groups.get(time)
+      if (finite(r.value)) groups.set(time, power ? Math.max(old ?? -Infinity, r.value) : (old ?? 0) + r.value)
+      else if (old === undefined) groups.set(time, null)
+    }
+    return [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([time, value]) => ({ time, value }))
+  }
+  const firms = () =>
+    sources.push(
+      ...(analysis?.thermalSources?.length
+        ? analysis.thermalSources.map((s, j) => ({ ...s, id: 'firms' + j, title: 'NASA FIRMS · ' + (j + 1) }))
+        : [{ id: 'firms', title: 'NASA FIRMS', url: 'https://firms.modaps.eosdis.nasa.gov/' }]),
+    )
+  if (k === 'spread') {
+    const mapped = points.flatMap((p, i) => (finite(p.value) ? [i] : []))
+    const maps = (n: number) => n + ' ' + t('mapas', 'maps', 'mapas')
+    if (mapped.length > 1) {
+      const i = mapped[0],
+        j = mapped[mapped.length - 1],
+        a = points[i],
+        b = points[j]
+      const h = dated(a.time) && dated(b.time) && a.time.includes('T') === b.time.includes('T') ? hours(a.time, b.time) : NaN
+      const title = t('Avance cartografiado', 'Mapped spread', 'Avanço cartografado')
+      const found = result(
+        title,
+        b.value!,
+        'ha',
+        'A[' + (sourceIndex(i) + 1) + '] = ' + f(a.value!) + ' ha → A[' + (sourceIndex(j) + 1) + '] = ' + f(b.value!) + ' ha\n' +
+          maps(mapped.length) + (h > 0 ? ' · ' + (e.collection === 'world' ? f(h / 24) + ' d' : f(h) + ' h') : ''),
+        points,
+        i,
+        t(
+          'Cada barra es un mapa con fecha y muestra el área cartografiada en ese momento. Entre dos mapas no se observa el recorrido ni la velocidad del frente. ',
+          'Each bar is a dated map showing the area mapped at that moment. The path and speed of the front between two maps are not observed. ',
+          'Cada barra é um mapa com data e mostra a área cartografada nesse momento. Entre dois mapas não se observa o percurso nem a velocidade da frente. ',
+        ) + t(
+          'El primer mapa es posterior a la ignición; estos mapas no dan su hora. ',
+          'The first map comes after ignition; these maps do not give its time. ',
+          'O primeiro mapa é posterior à ignição; estes mapas não dão a sua hora. ',
+        ) + note,
+      )
+      if (found) found.text = title + ' · ' + maps(mapped.length) + ' · ' + f(a.value!) + ' → ' + f(b.value!) + ' ha'
+      return found
+    }
+    const area = mapped.length ? points[mapped[0]].value! : !limited && finite(e.ha) && e.ha > 0 ? e.ha : null
+    const lead = limited
+      ? t('Por ahora solo hay un mapa: aún no se ve cómo avanzó.', 'Only one map so far: the spread is not visible yet.', 'Por agora só há um mapa: ainda não se vê como avançou.')
+      : mapped.length
+        ? t('Hay un solo contorno: muestra el área final, no cómo avanzó el fuego.', 'There is a single outline: it shows the final area, not how the fire spread.', 'Há um só contorno: mostra a área final, não como o fogo avançou.')
+        : t('No hay contorno con fecha: solo la ubicación y la superficie del registro.', 'There is no dated outline: only the record location and area.', 'Não há contorno com data: só a localização e a área do registo.')
+    const days = heat(false)
+    const total = days?.reduce((s, p) => s + (p.value ?? 0), 0) ?? 0
+    const start = days?.find((p) => (p.value ?? 0) > 0)?.time
+    const ignition = t('La hora de la ignición no consta en estos datos.', 'The ignition time is not in these data.', 'A hora da ignição não consta nestes dados.')
+    const label = limited
+      ? t('Un mapa hasta ahora', 'One map so far', 'Um mapa até agora')
+      : mapped.length ? t('Un solo contorno', 'Single outline', 'Um só contorno') : t('Sin contorno con fecha', 'No dated outline', 'Sem contorno com data')
+    if (days && start) {
+      firms()
+      const found = result(
+        t('Focos de calor dentro del contorno', 'Heat detections inside the outline', 'Focos de calor dentro do contorno'),
+        total,
+        '',
+        (finite(area) ? 'A = ' + f(area) + ' ha\n' : '') + 'Σ (' + days.length + ' d) = ' + f(total),
+        days,
+        -1,
+        lead + ' ' + t(
+          'Los focos de calor por satélite (FIRMS) indican qué días hubo calor dentro del contorno final, no por dónde avanzó. Pueden ser de otro fuego. ',
+          'Satellite heat detections (FIRMS) show the days with heat inside the final outline, not where it spread. They may belong to another fire. ',
+          'Os focos de calor por satélite (FIRMS) indicam os dias com calor dentro do contorno final, não por onde avançou. Podem ser de outro fogo. ',
+        ) + ignition + ' ' + t('Si los focos son de este incendio, ya ardía el ', 'If these detections belong to this fire, it was already burning on ', 'Se os focos forem deste incêndio, já ardia a ') + start + '.',
+        start,
+      )
+      if (found) found.text = label + ' · ' + f(total) + ' ' + (total === 1 ? t('foco de calor', 'heat detection', 'foco de calor') : t('focos de calor', 'heat detections', 'focos de calor'))
+      return found
+    }
+    if (!finite(area)) return null
+    const time = mapped.length ? points[mapped[0]].time : e.end || e.start
+    return result(
+      label,
+      area,
+      'ha',
+      'A = ' + f(area) + ' ha',
+      [{ time, value: area }],
+      mapped.length ? mapped[0] : -1,
+      lead + ' ' + (days
+        ? t('El satélite no registró focos de calor dentro del contorno. ', 'Satellites recorded no heat detections inside the outline. ', 'O satélite não registou focos de calor dentro do contorno. ')
+        : t('No hay datos de focos de calor por satélite para seguirlo. ', 'There are no satellite heat data to follow it. ', 'Não há dados de focos de calor por satélite para o seguir. ')) + ignition,
+      time,
+    )
+  }
   if (k === 'area') {
     if (!limited && !specific && !peak && finite(e.ha) && e.ha > 0 && (!steps.length || e.collection === 'world')) {
       const time = e.end || e.start
@@ -390,33 +507,11 @@ export function answer(input: Input, question: string): Finding | null {
   }
   if (k === 'frp' || k === 'counts') {
     const power = k === 'frp'
-    const allRows =
-      analysis?.thermal?.map((r) => ({ time: r[0], value: power ? r[3] : 1 })) ??
-      profile?.firms?.map((r) => ({ time: r[0], value: power ? r[5] : r[1] })) ??
-      (dated(e.start)
-        ? e.signals?.map((r) => ({
-            time: new Date(Date.parse(e.start.slice(0, 10)) + 86400000 * r[0]).toISOString().slice(0, 10),
-            value: power ? r[5] : r[4],
-          }))
-        : undefined)
-    const rows=limited ? allRows?.filter(r=>Date.parse(r.time)<=(input.clockMs??-Infinity)):allRows
-    if (!rows?.length || rows.some((r) => !dated(r.time) || (!power && !finite(r.value)))) return null
-    const groups = new Map<string, number | null>()
-    for (const r of rows) {
-      const time = power ? r.time : r.time.slice(0, 10),
-        old = groups.get(time)
-      if (finite(r.value)) groups.set(time, power ? Math.max(old ?? -Infinity, r.value) : (old ?? 0) + r.value)
-      else if (old === undefined) groups.set(time, null)
-    }
-    const series = [...groups].sort(([a], [b]) => a.localeCompare(b)).map(([time, value]) => ({ time, value }))
-    const i = highest(series)
-    if (i < 0) return null
+    const series = heat(power)
+    const i = series ? highest(series) : -1
+    if (!series || i < 0) return null
     const n = power || peak ? series[i].value! : series.reduce((s, p) => s + (p.value ?? 0), 0)
-    sources.push(
-      ...(analysis?.thermalSources?.length
-        ? analysis.thermalSources.map((s, j) => ({ ...s, id: 'firms' + j, title: 'NASA FIRMS · ' + (j + 1) }))
-        : [{ id: 'firms', title: 'NASA FIRMS', url: 'https://firms.modaps.eosdis.nasa.gov/' }]),
-    )
+    firms()
     const time = power || peak ? series[i].time : ''
     return result(
       power ? t('Potencia radiativa observada (FRP)', 'Observed fire radiative power (FRP)', 'Potência radiativa observada (FRP)') : t('Detecciones', 'Detections', 'Deteções'),

@@ -111,3 +111,8 @@
   text-decoration: underline;
   padding: 5px 0;
 }
+/* The disclosure is a real target on a phone, not a 17 px line. */
+.fa-ask summary {
+  padding: 9px 0;
+  font-weight: 600;
+}
