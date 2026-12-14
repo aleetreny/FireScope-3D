@@ -44,20 +44,48 @@ async function placeholder(blob: Blob) {
   }
 }
 
+async function fetchWithTimeout(url: string, signal: AbortSignal, ms: number) {
+  signal.throwIfAborted()
+  const controller = new AbortController()
+  const abort = () => controller.abort()
+  const timer = setTimeout(abort, ms)
+  signal.addEventListener('abort', abort)
+  try {
+    return await fetch(url, { signal: controller.signal })
+  } catch (error) {
+    signal.throwIfAborted()
+    throw error
+  } finally {
+    clearTimeout(timer)
+    signal.removeEventListener('abort', abort)
+  }
+}
+
+function isErrorMime(contentType: string | null) {
+  if (!contentType) return false
+  const ct = contentType.toLowerCase()
+  return ct.startsWith('text/') || ct.includes('xml') || ct.includes('json')
+}
+
 export async function readMosaic(url: string, signal: AbortSignal) {
   const path = /^fireline-mosaic:\/\/(\d+)\/(\d+)\/(\d+)$/.exec(url)
   if (!path) throw Error('Invalid mosaic address')
   const [, z, x, y] = path.map(Number)
-  const primary = await fetch(`${eox}${z}/${y}/${x}.jpg`, { signal })
-  if (!primary.ok) throw Error('Satellite tile unavailable')
+  const primary = await fetchWithTimeout(`${eox}${z}/${y}/${x}.jpg`, signal, 8000)
+  if (!primary.ok || isErrorMime(primary.headers.get('content-type'))) throw Error('Satellite tile unavailable')
   const blob = await primary.blob()
+  if (!blob.size) throw Error('Empty satellite tile')
   if (!(await placeholder(blob))) return { data: await blob.arrayBuffer() }
   signal.throwIfAborted()
   // Use the same Web Mercator tile. WMTS takes column X and row Y, while
   // EOX addresses the row first. WorldCover snow can itself saturate a
   // complete tile. Keep the base tile if the supplementary service fails.
   try {
-    const secondary = await fetch(`${supplement}&tilematrix=${z}&tilecol=${x}&tilerow=${y}&format=image/png`, { signal })
+    const secondary = await fetchWithTimeout(
+      `${supplement}&tilematrix=${z}&tilecol=${x}&tilerow=${y}&format=image/png`,
+      signal,
+      5000,
+    )
     if (secondary.ok && secondary.headers.get('content-type')?.startsWith('image/png')) {
       const data = await secondary.arrayBuffer()
       if (data.byteLength) return { data }

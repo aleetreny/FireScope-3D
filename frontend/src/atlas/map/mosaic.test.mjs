@@ -44,3 +44,15 @@ test('keep valid primary, request identical WMTS coordinates on white and handle
   abort=true
   await assert.rejects(get,{name:'AbortError'})
 })
+
+test('reject HTTP 200 empty body or XML/HTML error payloads in readMosaic', async t => {
+  const address = mosaicRequest(tile(4, 4010)).url
+  let mode = 'empty'
+  t.mock.method(globalThis, 'fetch', async () => {
+    if (mode === 'empty') return new Response(new Uint8Array(0), { status: 200, headers: { 'content-type': 'image/jpeg' } })
+    return new Response('<Exception>error</Exception>', { status: 200, headers: { 'content-type': 'text/xml' } })
+  })
+  await assert.rejects(readMosaic(address, new AbortController().signal), /Empty satellite tile/)
+  mode = 'xml'
+  await assert.rejects(readMosaic(address, new AbortController().signal), /Satellite tile unavailable/)
+})

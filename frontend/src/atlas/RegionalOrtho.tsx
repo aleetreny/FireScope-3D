@@ -1,11 +1,22 @@
 import { portugalCredit, portugalOrtho } from '../lib/portugal'
-// High-resolution national orthophoto for cases outside Spain (Spain keeps IGN PNOA, handled elsewhere).
+// High-resolution national/regional orthophoto for cases outside Spain (Spain keeps IGN PNOA, handled elsewhere).
 // Two levels of the same product, above the 2016 mosaic and PNOA and below every case layer, so a
 // geographic reference never covers evidence of the fire. Sources are public, keyless, CORS * and were
-// checked live (see docs/REGIONAL_ORTHO.md). An unavailable region leaves the current basemap in place.
+// checked live (see docs/COBERTURA_ORTO.md). An unavailable region leaves the current basemap in place.
 import { useEffect, useRef, useSyncExternalStore } from 'react'
 import { createPortal } from 'react-dom'
 import { stagePhoto, visiblePhoto, type PhotoState } from './map/photo'
+import {
+  FRANCE_METRO_FOOTPRINT,
+  MADEIRA_FOOTPRINT,
+  PORTUGAL_CONTINENT_FOOTPRINT,
+  SPAIN_FOOTPRINT,
+  US_FOOTPRINT,
+  footprintInBox,
+  pointInFootprint,
+  type OrthoFootprint,
+} from './map/orthoFootprints'
+import { madeiraOrtho } from './map/orthoTile'
 import { orthoStore, type Engine } from './map/engine'
 import type { Base } from './map/style'
 import type { Entry } from './data'
@@ -14,11 +25,13 @@ import type { Locale } from '../contracts/atlasV2'
 import './regional-ortho.css'
 
 export interface OrthoRegion {
-  key: 'pt' | 'fr' | 'us'
-  /** ISO 3166-1 alpha-2 codes the record must carry: the boxes overlap neighbours (Spain, Canada, Mexico). */
+  key: 'madeira' | 'pt' | 'fr' | 'us'
+  /** ISO 3166-1 alpha-2 codes used alongside real footprints at national borders. */
   countries: string[]
   /** [W, S, E, N] of the published coverage; nothing is requested outside it. */
   bounds: [number, number, number, number]
+  /** Real land/island coverage polygons used for selection and viewport visibility. */
+  footprint: OrthoFootprint
   label: string
   provider: string
   product: string
@@ -43,19 +56,49 @@ export const ORTHO_MINZOOM = 11
 /** Installed right above the PNOA layer of the style, under the land cover, hillshade and all case layers. */
 const BEFORE = 'land-grass'
 
-function periodLabel(region:OrthoRegion,locale:Locale) {
-  const t=translate(locale)
-  if (region.key==='fr') return t('según departamento, 2021–2025',region.period,'por departamento, 2021–2025')
-  if (region.key==='us') return t('último ciclo NAIP (servicio actualizado en 2024)',region.period,'último ciclo NAIP (serviço atualizado em 2024)')
+function periodLabel(region: OrthoRegion, locale: Locale) {
+  const t = translate(locale)
+  if (region.key === 'madeira') return t('jun–oct 2023', region.period, 'jun–out 2023')
+  if (region.key === 'fr') return t('según departamento, 2021–2025', region.period, 'por departamento, 2021–2025')
+  if (region.key === 'us') return t('último ciclo NAIP (servicio actualizado en 2024)', region.period, 'último ciclo NAIP (serviço atualizado em 2024)')
   return region.period
+}
+
+function licenceLabel(region: OrthoRegion, locale: Locale) {
+  const t = translate(locale)
+  if (region.key === 'madeira') return t('HVD · uso abierto', region.licence, 'HVD · uso aberto')
+  if (region.key === 'us') return t('Dominio público', region.licence, 'Domínio público')
+  return region.licence
 }
 
 export const ORTHO_REGIONS: OrthoRegion[] = [
   {
+    key: 'madeira',
+    countries: ['PT'],
+    // Official DROTe 2023 NdD1 mosaic: Ilha da Madeira, Porto Santo and Desertas (excludes Selvagens).
+    bounds: MADEIRA_FOOTPRINT.bounds,
+    footprint: MADEIRA_FOOTPRINT,
+    label: 'Orthophoto Madeira · 2023',
+    provider: 'Direção Regional do Ordenamento do Território (DROTe)',
+    product: 'Ortofotomapas 2023 Região Autónoma da Madeira (RGB · NdD1)',
+    gsd: '10 cm',
+    period: 'Jun–Oct 2023',
+    licence: 'HVD · open use',
+    credit: 'Ortofotos 2023 © DROTe – Região Autónoma da Madeira · HVD',
+    phone: 'Ortos 2023 © DROTe Madeira',
+    link: 'https://snig.dgterritorio.gov.pt/rndg/srv/api/records/08c3bd64-ccd2-4bde-a8b2-b915bff64dd9',
+    // WMS with transparent PNG: open Atlantic outside the islands stays transparent over EOX.
+    tiles: madeiraOrtho(retina ? 1024 : 512),
+    tileSize: 512,
+    maxzoom: 19,
+    swatch: 'linear-gradient(135deg,#4f6b47,#9db086 50%,#36503b)',
+  },
+  {
     key: 'pt',
     countries: ['PT'],
-    // continental Portugal only (Azores and Madeira are not in Ortos 2025)
-    bounds: [-9.6, 36.9, -6.1, 42.2],
+    // continental Portugal only (Azores are uncovered; Madeira uses DROTe 2023 above)
+    bounds: PORTUGAL_CONTINENT_FOOTPRINT.bounds,
+    footprint: PORTUGAL_CONTINENT_FOOTPRINT,
     label: 'Orthophoto DGT · 2025',
     provider: 'Direção-Geral do Território',
     product: 'Ortos 2025 Portugal Continente (RGB)',
@@ -75,7 +118,8 @@ export const ORTHO_REGIONS: OrthoRegion[] = [
     key: 'fr',
     countries: ['FR'],
     // metropolitan France and Corsica
-    bounds: [-5.3, 41.3, 9.7, 51.2],
+    bounds: FRANCE_METRO_FOOTPRINT.bounds,
+    footprint: FRANCE_METRO_FOOTPRINT,
     label: 'Orthophoto IGN-F · latest',
     provider: 'IGN France · Géoplateforme',
     product: 'BD ORTHO® (ORTHOIMAGERY.ORTHOPHOTOS)',
@@ -94,7 +138,8 @@ export const ORTHO_REGIONS: OrthoRegion[] = [
   {
     key: 'us',
     countries: ['US'],
-    bounds: [-179.2, 18.8, -66.9, 71.5],
+    bounds: US_FOOTPRINT.bounds,
+    footprint: US_FOOTPRINT,
     label: 'Orthophoto USGS · NAIP',
     provider: 'U.S. Geological Survey · The National Map',
     product: 'USGS Imagery Only (NAIP and high-resolution orthoimagery)',
@@ -112,13 +157,21 @@ export const ORTHO_REGIONS: OrthoRegion[] = [
   },
 ]
 
-/** The region of a record, or null where no reliable public orthophoto has been verified. */
+/** The region of a record by real geographic footprint, or null where no reliable public orthophoto has been verified. */
 export function orthoRegionFor(entry: Pick<Entry, 'country' | 'lon' | 'lat'> | null | undefined): OrthoRegion | null {
-  if (!entry) return null
+  if (!entry || !Number.isFinite(entry.lon) || !Number.isFinite(entry.lat)) return null
   const cc = String(entry.country ?? '').slice(0, 2).toUpperCase()
   for (const r of ORTHO_REGIONS) {
-    const [w, s, e, n] = r.bounds
-    if (r.countries.includes(cc) && entry.lon > w && entry.lon < e && entry.lat > s && entry.lat < n) return r
+    if (cc) {
+      if (r.countries.includes(cc) && pointInFootprint(entry.lon, entry.lat, r.footprint, r.footprint.borderMargin)) {
+        return r
+      }
+      continue
+    }
+    // Without country metadata (global catalogues or imported polygons), resolve purely by real footprint.
+    // Keep Spanish land on IGN PNOA along Iberian/Pyrenean borders.
+    if ((r.key === 'pt' || r.key === 'fr') && pointInFootprint(entry.lon, entry.lat, SPAIN_FOOTPRINT)) continue
+    if (pointInFootprint(entry.lon, entry.lat, r.footprint)) return r
   }
   return null
 }
@@ -198,8 +251,7 @@ export function RegionalOrtho({ engine, entry, base, locale = 'en' }: { engine: 
         minZoom: ORTHO_MINZOOM - 0.5,
         inView: () => {
           const b = map.getBounds()
-          const [w, s, e, n] = region.bounds
-          return b.getWest() < e && b.getEast() > w && b.getSouth() < n && b.getNorth() > s
+          return footprintInBox([b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], region.footprint)
         },
         status: (status) => patch({ status }),
       })
@@ -268,7 +320,8 @@ export function RegionalOrthoControl({ entry,locale='en' }: { entry: Entry;local
   if (!region) return null
   const available = s.base === 'satellite'
   const on = s.on && available
-  const note = `${region.product}, ${region.provider} · ${region.gsd}/px · ${periodLabel(region,locale)} · ${region.licence}. ` +
+  const licence = licenceLabel(region, locale)
+  const note = `${region.product}, ${region.provider} · ${region.gsd}/px · ${periodLabel(region,locale)} · ${licence}. ` +
     t('Desde el zoom ', 'From zoom ', 'A partir do zoom ') + ORTHO_MINZOOM +
     t('. La imagen puede tener otra fecha. Si falla, se conserva el mapa base.',
       '. The photo may have a different date. The basemap stays if the photo is unavailable.',
@@ -298,7 +351,7 @@ export function RegionalOrthoControl({ entry,locale='en' }: { entry: Entry;local
         <span className="src">
           {region.gsd} · {periodLabel(region,locale)} ·{' '}
           <a href={region.link} target="_blank" rel="noreferrer">
-            {region.licence}
+            {licence}
           </a>
         </span>
         {hint && <span className="st">{hint}</span>}
