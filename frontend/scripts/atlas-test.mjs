@@ -243,7 +243,7 @@ async function shot(page, name) {
 }
 // The effect must be easy to distinguish from observed data, shareable and reversible.
 async function checkIllustration(page, single, mobile = false) {
-  const toggle = page.getByRole('button', { name: 'Illustrated fire', exact: true })
+  const toggle = page.getByRole('button', { name: 'Illustrative flames', exact: true })
   if (await toggle.getAttribute('aria-pressed') !== 'true') await toggle.click()
   await page.waitForFunction(() => {
     const e = window.__atlas
@@ -684,7 +684,7 @@ try {
   await page.goto(url + '?case=' + pt.id + '&render=measured')
   await caseReady(page)
   await page.locator('.fa-pbar .track').waitFor()
-  assert.equal(await page.getByRole('button', { name: 'Illustrated fire', exact: true }).getAttribute('aria-pressed'), 'false')
+  assert.equal(await page.getByRole('button', { name: 'Illustrative flames', exact: true }).getAttribute('aria-pressed'), 'false')
   await checkIllustration(page, false, true)
   await page.getByRole('tab', { name: 'Charts' }).click()
   await page.locator('.fa-psheet .chart').first().waitFor()

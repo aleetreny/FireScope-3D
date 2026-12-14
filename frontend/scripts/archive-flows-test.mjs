@@ -375,7 +375,7 @@ try {
     assert.equal(await page.evaluate(() => window.__atlas.map.getLayoutProperty('case-scar', 'visibility')), 'none')
     await perimLayer.locator('input[type=checkbox]').check()
     assert.equal(await page.evaluate(() => window.__atlas.map.getLayoutProperty('case-scar', 'visibility')), 'visible')
-    await page.getByRole('button', { name: 'Illustrated fire', exact: true }).click()
+    await page.getByRole('button', { name: 'Illustrative flames', exact: true }).click()
     await page.waitForFunction(
       () => window.__atlas.fx.enabled && window.__atlas.map.getLayer('case-fx-ground') && window.__atlas.map.getLayer('case-fx-flames'),
     )

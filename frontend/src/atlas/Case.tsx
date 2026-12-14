@@ -1198,7 +1198,7 @@ function CaseControls({ engine, phone, locale }: { engine: Engine; phone: boolea
       </div>
       {!!data?.steps.length && (
         <div className="ctlgrp" role="group" aria-label={t('Representación','Rendering','Representação')}>
-          <button className={'fa-fx-btn' + (fx ? ' on' : '')} aria-pressed={fx} onClick={() => setLayer('fx', { on: !fx })} title={fireExplanation(data,locale)} aria-label={t('Fuego ilustrado','Illustrated fire','Fogo ilustrado')}>
+          <button className={'fa-fx-btn' + (fx ? ' on' : '')} aria-pressed={fx} onClick={() => setLayer('fx', { on: !fx })} title={fireExplanation(data,locale)} aria-label={t('Llamas ilustradas','Illustrative flames','Chamas ilustradas')}>
             {t('Llamas','Flames','Chamas')} <span className="fa-fx-state" aria-hidden="true" data-state={fx?t('sí','on','sim'):t('no','off','não')} />
           </button>
         </div>
