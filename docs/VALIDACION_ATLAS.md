@@ -134,3 +134,40 @@ Esta prueba registra el tamaño del paquete local y la huella de la página de e
 
 
 En VERIFICACION_ATLAS.json, contentListSha256 es el SHA-256 de la lista de archivos ordenada por ruta relativa, con una línea UTF-8 por archivo. La línea contiene la ruta, el tamaño decimal y el SHA-256 hexadecimal del archivo separados por tabuladores y termina en LF. El digest de cada selección usa los identificadores únicos ordenados como texto, uno por línea terminada en LF.
+
+## Comprobaciones de la aplicación cartográfica
+
+Los recorridos siguientes se ejecutan con el cliente aislado y una sola edición. En una repetición, crear una salida nueva y ejecutar `full` como se indica arriba. Conservar los fallos de cada intento y resolver su causa antes de reemplazar una versión.
+
+| Prueba de Chrome incluida en full | Condición de fallo |
+|---|---|
+| first-paint | La ficha espera al primer fotograma para empezar a pedir los datos. |
+| ortho-verify | Selección por territorio, mosaicos parciales, un error 200 silencioso, una carga obsoleta o una recuperación incorrecta. |
+| phone-tools | Una foto tardía cambia la acción bajo el dedo, los eventos se solapan, el panel intercepta la cámara, no se puede desplazar, se confunde la foto visible con la inferior o un respaldo queda activo tras la recuperación. Verifica también un enlace del portapapeles en un segundo perfil. |
+| product-terrain | No se identifica la malla de medidas o el relieve no se puede leer. |
+| product-survey | Falla una medición, su edición, un resultado en ausencia de datos o el contraste de la pantalla con el archivo guardado. |
+| product-workspace | Cambian cámara, edición, reloj o mediciones al reabrir, se pierde el nombre al descargar, un archivo inválido sustituye el trabajo o sale información privada. |
+| product-reading | Cambian el soporte óptico, el sensor, el conjunto de mapas entregados o la hora seleccionada al descargar o recargar. |
+| product-trace | La cifra de un tramo en la ficha, el expediente y su descarga no coincide o difiere del control geodésico. |
+
+Para comprobar las dos rutas de lectura de GlobFire y el cambio de escala de ortofoto se conservan `confirm` y `handover` del protocolo anterior. El contraste de rendimiento requiere el mismo equipo y navegador que la referencia. No ejecutar otra carga importante al mismo tiempo. La referencia se fijó en c26eb36f antes de integrar estos cambios.
+
+```sh
+export ATLAS_DIST="$QA_OUT/client"
+referencia="$PWD/data/cache/producto/perf-inicial"
+PERF_COMPARE="$referencia/baseline.json" PERF_BUDGETS="$referencia/budgets.json" \
+  QA_OUT="$QA_OUT/product-perf" node frontend/scripts/qa/chrome-run.mjs frontend/scripts/qa/product-perf.mjs
+```
+
+El teléfono se emula con Chrome. La red de la prueba de rendimiento usa datos de la edición y teselas externas sintéticas, con 40 ms de demora y caché reproducible. El heap de V8 no incluye la memoria de la GPU. Guardar el informe de cada repetición. Para comprobar tiempos de proveedores, usar exclusivamente las pruebas de red. Reutilizar el paquete validado, enlazándolo desde una carpeta de resultados independiente.
+
+```sh
+red="$QA_OUT/externos"
+mkdir -p "$red"
+ln -s "$ATLAS_DIST" "$red/client"
+QA_ISOLATED=1 QA_OUT="$red" "$python_atlas" -m pipeline.validation live
+SURVEY_LIVE=1 QA_OUT="$red/terrain" node frontend/scripts/qa/chrome-run.mjs frontend/scripts/qa/product-terrain.mjs
+(cd frontend && node src/modules/chronoview/chronoview.browser.mjs "$red/fechas")
+```
+
+La evaluación de primer uso es otra prueba. Antes de abrir la web, fijar las respuestas y los límites de interpretación para cinco fichas inéditas. Proponer las necesidades a cinco visitantes independientes, sin nombrar controles. Exigir que naveguen, citen la fuente y expliquen el límite correcto. Si son agentes, registrar explícitamente la simulación. Repetir con casos y participantes distintos tras las correcciones. Los tiempos de un agente no se consideran tiempos humanos.
