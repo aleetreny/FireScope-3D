@@ -58,6 +58,9 @@ def geometry():
     assert all(
         t in text for t in ["23.605,03", "PT-FireSprd", "Covilhã", "2022-08-23 23:00Z"]
     )
+    # Wrapping by character split 512 into 5 and 12 on consecutive lines.
+    assert "512 × 512" in text
+    assert "Aquí solo cuentan" in " ".join(text.split())
 
 
 def terrain():
