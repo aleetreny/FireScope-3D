@@ -7,6 +7,7 @@ import type {Grid} from '../twin3d/terrain'
 import {download} from '../twin3d/shared'
 import { Result } from './Result'
 import Editor from './editor'
+import type {History} from './editor/core'
 import {canonical,clearSelection,selectedMeasurement,draft, instruments, modes, readSaved, recordKey, validDrawing, writeSaved, type Drawing, type Instrument, type Measurement} from './measurements'
 import {frameAt,known} from './support'
 import {invalid} from './geometry'
@@ -29,6 +30,10 @@ export default function Workbench({p,grid}:{p:CaseToolsProps; grid?:Grid|null}) 
   const [d,set]=useState<Drawing>(()=>recall??sessionDrafts.get(key)??draft())
   const [which,edit]=useState<0|1|2>(0)
   const [version,reset]=useState(0)
+  // Keep each side's real edits when switching between two polygons.
+  const [histories,hist]=useState<{A?:History;B?:History}>({})
+  const beforeEdit=useRef(histories)
+  const [receipt,notify]=useState('')
   const [warning,warn]=useState('')
   const [label,name]=useState(recall?.name??'')
   const [saved,show]=useState<Measurement[]|null>(()=>{try{return readSaved(key)}catch{return null}})
@@ -50,9 +55,11 @@ export default function Workbench({p,grid}:{p:CaseToolsProps; grid?:Grid|null}) 
     remember(sessionDrafts,key,next)
     remember(byMode,key+'/'+next.mode,next)
     set(next)
+    notify('')
     warn('')
   }
-  const replace=(next:Drawing)=>{
+  const replace=(next:Drawing, previous:typeof histories={})=>{
+    hist(previous)
     store(next);reset(n=>n+1);edit(0);name('')
   }
   useEffect(()=>{
@@ -63,9 +70,10 @@ export default function Workbench({p,grid}:{p:CaseToolsProps; grid?:Grid|null}) 
   },[which,map])
   const begin=(part:1|2)=>{
     p.pause?.()
+    beforeEdit.current=histories
     undo.current=d
     edit(part)
-    warn('')
+    warn('');notify('')
   }
   const finish=()=>{
     if(points.length>512){warn(t('Usa un máximo de 512 vértices por dibujo.','Use up to 512 vertices per drawing.','Use até 512 vértices por desenho.'));return}
@@ -76,11 +84,16 @@ export default function Workbench({p,grid}:{p:CaseToolsProps; grid?:Grid|null}) 
     edit(0)
     if(mode==='sectors'&&which===1&&!d.second.length)begin(2)
   }
-  const persist=(change:(list:Measurement[])=>Measurement[])=>{
+  const persist=(change:(list:Measurement[])=>Measurement[],saving=false)=>{
+    notify('')
     try{
       const next=change(readSaved(key))
       writeSaved(key,next)
-      show(next);name('');warn('')
+      show(next);warn('')
+      if(saving){
+        name('')
+        notify(t('Guardado en este navegador','Saved in this browser','Guardado neste navegador')+' · '+next[0].name)
+      }
     }catch{warn(t('No se pudo guardar. Descarga una copia.','Could not save. Download a copy.','Não foi possível guardar. Descarregue uma cópia.'))}
   }
   const marker=kind==='point'?t('Señalar un punto','Pick a point','Marcar um ponto'):kind==='line'?t('Trazar línea','Draw line','Traçar linha'):mode==='sectors'?t('Dibujar zona A','Draw area A','Desenhar zona A'):t('Dibujar zona','Draw area','Desenhar zona')
@@ -100,12 +113,14 @@ export default function Workbench({p,grid}:{p:CaseToolsProps; grid?:Grid|null}) 
     const measurement=()=>({...drawing,uid:crypto.randomUUID(),name:label.trim()||title,created:new Date().toISOString(),result})
     return <div className="fs-save">
       <label>{t('Nombre de la medición','Measurement name','Nome da medição')}
-        <input value={label} placeholder={title} maxLength={100} onChange={e=>name(e.target.value)}/>
+        <input value={label} placeholder={title} maxLength={100} onChange={e=>{name(e.target.value);notify('')}}/>
       </label>
       <div className="ft-actions">
-        <button disabled={!saved} onClick={()=>persist(old=>[measurement(),...old])}>{t('Guardar aquí','Save here','Guardar aqui')}</button>
+        <button disabled={!saved} onClick={()=>persist(old=>[measurement(),...old],true)}>{t('Guardar aquí','Save here','Guardar aqui')}</button>
         <button onClick={()=>download(p.entry.id+'-'+mode+'.json',JSON.stringify(measurement(),null,2),'application/json')}>{t('Descargar','Download','Descarregar')} · JSON</button>
       </div>
+      {receipt&&<p role="status">{receipt}</p>}
+      {warning&&<p role="alert">{warning}</p>}
       <small>{t('Solo en este navegador. El enlace público no incluye mediciones.','This browser only. Public links exclude measurements.','Só neste navegador. A ligação pública exclui medições.')}</small>
     </div>
   }
@@ -136,15 +151,19 @@ export default function Workbench({p,grid}:{p:CaseToolsProps; grid?:Grid|null}) 
     {!which&&!canFinish&&datesOK&&<p>{help[mode]}</p>}
     {mode==='sectors'&&which!==0&&<h3>{which===1?t('Zona A','Area A','Zona A'):t('Zona B','Area B','Zona B')}</h3>}
     <Editor key={version+'-'+(points===d.second?'B':'A')} map={map} mode={kind} locale={locale} active={!!which} points={points}
-      onChange={(path:Point[])=>store({...d,[which===2?'second':'points']:path})}
-      onCancel={()=>replace(undo.current)} onFinish={finish} snap={snap}/>
+      initialHistory={histories[points===d.second?'B':'A']}
+      onChange={(path:Point[],h)=>{
+        hist(prev=>({...prev,[which===2?'B':'A']:h}))
+        store({...d,[which===2?'second':'points']:path})
+      }}
+      onCancel={()=>replace(undo.current,beforeEdit.current)} onFinish={finish} snap={snap}/>
     {!which&&datesOK&&<div className="ft-actions">
       <button className="ft-main" onClick={()=>begin(1)}>{d.points.length?(mode==='sectors'?t('Editar A','Edit A','Editar A'):t('Editar dibujo','Edit drawing','Editar desenho')):marker}</button>
       {mode==='sectors'&&!invalid(d.points,true)&&<button onClick={()=>begin(2)}>{d.second.length?t('Editar B','Edit B','Editar B'):t('Dibujar B','Draw B','Desenhar B')}</button>}
       {!!d.points.length&&<button onClick={()=>replace(draft(mode))}>{t('Borrar','Clear','Limpar')}</button>}
     </div>}
     {mode==='sight'&&!which&&points.length===1&&!canFinish&&<p role="alert">{t('Indica alturas de 0 a 10.000 m y un radio de 1 a 25.000 m.','Set heights from 0 to 10,000 m and radius from 1 to 25,000 m.','Use alturas de 0 a 10.000 m e um raio de 1 a 25.000 m.')}</p>}
-    {warning&&<p role="alert">{warning}</p>}
+    {which!==0&&warning&&<p role="alert">{warning}</p>}
     </div>
     {mode==='profile'&&canFinish&&<Profile vertices={points} grid={grid} p={p}/>}
     {canFinish && !which&&<>
@@ -154,6 +173,7 @@ export default function Workbench({p,grid}:{p:CaseToolsProps; grid?:Grid|null}) 
       <button onClick={()=>p.go({tool:'dossier'})}>{t('Contrastar con el expediente','Check against the record','Conferir com o dossiê')}</button>
       <button onClick={()=>p.go({tool:'proTools'})}>{t('Anotar o exportar','Annotate or export','Anotar ou exportar')}</button>
     </div>}
+    {!which&&!canFinish&&warning&&<p role="alert">{warning}</p>}
     {saved===null&&<p role="alert">{t('No se puede abrir el archivo local.','Could not open local storage.','Não é possível abrir o arquivo local.')}</p>}
     {!!saved?.length&&!which&&<div className="ft-block">
       <h3>{t('En este navegador','On this browser','Neste navegador')} · {saved.length}</h3>

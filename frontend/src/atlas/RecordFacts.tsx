@@ -148,7 +148,7 @@ function saveJson(name: string, value: unknown) {
 function FirmsTable({ rows, label }: { rows: EffisProfile['firms'] & object; label: string }) {
   const { t, locale, num, n } = usePanelText()
   return (
-    <div className="fa-table" role="region" tabIndex={0} aria-label={label}>
+    <div className="fa-table fa-pass-table" role="region" tabIndex={0} aria-label={label}>
       <table>
         <thead>
           <tr>

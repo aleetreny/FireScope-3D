@@ -1,3 +1,4 @@
+import {opticalSummary} from '../../atlas/spectralPair'
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib'
 import { sketch } from './sketch'
 import type { Snapshot } from './records'
@@ -84,6 +85,13 @@ async function report(data: Snapshot) {
     )
     await text(t('Fuente del mapa', 'Map source', 'Fonte do mapa') + '   ' + last.source + '   ' + (last.quality ?? ''))
   }
+  if(data.pair){
+    const pair = data.pair
+    room(96)
+    await text([pair.source,pair.before,pair.after].join('   /   '),11,true)
+    await text(opticalSummary(pair,data.locale),10)
+    if(pair.median_dnbr!=null)await text('dNBR P10 / P50 / P90    '+[pair.q10,pair.median_dnbr,pair.q90].map(v=>v==null?'—':number(data.locale,v,4)).join('   /   '),10)
+  }
   const map = await sketch(features)
   if (map) {
     room(197)
@@ -101,19 +109,20 @@ async function report(data: Snapshot) {
     room(140)
     await text(t('Área por mapa · ha', 'Area per map · ha', 'Área por mapa · ha'), 12, true)
     const max = rows.reduce((m, r) => Math.max(m, r.area_ha), 0)
-    const left = Date.parse(rows[0].time_utc!),
-      span = Date.parse(last.time_utc!) - left
+    const byDelivery = data.clock==='delivery' && rows.every(row=>!!row.delivered_utc)
+    const stamp = (row:typeof last) => (byDelivery ? row.delivered_utc : row.time_utc)!
+    const left = Date.parse(stamp(rows[0])), span = Date.parse(stamp(last)) - left
     rows.forEach((r, i) => {
-      const x = 42 + 509 * (span > 0 ? (Date.parse(r.time_utc!) - left) / span : i / (rows.length - 1))
+      const x = 42 + 509 * (span > 0 ? (Date.parse(stamp(r)) - left) / span : i / (rows.length - 1))
       const high = y - 85 + (80 * r.area_ha) / (max || 1)
       page.drawLine({ start: { x, y: y - 85 }, end: { x, y: high }, thickness: 2, color: sea })
       page.drawCircle({ x, y: high, size: 2, color: red })
     })
     y -= 102
     await text(
-      utc(rows[0].time_utc!) +
+      (byDelivery?t('Entrega','Delivery','Entrega'):t('Captura','Capture','Captura'))+'    '+utc(stamp(rows[0])) +
         '       /       ' +
-        utc(last.time_utc!) +
+        utc(stamp(last)) +
         '       /       ' +
         number(data.locale, max, 2) +
         ' ha max.',

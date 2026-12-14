@@ -12,7 +12,8 @@ export interface EditorProps {
   mode: Mode
   /** lon/lat */
   points: LngLat[]
-  onChange: (points: LngLat[]) => void
+  initialHistory?: History
+  onChange: (points: LngLat[], history: History) => void
   onFinish: () => void
   onCancel: () => void
   /** reference lines or rings to snap to, lon/lat */
@@ -37,10 +38,10 @@ const fingers = (e: MapEvent) => (isTouch(e) ? (e as MapTouchEvent).points.lengt
  * the centre mark and add or move there, or type coordinates. Nothing here
  * moves the camera unless the person asks to see a point.
  */
-export default function Editor({ map, locale, mode, points, onChange, onFinish, onCancel, snap, active }: EditorProps) {
+export default function Editor({ map, locale, mode, points, initialHistory, onChange, onFinish, onCancel, snap, active }: EditorProps) {
   const t = translate(locale)
   const id = 'fa-vx-' + useId().replace(/[^\w-]/g, '')
-  const [h, setH] = useState(() => start(points))
+  const [h, setH] = useState(() => initialHistory && same(initialHistory.present, points) ? initialHistory : start(points))
   const [draft, setDraft] = useState<LngLat[] | null>(null)
   const [sel, setSel] = useState<number | null>(null)
   const [guide, setGuide] = useState<LngLat | null>(null)
@@ -50,12 +51,13 @@ export default function Editor({ map, locale, mode, points, onChange, onFinish, 
   const [aimFocus, setAimFocus] = useState(false)
   const [aimHint, setAimHint] = useState(false)
   // open beside a mouse, folded on a phone where the sheet competes with the map
-  const [precise, setPrecise] = useState(() => !media('(pointer: coarse)'))
+  const compact = media('(pointer: coarse), (max-width: 700px)')
+  const [precise, setPrecise] = useState(!compact)
   const [text, setText] = useState('')
   const [error, setError] = useState('')
   const [said, say] = useState('')
   // finger-sized handles and controls on touch screens, and on hybrids from the first touch
-  const [coarse, setCoarse] = useState(() => media('(pointer: coarse)'))
+  const [coarse, setCoarse] = useState(compact)
   const hRef = useRef(h)
   hRef.current = h
   const drag = useRef<Drag | null>(null)
@@ -84,7 +86,7 @@ export default function Editor({ map, locale, mode, points, onChange, onFinish, 
     if (to === prev) return
     hRef.current = to
     setH(to)
-    onChange(to.present)
+    onChange(to.present, to)
     say(message)
   }
   const travel = (to: History, message: string) => {
@@ -92,7 +94,7 @@ export default function Editor({ map, locale, mode, points, onChange, onFinish, 
     hRef.current = to
     setH(to)
     setSel(null)
-    onChange(to.present)
+    onChange(to.present, to)
     say(message)
   }
   const back = () => travel(undo(hRef.current), t('Deshecho', 'Undone', 'Desfeito'))

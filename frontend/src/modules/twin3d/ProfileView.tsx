@@ -137,6 +137,15 @@ export default function Profile({p,vertices,grid}:{p: CaseToolsProps; vertices:P
     <div className="ft-block">
         {current && (
           <>
+            {covered + 1e-4 < total && (
+              <p role="status">
+                {t(
+                  'Faltan altitudes en parte de la línea. Los totales no cuentan esos tramos.',
+                  'Elevations are missing along part of the line. Totals leave those stretches out.',
+                  'Faltam altitudes em parte da linha. Os totais não contam esses troços.',
+                )}
+              </p>
+            )}
             <div className="ft-metrics">
               <span>
                 {t('Distancia', 'Distance', 'Distância')}
@@ -156,15 +165,6 @@ export default function Profile({p,vertices,grid}:{p: CaseToolsProps; vertices:P
                 {t('Altitud', 'Elevation', 'Altitude')} {Math.floor(low)} – {Math.ceil(high)} m · {source} · {heights.length}/
                 {samples.length}
               </small>
-            )}
-            {covered + 1e-4 < total && (
-              <p role="status">
-                {t(
-                  'Faltan altitudes en parte de la línea. Los totales no cuentan esos tramos.',
-                  'Elevations are missing along part of the line. Totals leave those stretches out.',
-                  'Faltam altitudes em parte da linha. Os totais não contam esses troços.',
-                )}
-              </p>
             )}
             <svg
               className="ft-chart"
@@ -200,6 +200,15 @@ export default function Profile({p,vertices,grid}:{p: CaseToolsProps; vertices:P
               value={idx}
               onChange={(e) => select(+e.target.value)}
             />
+            {covered + 1e-4 < total && (
+              <p role="status">
+                {t(
+                  'Faltan altitudes en parte de la línea. Los totales no cuentan esos tramos.',
+                  'Elevations are missing along part of the line. Totals leave those stretches out.',
+                  'Faltam altitudes em parte da linha. Os totais não contam esses troços.',
+                )}
+              </p>
+            )}
             <div className="ft-metrics">
               <span>
                 {t('Desde el inicio', 'From the start', 'Desde o início')}

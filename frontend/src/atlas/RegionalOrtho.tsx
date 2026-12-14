@@ -302,7 +302,7 @@ export function RegionalOrtho({ engine, entry, base, locale = 'en' }: { engine: 
       {credit && (
         <a className="fa-rortho-credit" href={region.link} target="_blank" rel="noreferrer" title={`${region.product} · ${region.gsd} · ${periodLabel(region,locale)}. ${t('Referencia geográfica. La fecha puede ser distinta a la del incendio.','Geographic reference. The date may differ from the fire.','Referência geográfica. A data pode diferir da do incêndio.')}`}>
           <span className="full">{region.credit}{region.key==='madeira'?' · '+periodLabel(region,locale):''}</span>
-          <span className="short">{region.key==='madeira'?periodLabel(region,locale)+' © DROTe Madeira':region.phone}</span>
+          <span className="short">{t('Fondo','Base','Fundo')} · {region.key==='madeira'?periodLabel(region,locale)+' © DROTe Madeira':region.phone}</span>
         </a>
       )}
     </>,

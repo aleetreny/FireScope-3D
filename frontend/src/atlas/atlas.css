@@ -463,3 +463,16 @@ kbd { font-family: inherit; font-size: 10.5px; padding: 0 4px; border: 1px solid
 .fa-land-key ul { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); list-style: none; gap: 3px 7px; margin: 0; padding: 0; }
 .fa-land-key li { display: flex; gap: 5px; }
 .fa-land-key li i { flex: none; width: 10px; height: 10px; margin-top: 3px; border: 1px solid #0003; }
+
+.fa-by-time {font:inherit;font-weight:500;background:var(--card);color:var(--ink);border:1px solid var(--line);min-width:64px;max-width:210px}
+.fa-tl-title:has(.fa-by-time) .fa-tl-sub {overflow:hidden;text-overflow:ellipsis}
+.fa-pass-table table {table-layout:fixed}
+.fa-pass-table table :is(td,th) {white-space:normal;overflow-wrap:anywhere;vertical-align:top;font-size:11px;padding-inline:2px}
+.fa-pass-table th:nth-child(2) {width:19%}
+.fa-pass-table th:nth-child(3) {width:23%}
+.phone .fa-single .btnrow button {min-height:36px}
+.phone .fa-ctl.case .ctlgrp button {min-height:33px}
+@media (min-width:365px){
+  .phone .fa-ctl.case .zoom {display:flex}
+  .phone .fa-ctl.case .zoom .fa-ex {display:none}
+}

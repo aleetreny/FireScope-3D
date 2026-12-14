@@ -1,3 +1,4 @@
+import { opticalSummary, spectralPair } from './spectralPair'
 import { qualityLabel, recordNote } from './coverLabels'
 import { Charts,Events } from './caseSeries'
 import { isMidnight, published, day, hm, stamp, shortSeries, droneFrames, seconds, when2, utc, unitName, mapNumber, extentWord, dmy, num, duration, dayWindow, seriesRange, tickHours, weatherAt, interval } from './caseFormat'
@@ -1147,7 +1148,7 @@ function CaseControls({ engine, phone, locale }: { engine: Engine; phone: boolea
       engine.map.off('pitch', f)
     }
   }, [engine])
-  const frame = () => engine.comparisonFrame ? engine.comparisonFrame() : data && engine.flyToBox(data.frame, { focus: true, pitch: Math.max(45, pitch), bearing: engine.map.getBearing(), maxZoom: 16, duration: 1400, extra: 36 })
+  const frame = () => engine.comparisonFrame ? engine.comparisonFrame() : data && engine.flyToBox(data.frame, { focus: true, pitch: pitch < 5 ? 0 : Math.max(45, pitch), bearing: engine.map.getBearing(), maxZoom: 16, duration: 1400, extra: 36 })
   const full = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch?.(() => {})
   const exs = [1, 1.6, 2.5, 3.5]
   return (
@@ -1348,16 +1349,22 @@ function Timeline({ data, compact, locale }: { data: Data; compact?: boolean; lo
       const f = Math.min(1, Math.max(0, (ev.clientX - r.left) / r.width))
       let t = data.start + f * span
       // snap to a map when close to it
-      for (const m of times) if (Math.abs(x(m) - f * 100) < 0.8) t = m
+      let closest = 0.8
+      for (const m of times) {
+        const gap = Math.abs(x(m) - f * 100)
+        if (gap < closest) { closest = gap; t = m }
+      }
       seek(t)
     }
     move(e)
     const up = () => {
       el.removeEventListener('pointermove', move)
       el.removeEventListener('pointerup', up)
+      el.removeEventListener('pointercancel', up)
     }
     el.addEventListener('pointermove', move)
     el.addEventListener('pointerup', up)
+    el.addEventListener('pointercancel', up)
   }
   const span0 = (data.times[data.times.length - 1] - data.times[0]) / H
   return (
@@ -1376,6 +1383,10 @@ function Timeline({ data, compact, locale }: { data: Data; compact?: boolean; lo
                 </button>
               </span>
             )}
+            {data.delivered&&<select className="fa-by-time" aria-label={tr('Ir al mapa por fecha','Go to map by date','Ir ao mapa por data')} value={k} onChange={event=>seek(times[+event.target.value])}>
+              {k<0&&<option disabled value={-1}>—</option>}
+              {times.map((time,i)=><option key={i} value={i}>{unitName(data,locale)} {mapNumber(data,i)} · {when2(data,time,locale)} UTC</option>)}
+            </select>}
             <small className="fa-tl-sub" title={data.unit==='day' ? tr('MODIS sin hora','MODIS dates, no time of day','MODIS sem hora') : tr('Sin interpolación','No interpolation','Sem interpolação')}>
               {seriesRange(data.start,data.end,locale)} ·{' '}
               {data.unit === 'hour'
@@ -1496,6 +1507,7 @@ function Single({ data, phone, engine, locale }: { data: Data; phone: boolean; e
           {e.notes && (!last || !prof?.cover || (prof.naturaPct != null && (prof.naturaPct > 100 || prof.naturaPct < 0))) && <span className="fa-single-src"> {recordNote(e,locale)}</span>}
         </p>
         <div className="btnrow">
+          {phone && <button className="btn-ghost fa-measure" onClick={()=>{set({sheet:null});go?.({tool:'twin3d'},true)}}>{t('Medir','Measure','Medir')}</button>}
           {e.sequence && (
             <a className="btn-red" href={'?case=' + encodeURIComponent(e.sequence) + '&fx=1&lang=' + locale} onClick={event => {
               if (!go || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
@@ -1630,11 +1642,11 @@ function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
     document.querySelector<HTMLElement>(target)?.focus()
     if (!tool) returnTo.current = null
   }, [tool])
-  const choose = useCallback((next?:ToolId) => {
+  const choose = useCallback((next?:ToolId,dates=false) => {
     if (next && !tool) returnTo.current = next
     expand(false)
     if (layout === 'phone') set({sheet:next ? null : tab})
-    go?.({tool:next}, true)
+    go?.({tool:next,...(dates?{cv:'swipe',...useCase.getState().savedDates}:{})}, true)
   },[go,layout,tab,tool])
   const close = useCallback(()=>choose(),[choose])
   const dismiss = useCallback(() => {
@@ -1657,7 +1669,7 @@ function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
   const setTab = (t: Tab) => {
     go?.({ tool:undefined, tab: t === 'layers' ? undefined : t }, true)
   }
-  const bar = data && go && <>{!tool&&<GroundReference engine={engine} locale={locale}/>}<ToolBar id={data.entry.id} {...{go,tool,choose,locale}} /></>
+  const bar = data && go && <>{!tool&&<GroundReference engine={engine} locale={locale}/>}<ToolBar id={data.entry.id} dates={data.dated||!!data.spectral||data.entry.collection==='effis'||(/^\d{4}-\d\d-\d\d/.test(data.entry.start)&&Number(data.entry.start.slice(0,4))>=2016)} {...{go,tool,choose,locale}} /></>
   const active = data && go && tool && <ActiveTool {...{data,engine,go,tool,locale,close,q}} />
   if (layout === 'phone') {
     if ((!sheet && !tool) || !data) return null
@@ -2219,7 +2231,8 @@ function AnalysisTab({ data }: { data: Data }) {
   const times = activeTimes(data, delivery)
   const rows = an?.steps ?? []
   const cover = k >= 0 ? rows[k]?.coverPct : undefined
-  const sp = data.spectral
+  const sp = k===data.steps.length-1 ? data.spectral : undefined
+  const pair = spectralPair(sp)
   const table = useRef<HTMLDivElement>(null)
   useEffect(() => {
     table.current?.querySelector('tr.sel')?.scrollIntoView({ block: 'nearest' })
@@ -2324,9 +2337,13 @@ function AnalysisTab({ data }: { data: Data }) {
           <div className="metrics">
             <Metric ic="delta" lab={t('dNBR mediano', 'Median dNBR', 'Mediana dNBR')} val={num(sp.medianDNBR, 2)} unit="" />
             <Metric ic="chart" lab="10–90%" val={num(sp.q10, 2) + ' – ' + num(sp.q90, 2)} unit="" />
-            <Metric ic="eye" lab={t('Píxeles válidos', 'Valid pixels', 'Píxeis válidos')} val={num((sp.validFraction ?? 0) * 100)} unit="%" />
+            <Metric ic="eye" lab={t('Píxeles válidos', 'Valid pixels', 'Píxeis válidos')} val={pair ? num(pair.fraction*100,2) : sp.validFraction==null ? '—' : num(sp.validFraction*100)} unit="%" />
           </div>
-          <p className="fa-foot">{t('El índice dNBR compara dos imágenes Sentinel-2 dentro del último contorno fechado. Puede haber huecos. Hace falta más información para valorar el daño.', 'Inside the last dated map, between two Sentinel-2 scenes. Post-event change with gaps, not burn severity.', 'O índice dNBR compara duas imagens Sentinel-2 dentro do último contorno datado. Pode haver lacunas. É preciso mais informação para avaliar os danos.')}</p>
+          {pair&&<p className="fa-foot">{opticalSummary(pair,locale)}</p>}
+          <p className="fa-foot">{sp.source} · {t('dNBR mide el cambio entre imágenes. Hace falta más información para valorar el daño.', 'dNBR measures change between images. Confirming damage requires additional evidence.', 'O dNBR mede a mudança entre imagens. É preciso mais informação para avaliar danos.')}</p>
+          {pair&&<button type="button" className="btn-ghost" onClick={()=>useCase.getState().go?.({tool:'twin3d',cv:'swipe',cva:'lab-b',cvb:'lab-a',cvf:'1'})}>
+            {t('Comparar estas fotos','Compare these photos','Comparar estas fotos')}
+          </button>}
         </Section>
       )}
       {!an && data.dated && (
