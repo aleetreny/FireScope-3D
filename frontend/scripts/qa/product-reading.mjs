@@ -61,8 +61,8 @@ try{
   }
   await page.goto(site+link('pt-047',undefined,'en'))
   await picker.selectOption('cut')
-  await fit('.fa-jump[open]')
-  await page.locator('.fa-jump[open] input').fill('2018-08-05T12:00')
+  await fit('.fa-time-dialog[open]')
+  await page.locator('.fa-time-dialog[open] input').fill('2018-08-05T12:00')
   await click('Go to date')
   await page.waitForURL(/time=2018-08-05T12%3A00/)
   assert.ok((await page.locator('.fa-banner').innerText()).includes('3'))

@@ -30,7 +30,7 @@
 /* The complete index scrolls with the record. Only the tool switcher stays pinned. */
 .fa-tool-bar.shelf { grid-template-columns:minmax(0,1fr) auto; gap:5px 8px; padding:6px 0 0; flex:none; }
 .fa-shelf-h { font-size:10.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; color:var(--ink-2); padding-left:14px; }
-.fa-tool-bar.shelf > select { height:26px; width:52px; padding-block:0; margin-right:10px; font-size:12px; }
+.fa-tool-bar.shelf > select { height:26px; width:58px; padding:0 2px 0 5px; margin-right:10px; font-size:12px; }
 .fa-shelf { grid-column:1/-1; border-top:1px solid var(--ink); }
 .fa .fa-shelf button { padding:6px 14px; min-height:29px; }
 .phone .fa-shelf button { min-height:38px; }

@@ -9,6 +9,10 @@ from pathlib import Path
 
 import duckdb
 import numpy as np
+import shapely as sh
+from PIL import Image
+from rasterio.features import rasterize
+from rasterio.transform import from_bounds
 
 from pipeline.contracts_v2 import capabilities
 
@@ -160,8 +164,40 @@ def effis():
     assert not originals and not full
 
 
+def optical_pairs():
+    """Recount the downloadable support using the published files only."""
+    files = {r["id"]: r["file"] for r in read(atlas / "euro-atlas/index.json")}
+    for path in sorted((atlas / "lab").glob("*/spectral.json")):
+        item = read(path)
+        key = path.parent.name
+        meta = read(path.parent / "analysis.json")
+        bounds = read(atlas / "context" / f"{key}.json")["bbox"]
+        steps = read(atlas / "euro-atlas" / files[key])["steps"]
+        polygon = sh.build_area(sh.MultiLineString(steps[-1]["rings"]))
+        mask = rasterize(
+            [(polygon, 1)],
+            out_shape=(512, 512),
+            transform=from_bounds(*bounds, 512, 512),
+            dtype="uint8",
+        ).astype(bool)
+        with Image.open(path.parent / "dnbr.png") as image:
+            codes = np.asarray(image)
+        assert codes.shape == mask.shape, key
+        assert mask.sum() == item["mappedPixels"], key
+        assert np.count_nonzero(mask & (codes != 0)) == item["validPixels"], key
+        for i, side in enumerate(("image", "after")):
+            assert meta[side]["date"] == item["dates"][i], key
+            assert meta[side]["source"] == item["source"] and meta[side]["products"], key
+        counts["pairs"] += 1
+        counts[item["source"]] += 1
+        counts["paired pixels"] += item["validPixels"]
+        counts["outline pixels"] += item["mappedPixels"]
+    assert counts["pairs"] == 256
+
+
 def main():
     assets()
+    optical_pairs()
     index = {
         k: (src, x, y)
         for k, src, x, y in duckdb.execute(

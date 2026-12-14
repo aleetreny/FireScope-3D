@@ -1,7 +1,8 @@
 // The host map stays the camera of record. A second MapLibre view for side B is a copy of the
 // host's base map (photo, relief, terrain, labels), never of its case layers, and follows the
 // host camera every frame. Leaving restores the host exactly: layers, padding and nothing else.
-import { Map as MLMap, type LayerSpecification, type PaddingOptions, type SourceSpecification, type StyleSpecification } from 'maplibre-gl'
+import { initialMap } from '../../atlas/map/initialMap'
+import { type Map as MLMap, type LayerSpecification, type PaddingOptions, type SourceSpecification, type StyleSpecification } from 'maplibre-gl'
 import type { Engine } from '../../atlas/map/engine'
 import { mosaicRequest } from '../../atlas/map/mosaic'
 import { photoRequest } from '../../atlas/map/photo'
@@ -119,7 +120,7 @@ const HANDLERS = ['scrollZoom', 'boxZoom', 'dragRotate', 'dragPan', 'keyboard', 
 /** A second view inside `container`, following the host camera. */
 export function secondView(engine: Engine, container: HTMLElement): Second {
   const host = engine.map
-  const map = new MLMap({
+  const map = initialMap({
     container, style: baseStyle(host), attributionControl: false,
     transformRequest: url => mosaicRequest(url) ?? photoRequest(url),
     center: host.getCenter(), zoom: host.getZoom(), pitch: host.getPitch(), bearing: host.getBearing(),
