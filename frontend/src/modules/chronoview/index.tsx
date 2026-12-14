@@ -297,6 +297,8 @@ function Compare(p: Props) {
     setX(Math.min(100, Math.max(0, next)))
   }
   const clip = axis === 'x' ? `inset(0 0 0 ${x}%)` : `inset(${(x / 100) * frame.bottom}px 0 0 0)`
+  // Keep the date strip below the north control (16 px inset, 36 px dial).
+  const tagTop = Math.max(frame.top, 52) + 8
   const holderStyle = mode === 'side'
     ? split === 'y'
       ? { left: 0, top: mid, width: frame.w, height: Math.max(0, frame.bottom - mid) }
@@ -565,12 +567,12 @@ function Compare(p: Props) {
         </div>
       </div>}
       {!single && <>
-        <MapTag side="a" text={tag(A)} late={!!A && afterCut(A.m, cut)} t={t} style={{ top: frame.top + 8, left: 8 }} />
+        <MapTag side="a" text={tag(A)} late={!!A && afterCut(A.m, cut)} t={t} style={{ top: tagTop, left: 8 }} />
         <MapTag side="b" text={tag(B)} late={!!B && afterCut(B.m, cut)} t={t} style={mode === 'side'
-          ? split === 'y' ? { top: mid + 8, left: 8 } : { top: frame.top + 8, left: mid + 8 }
-          : axis === 'x' ? { top: frame.top + 8, right: 8 } : { top: Math.max(frame.top + 40, (x / 100) * frame.bottom + 8), right: 8 }} />
+          ? split === 'y' ? { top: mid + 8, left: 8 } : { top: tagTop, left: mid + 8 }
+          : axis === 'x' ? { top: tagTop, right: 8 } : { top: Math.max(frame.top + 40, (x / 100) * frame.bottom + 8), right: 8 }} />
       </>}
-      {single && hostSide && <MapTag side={hostSide.side} text={tag(hostSide)} late={afterCut(hostSide.m, cut)} t={t} style={{ top: frame.top + 8, left: 8 }} />}
+      {single && hostSide && <MapTag side={hostSide.side} text={tag(hostSide)} late={afterCut(hostSide.m, cut)} t={t} style={{ top: tagTop, left: 8 }} />}
     </div>, engine.map.getContainer())}
   </div>
 }
