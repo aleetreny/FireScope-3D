@@ -1,3 +1,4 @@
+import { heatOnDay } from './dailyHeat'
 import { opticalSummary, spectralPair } from './spectralPair'
 import { qualityLabel, recordNote } from './coverLabels'
 import { Charts,Events } from './caseSeries'
@@ -686,7 +687,7 @@ function PhotoButtons({ data, locale }: {data: Data; locale: Locale}) {
   </div>
 }
 
-function mapCaption(data: Data, k: number, delivery: boolean, locale: Locale) {
+function mapCaption(data: Data, k: number, delivery: boolean, locale: Locale, clock:number) {
   const t = translate(locale)
   if (k < 0) return t('Antes del primer mapa','Before the first ' + extentWord(data),'Antes do primeiro mapa')
   const index = mapNumber(data,k)
@@ -694,6 +695,11 @@ function mapCaption(data: Data, k: number, delivery: boolean, locale: Locale) {
   const ms = activeTimes(data, delivery)[k]
   const date = new Date(ms)
   if (data.unit === 'day') {
+    if(Math.floor(clock/(24*H))>Math.floor(ms/(24*H))){
+      const detections=heatOnDay(data.entry,clock)
+      return day(clock,locale)+t(' sin mapa nuevo · se ve el ',' no new map · showing ',' sem mapa novo · vê-se ')+day(ms,locale)
+        +(detections?' · FIRMS '+detections:'')
+    }
     const ymd = locale === 'en' ? when(date.toISOString().slice(0,10)) : date.toLocaleDateString(locale,{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'})
     return t('Día ','Burn day ','Dia ') + position + ' · ' + ymd + ' · ' + t('MODIS sin hora','MODIS date, no time of day','MODIS sem hora')
   }
@@ -892,7 +898,7 @@ function Stage({ engine, locale, reference, contrast, retry }: { retry?:()=>void
           {data.dated ? (
             <span className="pill">
               <Icon name="calendar" size={12} />
-              {mapCaption(data,k,delivery,locale)}
+              {mapCaption(data,k,delivery,locale,clock)}
             </span>
           ) : (
             <span className="pill">{capabilities(data.entry).incomplete ? recordLabel(data.entry,locale) : data.steps.length ? t('Perímetro único', 'One mapped perimeter', 'Perímetro único') + ' · ' + range(data.entry, locale) : t('Solo ubicación, sin perímetro','Location only · no outline published','Só localização, sem perímetro')}</span>
@@ -1332,10 +1338,10 @@ function Timeline({ data, compact, locale }: { data: Data; compact?: boolean; lo
       const i = Math.floor(((data.origin + p.h * H - data.start) / span) * nb)
       if (i >= 0 && i < nb) out[i] += 1
     }
-    // FIRMS days inside a GlobFire perimeter: counts at the first detection of each day
+    // FIRMS days inside a GlobFire perimeter: a count is complete at the last detection of the day
     const t0 = Date.parse(data.entry.start.slice(0, 10) + 'T00:00:00Z')
-    for (const [d, , first, , count] of data.signals ?? []) {
-      const i = Math.floor(((t0 + d * 24 * H + first * 60000 - data.start) / span) * nb)
+    for (const [d, , , last, count] of data.signals ?? []) {
+      const i = Math.floor(((t0 + d * 24 * H + last * 60000 - data.start) / span) * nb)
       if (i >= 0 && i < nb) out[i] += count
     }
     const peak = Math.max(1, ...out)
@@ -1366,6 +1372,10 @@ function Timeline({ data, compact, locale }: { data: Data; compact?: boolean; lo
     el.addEventListener('pointerup', up)
     el.addEventListener('pointercancel', up)
   }
+  const byTime = (data.delivered&&<select className="fa-by-time" aria-label={tr('Ir al mapa por fecha','Go to map by date','Ir ao mapa por data')} value={k} onChange={event=>seek(times[+event.target.value])}>
+              {k<0&&<option disabled value={-1}>—</option>}
+              {times.map((time,i)=><option key={i} value={i}>{unitName(data,locale)} {mapNumber(data,i)} · {when2(data,time,locale)} UTC</option>)}
+            </select>)
   const span0 = (data.times[data.times.length - 1] - data.times[0]) / H
   return (
     <div className={'tl-top fa-tl' + (compact ? ' compact' : '')}>
@@ -1383,10 +1393,7 @@ function Timeline({ data, compact, locale }: { data: Data; compact?: boolean; lo
                 </button>
               </span>
             )}
-            {data.delivered&&<select className="fa-by-time" aria-label={tr('Ir al mapa por fecha','Go to map by date','Ir ao mapa por data')} value={k} onChange={event=>seek(times[+event.target.value])}>
-              {k<0&&<option disabled value={-1}>—</option>}
-              {times.map((time,i)=><option key={i} value={i}>{unitName(data,locale)} {mapNumber(data,i)} · {when2(data,time,locale)} UTC</option>)}
-            </select>}
+            {byTime}
             <small className="fa-tl-sub" title={data.unit==='day' ? tr('MODIS sin hora','MODIS dates, no time of day','MODIS sem hora') : tr('Sin interpolación','No interpolation','Sem interpolação')}>
               {seriesRange(data.start,data.end,locale)} ·{' '}
               {data.unit === 'hour'
@@ -1399,6 +1406,7 @@ function Timeline({ data, compact, locale }: { data: Data; compact?: boolean; lo
         </div>
       )}
       <div className="tl-row">
+        {compact&&byTime}
         <div className="tl-ctrl">
           <button onClick={() => stepBy(-1)} aria-label={previous} title={previous+' (←)'}>
             <Icon name="prev" size={11} />
@@ -1432,7 +1440,7 @@ function Timeline({ data, compact, locale }: { data: Data; compact?: boolean; lo
           ))}
           <div className="handle" style={{ left: x(clock) + '%' }} />
           <div className="bubble" style={{ left: width<146 ? '50%':`clamp(73px, ${x(clock)}%, calc(100% - 73px))` }}>
-            {data.unit === 'day' ? day(clock,locale) + tr(' · día ',' · day ',' · dia ') + (k + 1) : when2(data,clock,locale) + ' UTC'}
+            {data.unit === 'day' ? day(clock,locale) + ' · MODIS ' + (k + 1) : when2(data,clock,locale) + ' UTC'}
           </div>
           {!compact && (
             <div className="ticks">

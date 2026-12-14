@@ -44,3 +44,6 @@
 .fp-project label,.fp-project button.ft-main {grid-column:1/-1;min-width:0}
 .fp-project label {margin-top:6px}
 .fp-project input {margin-top:4px;width:100%}
+.fp-project fieldset details {grid-column:1/-1;min-width:0}
+.fp-project .ft-actions button {overflow-wrap:anywhere;max-width:100%}
+.fp-project .ft-actions button[aria-label] {min-width:32px}

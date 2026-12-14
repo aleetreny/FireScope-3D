@@ -287,7 +287,7 @@ kbd { font-family: inherit; font-size: 10.5px; padding: 0 4px; border: 1px solid
 .fa-ptabs { padding: 4px 10px 10px; }
 .fa-ptabs button { white-space: nowrap; }
 .fa-peak.collide { visibility: hidden; }
-.fa-psheet { position: absolute; left: 0; right: 0; bottom: var(--pbar-h, 0px); top: 22%; z-index: 30; display: flex; flex-direction: column; background: var(--panel); animation: faUp .22s ease both; }
+.fa-psheet { position: absolute; left: 0; right: 0; bottom: var(--pbar-h, 0px); top: 22%; z-index: 30; display: flex; flex-direction: column; background: var(--panel); animation: faUp .22s ease; }
 @keyframes faUp { from { transform: translateY(24px); opacity: 0; } }
 .fa-psheet-h { display: flex; justify-content: space-between; align-items: center; padding: 12px 14px 8px; border-bottom: 1px solid var(--line); }
 .fa-psheet-h b { font-size: 14px; }
@@ -476,3 +476,6 @@ kbd { font-family: inherit; font-size: 10.5px; padding: 0 4px; border: 1px solid
   .phone .fa-ctl.case .zoom {display:flex}
   .phone .fa-ctl.case .zoom .fa-ex {display:none}
 }
+
+.fa-pbar .fa-tl.compact:has(.fa-by-time) {position:relative}
+.fa-pbar .fa-by-time {position:absolute;top:1px;left:8px;width:min(128px,40vw);height:24px;font-size:11px}

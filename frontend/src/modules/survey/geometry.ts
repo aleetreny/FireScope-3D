@@ -43,10 +43,10 @@ export function geodesic(a:Point,b:Point) {
   return NaN
 }
 
-function cross(a:Point,b:Point,c:Point){
+export function cross(a:Point,b:Point,c:Point){
   return (b[0]-a[0])*(c[1]-a[1])-(b[1]-a[1])*(c[0]-a[0])
 }
-function overlaps(a:Point,b:Point,c:Point,d:Point) {
+export function overlaps(a:Point,b:Point,c:Point,d:Point) {
   for(const i of [0,1])
     if(Math.max(a[i],b[i])<Math.min(c[i],d[i]) || Math.min(a[i],b[i])>Math.max(c[i],d[i]))return false
   return cross(a,b,c)*cross(a,b,d)<=0 && cross(c,d,a)*cross(c,d,b)<=0
@@ -127,6 +127,7 @@ export function gradient(grid:Grid,pt:Point) {
   const east=(z[k+1]+z[k+grid.width+1]-z[k]-z[k+grid.width])/(2*distance([x,y],[x+dx,y]))
   const south=(z[k+grid.width]+z[k+grid.width+1]-z[k]-z[k+1])/(2*distance([x,y],[x,y-dy]))
   const magnitude=Math.hypot(east,south)
+  if(!Number.isFinite(magnitude))return null
   const degrees=Math.atan(magnitude)/rad
   return {degrees,aspect:degrees<1?null:(360+Math.atan2(-east,south)/rad)%360, factor:Math.hypot(1,magnitude)}
 }

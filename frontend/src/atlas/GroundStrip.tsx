@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { LngLat } from 'maplibre-gl'
+import { LngLat, type MapMouseEvent } from 'maplibre-gl'
 import type { Locale } from '../contracts/atlasV2'
 import pin from '../../../infra/data-base.json'
 import { translate, number } from '../i18n/field'
@@ -124,6 +124,34 @@ function Passes({ engine, profile, id, locale, fireOn, onFocus }: Pick<Props, 'e
     return () => onFocus()
   }, [list,onFocus])
   const current = list?.[position]
+  const [selected, choose] = useState<number>()
+  useEffect(() => {
+    choose(undefined)
+    if (!current || !fireOn) return
+    const { map } = engine
+    function hit({point}: MapMouseEvent) {
+      if (!map.getLayer('case-fire') || map.getContainer().closest('.fa-main')?.querySelector('.fa-flight,.fa-tool-body')) return
+      const {x,y} = point
+      const hits = map.queryRenderedFeatures([[x-8,y-8],[x+8,y+8]], {layers:['case-fire']})
+      let best = Infinity
+      let index: number | undefined
+      for (const f of hits) {
+        const i = Number(f.properties?.i)
+        const p = current?.pixels[i]
+        if (!p || f.properties?.time !== p.time) continue // old tile during minute change
+        const delta = map.project([p.lon,p.lat]).dist(point)
+        if (delta < best) { best = delta; index = i }
+      }
+      choose(index)
+      if (index != null) {
+        run(false)
+        readout.current?.focus({preventScroll:true})
+        readout.current?.scrollIntoView({block:'nearest'})
+      }
+    }
+    map.on('click',hit)
+    return () => { map.off('click',hit) }
+  },[engine,current,fireOn])
   useEffect(() => {
     if (!current) return
     engine.setThermal(current.pixels)
@@ -141,6 +169,7 @@ function Passes({ engine, profile, id, locale, fireOn, onFocus }: Pick<Props, 'e
     {error ? <button className="btn-ghost" onClick={() => again(retry + 1)}>{t('Reintentar carga de FIRMS', 'Retry FIRMS positions', 'Tentar FIRMS novamente')}</button> : title + '…'}
   </div>
   const { pixels, low, shared, prior, utc } = current
+  const picked = selected == null ? undefined : pixels[selected]
   const date = new Date(utc).toLocaleDateString(locale, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' })
   const label = date + ' · ' + utc.slice(11,16) + ' UTC'
   return <section ref={readout} tabIndex={-1} className="fg-passes" aria-label={title}>
@@ -152,7 +181,14 @@ function Passes({ engine, profile, id, locale, fireOn, onFocus }: Pick<Props, 'e
         type="range" min={0} max={size-1} value={position} onChange={e => { run(false); move(+e.target.value) }} />
       <span>{position+1} / {size}</span>
     </div>}
-    <div className="fg-caption">
+    <div className="fg-caption" aria-live="polite">
+      {fireOn && picked && <div className="fg-reading">
+        <button type="button" aria-label={t('Cerrar detalle','Close details','Fechar detalhe')} onClick={()=>choose(undefined)}>×</button>
+        <b>{picked.sensor.split(' · ')[0]} · {picked.frp == null ? '—' : number(locale,picked.frp,2)+' MW'}</b>
+        {' · '}{number(locale,picked.lat,5)}°, {number(locale,picked.lon,5)}°
+        {picked.sensor.includes('low confidence') && ' · '+t('confianza baja','low confidence','baixa confiança')}
+        {picked.sensor.includes('shared') && ' · '+t('compartida','shared','partilhada')}
+      </div>}
       {!fireOn && <b>{t('Capa oculta', 'Layer hidden', 'Camada oculta')} · </b>}
       {prior && <b>{t('Antes del primer mapa', 'Before first map', 'Antes do primeiro mapa')} · </b>}
       {low > 0 && <b>{low} {t('de confianza baja', 'low confidence', 'de baixa confiança')} · </b>}

@@ -1,3 +1,4 @@
+import { heatDays } from './dailyHeat'
 // Read-only summaries of the loaded evidence. No map, store or network dependencies.
 import { useMemo, type ReactNode } from 'react'
 import type { Locale } from '../contracts/atlasV2'
@@ -64,7 +65,7 @@ export function Detections({ data, clock }: { data: Data; clock: number }) {
   const { t, locale, n } = usePanelText()
   const rows = data.signals ?? []
   const t0 = Date.parse(data.entry.start.slice(0, 10) + 'T00:00:00Z')
-  const shown = rows.filter(([d, , first]) => t0 + d * 24 * H + first * 60000 <= clock)
+  const shown = clock>=data.end ? rows : heatDays(data.entry,clock)??[]
   const later = rows.length - shown.length
   return (
     <Section
@@ -120,9 +121,9 @@ export function Detections({ data, clock }: { data: Data; clock: number }) {
             '). '
           : ''}
         {t(
-          'Las horas corresponden al paso del satélite. El máximo es la detección más potente del día, sin hora exacta. Un valor redondeado a 0 MW puede ser inferior a 0,5 MW. Los sensores tienen distinta resolución y sensibilidad. Se incluyen detecciones de baja confianza.',
-          'Times identify satellite passes. The peak is the strongest single detection that day, with no exact time. Values below 0.5 MW may round to zero. Sensors vary in resolution and sensitivity. Low-confidence detections are included.',
-          'As horas indicam a passagem do satélite. O máximo é a deteção mais potente do dia, sem hora exata. Um valor arredondado a 0 MW pode ser inferior a 0,5 MW. Os sensores têm resolução e sensibilidade diferentes. Incluem-se deteções de baixa confiança.',
+          'Los recuentos diarios aparecen tras el último paso registrado. El máximo es la detección más potente del día, sin hora exacta. Un valor redondeado a 0 MW puede ser inferior a 0,5 MW. Los sensores tienen distinta resolución y sensibilidad. Se incluyen detecciones de baja confianza.',
+          'Daily totals appear after the last recorded pass. The peak is the strongest single detection that day, with no exact time. Values below 0.5 MW may round to zero. Sensors vary in resolution and sensitivity. Low-confidence detections are included.',
+          'Os totais diários aparecem após a última passagem registada. O máximo é a deteção mais potente do dia, sem hora exata. Um valor arredondado a 0 MW pode ser inferior a 0,5 MW. Os sensores têm resolução e sensibilidade diferentes. Incluem-se deteções de baixa confiança.',
         )}
       </p>
     </Section>

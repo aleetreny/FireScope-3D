@@ -1,3 +1,4 @@
+import { heatDays } from '../../atlas/dailyHeat.ts'
 import type { Answer, CaseToolsProps, Locale, SourceRef } from '../../contracts/atlasV2'
 
 type Input = Partial<Pick<CaseToolsProps,'clockMs'|'clockBasis'|'knownSteps'>> & Pick<CaseToolsProps, 'entry' | 'steps' | 'step' | 'locale' | 'analysis' | 'profile' | 'context' | 'spectral'>
@@ -194,7 +195,7 @@ export function answer(input: Input, question: string): Finding | null {
       analysis?.thermal?.map((r) => ({ time: r[0], value: power ? r[3] : 1 })) ??
       profile?.firms?.map((r) => ({ time: r[0], value: power ? r[5] : r[1] })) ??
       (dated(e.start)
-        ? e.signals?.map((r) => ({
+        ? (limited ? heatDays(e,input.clockMs??-Infinity) : e.signals)?.map((r) => ({
             time: new Date(Date.parse(e.start.slice(0, 10)) + 86400000 * r[0]).toISOString().slice(0, 10),
             value: power ? r[5] : r[4],
           }))
@@ -274,7 +275,7 @@ export function answer(input: Input, question: string): Finding | null {
           'Los focos de calor por satélite (FIRMS) indican qué días hubo calor dentro del contorno final, no por dónde avanzó. Pueden ser de otro fuego. ',
           'Satellite heat detections (FIRMS) show the days with heat inside the final outline, not where it spread. They may belong to another fire. ',
           'Os focos de calor por satélite (FIRMS) indicam os dias com calor dentro do contorno final, não por onde avançou. Podem ser de outro fogo. ',
-        ) + ignition + ' ' + t('Si los focos son de este incendio, ya ardía el ', 'If these detections belong to this fire, it was already burning on ', 'Se os focos forem deste incêndio, já ardia a ') + start + '.',
+        ) + ignition + ' ' + t('Primer día con detecciones en este registro, ', 'First day with detections in this record, ', 'Primeiro dia com deteções neste registo, ') + start + '.',
         start,
       )
       if (found) found.text = label + ' · ' + f(total) + ' ' + (total === 1 ? t('foco de calor', 'heat detection', 'foco de calor') : t('focos de calor', 'heat detections', 'focos de calor'))
@@ -289,7 +290,7 @@ export function answer(input: Input, question: string): Finding | null {
       'A = ' + f(area) + ' ha',
       [{ time, value: area }],
       mapped.length ? mapped[0] : -1,
-      lead + ' ' + (days
+      lead + ' ' + (days && !limited
         ? t('El satélite no registró focos de calor dentro del contorno. ', 'Satellites recorded no heat detections inside the outline. ', 'O satélite não registou focos de calor dentro do contorno. ')
         : t('No hay datos de focos de calor por satélite para seguirlo. ', 'There are no satellite heat data to follow it. ', 'Não há dados de focos de calor por satélite para o seguir. ')) + ignition,
       time,

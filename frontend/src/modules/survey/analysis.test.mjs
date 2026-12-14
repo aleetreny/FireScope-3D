@@ -85,3 +85,15 @@ test('No retrospective layers before all delivered maps, no rounding on export',
  assert.equal(completeSequence({...p,knownSteps:[0,2,1],step:1}),true)
  assert.equal(fieldTime(p),id)
 })
+
+test('A missing terrain corner is not a zero or a known slope',()=>{
+ const values=grid.values.slice()
+ values[0]=NaN
+ const g={...grid,values}
+ const p=inspect([.0005,.0095],{grid:g})
+ assert.equal(p.height,null)
+ assert.equal(p.slope,null)
+ const z=zone(square(),{grid:g})
+ assert.ok(z.terrainFraction<1&&z.terrainFraction>.98)
+ assert.equal(z.surface,null)
+})

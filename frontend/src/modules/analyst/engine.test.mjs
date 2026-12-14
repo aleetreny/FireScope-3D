@@ -66,6 +66,10 @@ test('date precision, record area and thermal day stay distinct on GlobFire', ()
     signals: [[1, 1, 30, 110, 5, 22]],
   }
   const world = { entry, steps: steps.map((s, i) => ({ ...s, time: '2024-01-0' + (i + 1) + 'T00:00:00Z' })) }
+  const cut = { ...world, knownSteps:[0,1], clockMs: Date.parse('2024-01-02T01:49:59Z') }
+  assert.equal(ask('FRP',cut),null)
+  assert.equal(ask('detecciones',cut),null)
+  assert.match(ask('detecciones',{...cut,clockMs:cut.clockMs+1000}).text,/5/)
   assert.equal(ask('FRP', world).time, '2024-01-02')
   assert.match(ask('area', world).text, /100 ha/)
   assert.equal(ask('área ahora', world).href, '?case=check&gy=2024&step=2')
@@ -138,7 +142,7 @@ test('spread is answered from maps, a single outline or detections, never as fro
   const heat = ask('¿Cómo avanzó el incendio?', { ...outline, profile: { firms: [['2023-03-30', 0, 0, 0, '', null], ['2023-04-01', 2, 240, 300, '1', 9.8]] } })
   assert.equal(heat.text, 'Un solo contorno · 2 focos de calor')
   assert.match(heat.uncertainty, /^Hay un solo contorno: muestra el área final, no cómo avanzó el fuego\./)
-  assert.match(heat.uncertainty, /La hora de la ignición no consta.*ya ardía el 2023-04-01\./)
+  assert.match(heat.uncertainty, /La hora de la ignición no consta.*Primer día con detecciones en este registro, 2023-04-01\./)
   assert.equal(heat.time, '2023-04-01')
   assert.deepEqual(heat.sources.map((s) => s.title), ['EFFIS', 'NASA FIRMS'])
   const none = ask('Como avançou?', { ...outline, locale: 'pt', profile: { firms: [] } })
@@ -156,7 +160,7 @@ test('Camacha, a published single EFFIS outline, explains its spread evidence', 
   const a = ask('¿Cómo avanzó el incendio?', { entry, profile, steps: [{ time: entry.start, ha: 3, rings: read('effis/233.json')['216098'] }] })
   assert.equal(a.text, 'Un solo contorno · 1 foco de calor')
   assert.match(a.uncertainty, /Hay un solo contorno/)
-  assert.match(a.uncertainty, /ya ardía el 2023-04-01/)
+  assert.match(a.uncertainty, /Primer día con detecciones en este registro, 2023-04-01/)
   const entry2 = read('euro-atlas/index.json').find((e) => e.id === 'pt-002')
   const pt = ask('Como avançou o incêndio?', { locale: 'pt', entry: entry2, steps: read('euro-atlas/' + entry2.file).steps })
   assert.match(pt.text, new RegExp('^Avanço cartografado · ' + pt.points.filter((p) => p.value != null).length + ' mapas'))

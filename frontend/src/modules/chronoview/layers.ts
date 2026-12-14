@@ -41,7 +41,7 @@ export class SideLayers {
   readonly id: string
   private scene?: { key: HTMLCanvasElement | string; box: string }
   private raster?: { canvas: HTMLCanvasElement; box: string }
-  constructor(map: MLMap, id: string) {
+  constructor(map: MLMap, id: string, sketch:GeoJSON.Feature[]=[]) {
     this.map = map
     this.id = id
     const fills = map.getLayer('hills') ? 'hills' : undefined
@@ -66,6 +66,13 @@ export class SideLayers {
         'circle-pitch-alignment': 'viewport', 'circle-pitch-scale': 'viewport',
       },
     }, lines)
+    if(sketch.length){
+      map.addSource(p+'selection',{type:'geojson',data:{type:'FeatureCollection',features:sketch}})
+      for(const [suffix,width,color] of [['outline',5,'#173137'],['detail',2,'#7affff']] as const)
+        map.addLayer({id:p+suffix,type:'line',source:p+'selection',paint:{'line-color':color,'line-width':width}})
+      map.addLayer({id:p+'pin',type:'circle',source:p+'selection',filter:['==',['geometry-type'],'Point'],
+        paint:{'circle-radius':5,'circle-color':'#7affff','circle-stroke-color':'#173137','circle-stroke-width':2}})
+    }
   }
   private before(layer: string) {
     const order = this.map.getLayersOrder()
@@ -141,7 +148,7 @@ export class SideLayers {
     const map = this.map, p = this.id + '-'
     if (!map.style) return
     for (const l of map.getLayersOrder()) if (l.startsWith(p)) map.removeLayer(l)
-    for (const s of ['ext', 'gap', 'edge', 'heat', 'scene', 'raster']) if (map.getSource(p + s)) map.removeSource(p + s)
+    for (const s of ['ext', 'gap', 'edge', 'heat', 'scene', 'raster', 'selection']) if (map.getSource(p + s)) map.removeSource(p + s)
     if (map.hasImage(p + 'hatch')) map.removeImage(p + 'hatch')
     this.scene = this.raster = undefined
   }

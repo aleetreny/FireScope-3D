@@ -76,3 +76,5 @@
 .fa .fa-stage:has(.fa-flight) .fa-rortho-status:is([data-status=loading],[data-status=refining]),
 .fa .fa-stage:has(.fa-flight) .fa-mark:not(.sel) { visibility: hidden; }
 .fa:has(.fa-flight) .fa-rortho-meta:not(.bad) .st { display: none; }
+.fg-reading { min-height: 27px; padding-block: 4px; border-top: 1px solid var(--line); color: var(--ink); }
+.fg-reading button { float: right; width: 28px; min-height: 26px; border: 1px solid var(--line); color: var(--ink); font-size: 16px; }

@@ -44,3 +44,24 @@ test('quota failure reverts notebook changes and preserves pre-existing work',()
  assert.equal(localStorage.getItem(key),old)
  assert.equal(values.size,1)
 })
+
+test('Namespaced selection, cross-record measurements and damaged polygon imports', async()=>{
+ const {importAreas}=await import('./records.ts')
+ const {selection}=await import('../survey/session.ts')
+ const ring=[[0,0],[8,0],[8,8],[0,8],[0,0]]
+ const hole=[[1,1],[2,1],[2,2],[1,1]]
+ const parse=coordinates=>importAreas('test',JSON.stringify({type:'Polygon',coordinates}))
+ assert.equal(parse([ring,hole]).areas.length,1)
+ for(const invalid of [[[[0,0],[5,3],[0,2],[2,0],[0,0]]],[hole,ring],[ring,hole,hole],[ring,[[1,1],[1,9],[2,2],[1,1]]]]){
+  assert.throws(()=>parse(invalid))
+ }
+ storage()
+ const p=file()
+ p.selection={...draft('point'),points:[[0,0]]}
+ const result=await decodeProject(await encodeProject(p))
+ attach(result,id,'?case=effis-216098')
+ assert.deepEqual(selection(id),p.selection)
+ assert.equal(selection('other'),undefined)
+ p.measurements[0].result={collection:'effis',caseId:'other'}
+ await assert.rejects(encodeProject(p))
+})

@@ -14,20 +14,14 @@ import {invalid} from './geometry'
 import {useOverlay} from '../twin3d/overlay'
 import './survey.css'
 
-const sessionDrafts=new Map<string,Drawing>()
-const byMode=new Map<string,Drawing>()
-function remember(slot:Map<string,Drawing>, key:string, next:Drawing) {
-  slot.delete(key)
-  if(slot.size>=64)slot.delete(slot.keys().next().value!)
-  slot.set(key,next)
-}
+import {setDraft,getDraft} from './session'
 export default function Workbench({p,grid}:{p:CaseToolsProps; grid?:Grid|null}) {
   const key=recordKey(p)
   const {locale,engine:{map}}=p
   const t=translate(locale), titles=instruments(locale)
   const [recall]=useState(()=>selectedMeasurement(key))
-  useEffect(()=>{clearSelection()},[])
-  const [d,set]=useState<Drawing>(()=>recall??sessionDrafts.get(key)??draft())
+  useEffect(()=>{if(recall)setDraft(key,recall);clearSelection()},[key,recall])
+  const [d,set]=useState<Drawing>(()=>recall??getDraft(key)??draft())
   const [which,edit]=useState<0|1|2>(0)
   const [version,reset]=useState(0)
   // Keep each side's real edits when switching between two polygons.
@@ -52,8 +46,7 @@ export default function Workbench({p,grid}:{p:CaseToolsProps; grid?:Grid|null}) 
   const shadow=useMemo<GeoJSON.Feature[]>(()=>which===1&&d.second.length?[{type:'Feature',geometry:{type:'Polygon',coordinates:[[...d.second,d.second[0]]]},properties:{}}]:which===2?[{type:'Feature',geometry:{type:'Polygon',coordinates:[[...d.points,d.points[0]]]},properties:{}}]:[],[d.points,d.second,which])
   useOverlay(map,'first-sector',shadow)
   const store=(next:Drawing)=>{
-    remember(sessionDrafts,key,next)
-    remember(byMode,key+'/'+next.mode,next)
+    setDraft(key,next)
     set(next)
     notify('')
     warn('')
@@ -130,7 +123,7 @@ export default function Workbench({p,grid}:{p:CaseToolsProps; grid?:Grid|null}) 
       <select disabled={!!which} value={mode} data-survey="instrument" onChange={e=>{
         const next=e.target.value as Instrument
         const keep=modes[next]===kind && mode!=='sectors'
-        replace(byMode.get(key+'/'+next)??{...draft(next),points:keep?d.points:[]})
+        replace(getDraft(key,next)??{...draft(next),points:keep?d.points:[]})
       }}>{(Object.keys(titles) as Instrument[]).filter(k=>k!=='dates'||p.steps.length>1).map(k=><option value={k} key={k}>{titles[k]}</option>)}</select>
     </label>
     {mode==='dates'&&<div>

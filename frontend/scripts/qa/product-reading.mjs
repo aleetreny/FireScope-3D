@@ -50,7 +50,7 @@ try{
   })
   assert.deepEqual(await orders(),[1,2,3,8])
   const picker=page.locator('.fa-by-time:visible')
-  if(await picker.count()){
+  {
     await fit('.fa-by-time:visible')
     await picker.selectOption('4')
     await page.waitForURL(/step=4(&|$)/)
@@ -58,7 +58,36 @@ try{
     await picker.selectOption('3')
     await page.waitForURL(/step=8(&|$)/)
     assert.deepEqual(await orders(),[1,2,3,8])
-  }else assert.ok(width<768)
+  }
+  if(width===390 || width===1440){
+    await page.goto(site+link('effis-216098'))
+    await page.waitForFunction(()=>{
+      const m=window.__atlas?.map
+      return m?.getLayer('case-fire') && !m.isMoving() && m.queryRenderedFeatures({layers:['case-fire']}).length>0
+    })
+    const target=await page.evaluate(()=>{
+      const m=window.__atlas.map
+      const {lon,lat}=m.queryRenderedFeatures({layers:['case-fire']})[0].properties
+      const q=m.project([lon,lat]), b=m.getCanvas().getBoundingClientRect()
+      return [q.x+b.x,q.y+b.y]
+    })
+    await page.mouse.click(...target)
+    await page.locator('.fg-reading').waitFor()
+    assert.match(await page.locator('.fg-reading').innerText(),/NOAA-20.*9[,.]83 MW/)
+    await fit('.fg-reading')
+    await page.screenshot({path:out+'/pixel-'+width+'.png'})
+    await page.locator('.fg-reading button').click()
+    assert.equal(await page.locator('.fg-reading').count(),0)
+    const date=site+link('21391187',2025,'en')+'&render=measured&time=2025-08-23T'
+    await page.goto(date+'02:00:00Z')
+    await page.locator('.fa-banner').getByText(/no new map/).waitFor()
+    assert.doesNotMatch(await page.locator('.fa-banner').innerText(),/FIRMS 3/)
+    await page.goto(date+'06:40:39.669421Z')
+    await page.locator('.fa-banner').getByText(/no new map.*FIRMS 3/).waitFor()
+    await page.screenshot({path:out+'/gap-'+width+'.png'})
+    await page.reload()
+    await page.locator('.fa-banner').getByText(/no new map.*FIRMS 3/).waitFor()
+  }
   assert.deepEqual(errors,[])
   console.log('reading', width, 'OK')
   await page.close()
