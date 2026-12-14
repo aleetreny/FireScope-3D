@@ -1049,9 +1049,9 @@ try {
     await page.waitForFunction(() => Boolean(window.__atlas?.map?.getLayer('case-surface')))
 
     // Play hourly XOR mask reconstruction
-    await page.getByRole('button', { name: 'Play' }).click()
+    await page.getByRole('button', { name: 'Play', exact: true }).click()
     await page.waitForTimeout(2000)
-    await page.getByRole('button', { name: 'Pause' }).click()
+    await page.getByRole('button', { name: 'Pause', exact: true }).click()
     const pill = await page.locator('.fa-banner .pill').first().innerText()
     assert.match(pill, /Hourly extent \d+ of/)
     assert.ok(!pill.startsWith(`Hourly extent ${g.expectedSteps} of`), 'GOFER playback restarted from step 1')

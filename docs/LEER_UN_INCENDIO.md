@@ -33,6 +33,24 @@ La comparación abarca la zona de trabajo completa de Copernicus, que puede cont
 | Mirar fotos de antes y después | Fotos del terreno | Revisa fecha, cobertura y nubes. Una ortofoto de referencia sirve para orientarse. |
 | Saber qué significan el borde brillante o las llamas | La leyenda y la capa de ilustración | La ilustración ayuda a leer una huella. No mide la intensidad ni reproduce llamas observadas. |
 
+## Elegir el ritmo de la reproducción
+
+En [Covilhã](https://fireline-atlas.pages.dev/?case=pt-081&lang=es), pulsa la velocidad junto a las flechas de la cronología. La primera columna indica cuánto avanza el reloj del incendio en un segundo de reproducción. La segunda te ayuda a elegir cuánto quieres que dure el recorrido.
+
+- Para examinar cada observación, elige «Mapa a mapa». Cada mapa dura un segundo, aunque entre dos mapas hayan pasado varios días.
+- Para conservar los intervalos reales entre observaciones, elige una velocidad como «3 h/s». Cada segundo representa tres horas del registro.
+- Abre «Cómo leer el tiempo y las gráficas» para consultar qué mide cada serie. Un aumento brusco de la superficie cartografiada puede deberse a que el siguiente mapa cubre más terreno.
+
+## Comparar dos incendios que duraron tiempos distintos
+
+Abre [Covilhã y sus incendios similares](https://fireline-atlas.pages.dev/?case=pt-081&tool=compare&lang=es). Elige Arouca. El parecido se calcula con los datos que tienen en común. Mira primero las dos columnas para identificar qué se parece y qué cambia.
+
+1. La ficha de Covilhã puede estar al final del incendio, 422 horas después del inicio del registro. La comparación empieza en la última hora que permiten comparar ambas series, 138,5 horas. Cada incendio cuenta desde su propio inicio.
+2. A esa hora, el último mapa de Covilhã es el de las 136,5 h. El de Arouca es el de las 138,5 h. La hora entre paréntesis indica cuándo se hizo cada mapa. En este ejemplo, la medida de Covilhã tiene dos horas de antigüedad. Entre mapas se conserva la última observación disponible.
+3. Pulsa «Seguir la línea de tiempo» con el reloj de la ficha al final. Una vez terminada la serie de Arouca, verás «Sin mapa a esta hora». Pulsa «Última hora en común» para volver a comparar.
+
+Si solo hay un perímetro, como en [Losse](https://fireline-atlas.pages.dev/?case=effis-14935&tool=compare&lang=es), puedes comparar atributos como la superficie. Haría falta otro mapa con fecha para medir un cambio.
+
 ## Para trabajar sin un incendio seleccionado
 
 Desde el [atlas](https://fireline-atlas.pages.dev/?lang=es) puedes abrir tres páginas independientes.
@@ -40,3 +58,12 @@ Desde el [atlas](https://fireline-atlas.pages.dev/?lang=es) puedes abrir tres p�
 - [Analizar mi vídeo](https://fireline-atlas.pages.dev/?tool=vision&lang=es) procesa un archivo del dispositivo. Si quieres conocer los límites del modelo, elige expresamente un ejemplo de Pinhão o Evo.
 - [Comparar mapas de Copernicus](https://fireline-atlas.pages.dev/?tool=twoClocks&lang=es) permite elegir una zona. Abre la ficha del mapa seleccionado si quieres consultar el registro original.
 - [Comparar modelos de predicción](https://fireline-atlas.pages.dev/?tool=lab&lang=es) permite ver cómo se comportaron distintos métodos en incendios pasados. Es una evaluación retrospectiva. No ofrece un pronóstico para una emergencia.
+
+### Leer un ejemplo y evaluar el conjunto
+
+En «Comparar modelos de predicción», elige MODIS, el ejemplo de 2019 número 16052060 y «Conjunto de modelos».
+
+1. A la izquierda se ve lo que se conocía el segundo día. Quedaban 98 celdas sin marcar.
+2. En el centro, la probabilidad más alta que el modelo asignó a una de esas celdas fue del 34,7 %. A la derecha se ve lo que registró el satélite al día siguiente. Aparecieron cinco marcas nuevas.
+3. Cambia de modelo. La estimación del centro cambia. Las observaciones de ambos lados permanecen iguales.
+4. Para valorar los modelos usa «Resultados de toda la muestra». En este experimento hay 820.182 casos de prueba. La columna de celdas sin marca previa incluye tanto las que luego recibieron una marca como las que siguieron sin ella. Un error de Brier menor indica que las probabilidades se acercaron más a lo observado.

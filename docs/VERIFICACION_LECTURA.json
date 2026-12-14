@@ -1,0 +1,661 @@
+{
+  "clientRevision": "cf0ce362814fe7281c578fe05da51d18f5c6fe01",
+  "predecessor": "d39bd56daabd4308061deef44caa7d6026a38e32",
+  "restore": "https://785206c2.fireline-atlas.pages.dev",
+  "package": {
+    "files": 3224,
+    "bytes": 49669313,
+    "largest": 6596786,
+    "identicalProtectedFiles": 3126,
+    "indexHtmlSha256": "eec2732173236860b0b50f787c0ff554f3f4f5113850dcbd23270cf47457fed7",
+    "contentListSha256": "703bbd3fe4aacc1e199b4c342b8c84c9dff5621e7c3d879cccaef53694e81efe"
+  },
+  "candidate": "https://cc19b1ba.fireline-atlas.pages.dev",
+  "edition": {
+    "base": "https://fireline-atlas-data.alejandrotreny100.workers.dev/07a2e0b36f24a956b6e58a72eef3287294033d565e9c47dcc66d268a8caade37/",
+    "manifestSha256": "aff568257dcc98566749a6697aa24d80c1c4ceffe800cd427681ec6ab816b8ac"
+  },
+  "disk": {
+    "archiveMaps": 480,
+    "archiveAreas": 152,
+    "regional": {
+      "total": 684865,
+      "polygons": 647742,
+      "corrected": 46242,
+      "restored": 811,
+      "point_outside": 744,
+      "no_position": 3366,
+      "beyond_1km_proxy": 105,
+      "point_only": 33757
+    },
+    "globalRecords": {
+      "events": 12567011,
+      "cells": 424565217,
+      "sequences": 10607050,
+      "detections": 143384347
+    }
+  },
+  "languages": {
+    "recordJourneys": 8,
+    "toolViews": 99,
+    "byTool": {
+      "analyst": 12,
+      "compare": 12,
+      "dossier": 12,
+      "lab": 12,
+      "proTools": 12,
+      "twin3d": 12,
+      "twoClocks": 15,
+      "vision": 12
+    },
+    "locales": {
+      "en": 33,
+      "es": 33,
+      "pt": 33
+    },
+    "widths": {
+      "1440": 27,
+      "320": 24,
+      "390": 24,
+      "768": 24
+    }
+  },
+  "accessibility": {
+    "views": 19,
+    "automaticViolations": 0,
+    "manualReviewByView": {
+      "world": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "pick": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "effis": [
+        "color-contrast",
+        "label-content-name-mismatch",
+        "link-in-text-block"
+      ],
+      "worldday": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "maps": [
+        "color-contrast",
+        "label-content-name-mismatch",
+        "link-in-text-block"
+      ],
+      "hourly": [
+        "color-contrast",
+        "label-content-name-mismatch",
+        "link-in-text-block"
+      ],
+      "dossier": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "analyst": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "proTools": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "twin3d": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "compare": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "twoClocks": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "unlocated": [
+        "color-contrast"
+      ],
+      "larouco": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ],
+      "pinhao": [
+        "color-contrast",
+        "label-content-name-mismatch"
+      ]
+    }
+  },
+  "live": {
+    "providersMs": [
+      {
+        "id": "effis-281119",
+        "cc": "ES",
+        "mobile": false,
+        "coherent": 852,
+        "detail": 1868,
+        "partial": 0,
+        "unbacked": 0
+      },
+      {
+        "id": "effis-14935",
+        "cc": "FR",
+        "mobile": false,
+        "coherent": 1129,
+        "detail": 7079,
+        "partial": 0,
+        "unbacked": 0
+      },
+      {
+        "id": "effis-286236",
+        "cc": "IT",
+        "mobile": false,
+        "coherent": 876,
+        "detail": 876,
+        "partial": 0,
+        "unbacked": 0
+      },
+      {
+        "id": "gofer-2021-antelope",
+        "cc": "US",
+        "mobile": false,
+        "coherent": 2529,
+        "detail": 2529,
+        "partial": 0,
+        "unbacked": 0
+      },
+      {
+        "id": "effis-281119",
+        "cc": "ES",
+        "mobile": true,
+        "coherent": 729,
+        "detail": 1778,
+        "partial": 0,
+        "unbacked": 0
+      },
+      {
+        "id": "effis-14935",
+        "cc": "FR",
+        "mobile": true,
+        "coherent": 1825,
+        "detail": 4126,
+        "partial": 0,
+        "unbacked": 0
+      },
+      {
+        "id": "effis-286236",
+        "cc": "IT",
+        "mobile": true,
+        "coherent": 712,
+        "detail": 712,
+        "partial": 0,
+        "unbacked": 0
+      },
+      {
+        "id": "effis-288054",
+        "cc": "PT",
+        "mobile": true,
+        "coherent": 24509,
+        "detail": 30859,
+        "partial": 0,
+        "unbacked": 0
+      },
+      {
+        "id": "gofer-2021-antelope",
+        "cc": "US",
+        "mobile": true,
+        "coherent": 2161,
+        "detail": 2161,
+        "partial": 0,
+        "unbacked": 0
+      }
+    ],
+    "mobileHandover": "gofer-2021-antelope",
+    "passed": [
+      "0ES",
+      "0FR",
+      "0IT",
+      "0US",
+      "1ES",
+      "1FR",
+      "1IT",
+      "1PT",
+      "1US",
+      "1handover"
+    ],
+    "failed": [
+      "0PT",
+      "specialist-live"
+    ],
+    "complete": false,
+    "method": "Combined desktop run interrupted, recorded per region and device. Same checks and release. Includes interrupted attempts below.",
+    "incompleteAttempts": [
+      {
+        "attempt": "live-fifth",
+        "id": "effis-288054",
+        "device": "0PT",
+        "loaded": 15,
+        "total": 22,
+        "unbacked": 0
+      },
+      {
+        "attempt": "live-first",
+        "id": "effis-288054",
+        "device": "0PT",
+        "loaded": 18,
+        "total": 19,
+        "unbacked": 0
+      },
+      {
+        "attempt": "live-fourth",
+        "id": "effis-14935",
+        "device": "0FR",
+        "loaded": 95,
+        "total": 98,
+        "unbacked": 0
+      },
+      {
+        "attempt": "live-second",
+        "id": "effis-288054",
+        "device": "0PT",
+        "loaded": 10,
+        "total": 24,
+        "unbacked": 0
+      },
+      {
+        "attempt": "live-sixth",
+        "id": "effis-14935",
+        "device": "0FR",
+        "loaded": 95,
+        "total": 97,
+        "unbacked": 0
+      },
+      {
+        "attempt": "live-third",
+        "id": "effis-14935",
+        "device": "0FR",
+        "loaded": 96,
+        "total": 97,
+        "unbacked": 0
+      },
+      {
+        "attempt": "individual",
+        "id": "effis-288054",
+        "device": "0PT",
+        "loaded": 0,
+        "total": 18,
+        "unbacked": 0
+      },
+      {
+        "attempt": "specialist-live",
+        "device": "specialist-live",
+        "status": 1
+      },
+      {
+        "attempt": "individual",
+        "id": "effis-288054",
+        "device": "0PT",
+        "loaded": 0,
+        "total": 18,
+        "unbacked": 0
+      },
+      {
+        "attempt": "specialist-live",
+        "device": "specialist-live",
+        "status": 1
+      },
+      {
+        "attempt": "specialist-live",
+        "device": "specialist-live",
+        "status": 1
+      },
+      {
+        "attempt": "individual",
+        "id": "effis-288054",
+        "device": "0PT",
+        "loaded": 10,
+        "total": 23,
+        "unbacked": 0
+      }
+    ],
+    "comparisonWithPriorRelease": {
+      "missingInPriorRelease": [
+        "0PT",
+        "specialist-live"
+      ],
+      "unchangedImageryLoaders": true,
+      "Cabreiro": {
+        "effisId": 288054,
+        "previousLoaded": 10,
+        "previousTotal": 28,
+        "singleTileMs": 23304,
+        "firstByteMs": 22828,
+        "bytes": 1012361,
+        "wmsBudgetMs": 12000
+      },
+      "Pinhao": {
+        "missing": [
+          "DGT imagery"
+        ],
+        "priorTerrainRings": 2,
+        "priorHeightSpanM": 651.1
+      }
+    }
+  },
+  "pairedBrowserMs": {
+    "unit": "ms, heap and bytes in bytes, requests a count",
+    "statistic": [
+      "median",
+      "p95"
+    ],
+    "perCondition": 24,
+    "order": "ABBA",
+    "localLatencyMs": 40,
+    "previous": {
+      "cold": {
+        "useful": [
+          498,
+          620
+        ],
+        "geometry": [
+          548,
+          743
+        ],
+        "detail": [
+          767,
+          966
+        ],
+        "frame95": [
+          17,
+          33
+        ],
+        "bytes": [
+          4319248,
+          5588532
+        ],
+        "heap": [
+          48083300,
+          73542124
+        ],
+        "requests": [
+          98,
+          127
+        ]
+      },
+      "warm": {
+        "useful": [
+          372,
+          445
+        ],
+        "geometry": [
+          419,
+          546
+        ],
+        "detail": [
+          530,
+          716
+        ],
+        "frame95": [
+          17,
+          17
+        ],
+        "bytes": [
+          0,
+          2375
+        ],
+        "heap": [
+          89646185,
+          159328929
+        ],
+        "requests": [
+          0,
+          1
+        ]
+      }
+    },
+    "candidate": {
+      "cold": {
+        "useful": [
+          501,
+          622
+        ],
+        "geometry": [
+          549,
+          741
+        ],
+        "detail": [
+          773,
+          963
+        ],
+        "frame95": [
+          17,
+          17
+        ],
+        "bytes": [
+          4328469,
+          5597753
+        ],
+        "heap": [
+          48290908,
+          96649382
+        ],
+        "requests": [
+          98,
+          127
+        ]
+      },
+      "warm": {
+        "useful": [
+          371,
+          441
+        ],
+        "geometry": [
+          428,
+          540
+        ],
+        "detail": [
+          511,
+          713
+        ],
+        "frame95": [
+          17,
+          17
+        ],
+        "bytes": [
+          0,
+          2375
+        ],
+        "heap": [
+          89384073,
+          168792694
+        ],
+        "requests": [
+          0,
+          1
+        ]
+      }
+    },
+    "note": "Local transport. Measured during validation. Concurrent processes can affect latency and heap."
+  },
+  "reading": {
+    "playbackSelections": 65,
+    "playbackRoutes": [
+      "case=pt-081 1402 900 11 OK",
+      "case=pt-081 320 645 11 OK",
+      "case=ourense 1024 455 11 OK",
+      "case=21391187&gy=2025 390 844 11 OK",
+      "case=gofer-2020-zogg 1280 760 11 OK",
+      "incident=larouco-2025-08&nointro 1440 900 5 OK",
+      "incident=pinhao-2019-03-01&nointro 390 844 5 OK"
+    ],
+    "guide": [
+      "1440 es layers, paired timeline, single outline and 3 experiments OK",
+      "320 pt layers, paired timeline, single outline and 3 experiments OK",
+      "390 en layers, paired timeline, single outline and 3 experiments OK"
+    ],
+    "standaloneLab": [
+      "es 360",
+      "en 430",
+      "pt 320"
+    ],
+    "comparison": [
+      "desktop",
+      "mobile"
+    ],
+    "method": "Scripted browser checks and walkthroughs. No external participant study."
+  },
+  "survey": {
+    "size": 1237,
+    "source": {
+      "au": 59,
+      "bombers": 52,
+      "ca": 58,
+      "cems": 51,
+      "effis": 167,
+      "egif": 52,
+      "emsr837": 1,
+      "feds": 57,
+      "gofer": 28,
+      "icnf": 53,
+      "ics209": 57,
+      "medeu": 49,
+      "mtbs": 53,
+      "nbac": 53,
+      "nifc": 58,
+      "pt": 49,
+      "world": 340
+    },
+    "mode": {
+      "perimeter": 805,
+      "point": 105,
+      "sequence": 311,
+      "unlocated": 16
+    },
+    "width": {
+      "1024": 240,
+      "1440": 240,
+      "320": 277,
+      "390": 240,
+      "768": 240
+    },
+    "failures": 0
+  },
+  "reserved": {
+    "size": 253,
+    "source": {
+      "au": 11,
+      "bombers": 10,
+      "ca": 10,
+      "cems": 9,
+      "effis": 30,
+      "egif": 10,
+      "feds": 14,
+      "icnf": 9,
+      "ics209": 10,
+      "medeu": 7,
+      "mtbs": 9,
+      "nbac": 9,
+      "nifc": 10,
+      "pt": 9,
+      "world": 96
+    },
+    "mode": {
+      "perimeter": 167,
+      "point": 19,
+      "sequence": 64,
+      "unlocated": 3
+    },
+    "width": {
+      "1024": 43,
+      "1440": 30,
+      "320": 60,
+      "390": 60,
+      "768": 60
+    },
+    "failures": 0
+  },
+  "annualAgainstDirect": {
+    "pairs": 436,
+    "blocks": 425
+  },
+  "validationRuns": {
+    "full": "Interrupted at atlas-test by ambiguous Play / Playback speed locator. Corrected to exact accessible name. All journeys repeated on same client.",
+    "repeated": [
+      "archive-flows-test",
+      "atlas-test",
+      "benchmark",
+      "evidence-browser-test",
+      "exports",
+      "field",
+      "replay-language",
+      "replays",
+      "seasonal-test",
+      "service-worker",
+      "specialist",
+      "transport0",
+      "transport1",
+      "vision-ui"
+    ]
+  },
+  "automatedChecks": [
+    "access",
+    "anchors",
+    "archive-flows-test",
+    "atlas-test",
+    "benchmark",
+    "cache",
+    "calendar",
+    "catalogue",
+    "catalogue-failures",
+    "clarity",
+    "compile",
+    "context",
+    "dossier",
+    "dossiers",
+    "effis-lookup-test",
+    "evidence-browser-test",
+    "evidence-test",
+    "expanded-test",
+    "expanded-worker-test",
+    "exports",
+    "field",
+    "global-edition",
+    "globfire-lookup-test",
+    "interaction",
+    "interrupt",
+    "layout",
+    "lint",
+    "mirror",
+    "modules",
+    "navigation",
+    "offline-cover",
+    "parity",
+    "pipeline",
+    "playback",
+    "reading",
+    "recovery",
+    "regional",
+    "replay-language",
+    "replays",
+    "reserved",
+    "ruff",
+    "sample",
+    "scene-search-test",
+    "seasonal-test",
+    "service-worker",
+    "signed-change",
+    "specialist",
+    "survey",
+    "terrain-transport-test",
+    "thermal",
+    "tool-language",
+    "transport0",
+    "transport1",
+    "vision-ui",
+    "world"
+  ],
+  "immutable": "https://d50b33ff.fireline-atlas.pages.dev",
+  "production": "https://fireline-atlas.pages.dev"
+}

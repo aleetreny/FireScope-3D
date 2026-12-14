@@ -80,7 +80,7 @@ Para repetir únicamente los recorridos de comprensión sobre un cliente ya empa
 export ATLAS_DIST="$paquete"
 export QA_OUT="$PWD/data/cache/verificacion/recorridos-$(date -u +%Y%m%dT%H%M%SZ)"
 mkdir -p "$QA_OUT"
-for caso in navigation clarity tool-language replay-language; do
+for caso in navigation playback reading clarity tool-language replay-language; do
   node frontend/scripts/qa/chrome-run.mjs "frontend/scripts/qa/$caso.mjs"
 done
 node frontend/scripts/qa/chrome-run.mjs frontend/src/modules/vision/verify-ui.mjs
@@ -89,6 +89,8 @@ node frontend/scripts/qa/chrome-run.mjs frontend/src/modules/vision/verify-ui.mj
 | Recorrido | Qué invalida la entrega |
 | --- | --- |
 | `navigation` | Cámara del incendio al regresar al mundo, filtros o idioma perdidos, búsqueda sin foco, etiquetas fuera de la cartografía, solapamiento al cambiar de tamaño. |
+| `playback` | Una velocidad queda detrás del mapa, créditos u otro control, recibe el clic una fila distinta, o se pierde el acceso al cambiar el tamaño de la ventana o usar el teclado. Comprueba cada opción en las dos familias de visores. |
+| `reading` | La leyenda de color no corresponde a la capa activa, un reloj arrastra al otro sin permiso, se muestra una evolución sin observaciones o las cifras del ejemplo y los resultados de la muestra no coinciden con los datos publicados. |
 | `clarity` | Ficha sin contexto antes de las herramientas, idioma incorrecto, avisos de catálogo mal interpretados o pérdida del incendio o del instante al visitar Métodos. |
 | `tool-language` | Cambio de incendio al traducir, respuestas fuera de pantalla, confusión entre herramientas de la ficha y del atlas, portada sin mapa, pérdida de foco al elegir una zona lejana en la lista o reproducción de un ejemplo sin haberlo pedido. |
 | `vision-ui` | Reproducción, 15 comparaciones de máscaras de humo, archivo local sin envío, cambio de modelo, vista en directo y salto de pregunta a mapa. |
