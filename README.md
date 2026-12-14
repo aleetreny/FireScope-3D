@@ -1,5 +1,7 @@
 # Fireline Atlas
 
+[![Fireline Atlas — Wildfire history in 3D. A globe showing historical fire records.](docs/fireline-atlas.png)](https://fireline-atlas.pages.dev/)
+
 **How did a fire grow, what did each sensor see and when did that information become available?**
 
 [Open the atlas](https://fireline-atlas.pages.dev/) · [Larouco 3D](https://fireline-atlas.pages.dev/?incident=larouco-2025-08) · [Pinhão UAV](https://fireline-atlas.pages.dev/?incident=pinhao-2019-03-01) · [Download for QGIS](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-lab-v2.1)
@@ -14,16 +16,16 @@ Fireline Atlas helps wildfire analysts, researchers and instructors study histor
 
 [Compare temperature and precipitation before Covilhã](https://fireline-atlas.pages.dev/?case=pt-081&tool=dossier&climate=before-30-1991) with the same dates in other years, then switch to the 90 days after the record ends. [Read the scientific record for Covilhã](https://fireline-atlas.pages.dev/?case=pt-081&tool=dossier) to inspect each capture, compare the footprint with a local land-cover sample and check which monthly VIIRS burn dates fall outside the record. [Laza](https://fireline-atlas.pages.dev/?case=effis-209585&tool=dossier) illustrates the week before the first EFFIS map. [Methods](https://fireline-atlas.pages.dev/methods.html#observation-calendar) · [Product priorities and acceptance criteria in Spanish](docs/PRODUCTO.md)
 
-Open a record and select one of the eight research tools. The map stays on the same terrain while the evidence changes. The globe also links directly to the Larouco case for exploring Copernicus maps, comparing fires and testing models.
+Each record offers tools suited to its evidence. [Measure a hillside](https://fireline-atlas.pages.dev/?case=effis-216098&tool=twin3d) or [compare two satellite images](https://fireline-atlas.pages.dev/?case=pt-029&tool=twin3d&cv=side&cva=lab-b&cvb=lab-a). Save measurements and notes as a private project, or share a link to the public map. The prediction lab and video analysis are separate atlas tools. [Product guide and validation results in Spanish](docs/PRODUCTO_CARTOGRAFICO.md)
 
 For an example of why publication order matters, open [Ourense at 22:30 UTC on 26 August](https://fireline-atlas.pages.dev/?case=ourense&clock=delivery&time=2025-08-26T22%3A30%3A00Z). The fourth available map was number eight by capture order. Switch clocks to see how later deliveries fill the gaps.
 
 * **[Case file](https://fireline-atlas.pages.dev/?case=effis-281119&tool=dossier&lang=es)** shows the available evidence in 14 sections. The edition indexes 13,363,239 source records with another 9,557 aliases. A single event can have several records. Related records retain their identifiers, source dates and disagreements.
-* **[Copernicus timeline](https://fireline-atlas.pages.dev/?case=ourense&tool=twoClocks)** separates observation and publication for 480 maps of 152 areas. Compare changes over the common footprint in 328 consecutive pairs, then examine newly visible ground.
+* **[Copernicus timeline](https://fireline-atlas.pages.dev/?case=ourense&tool=twoClocks)** separates observation and delivery for 480 maps of 152 areas. Compare changes over the common footprint in 328 consecutive pairs, then examine newly visible ground.
 * **[Compare](https://fireline-atlas.pages.dev/?case=pt-081&tool=compare)** ranks similar cases and shows how much each measurement contributes. The quick world sample contains 49,102 records. The opt-in search streams all 24 years, with fewer comparable variables. **[Ask the analyst](https://fireline-atlas.pages.dev/?case=pt-081&tool=analyst&lang=es)** calculates supported quantities in the browser and links to their map steps.
-* **[Prediction laboratory](https://fireline-atlas.pages.dev/?case=ourense&tool=lab)** compares seven historical baselines and models. On 820,182 held-out MODIS windows, 80.72% overall coverage fell to 57.08% when restricted to windows that added cells. The [protocol](pipeline/prediction_lab/README.md) reports transfer, timing, thresholds and an exploratory wider envelope. No live forecast is provided.
+* **[Prediction laboratory](https://fireline-atlas.pages.dev/?tool=lab)** compares seven historical baselines and models. On 820,182 held-out MODIS windows, 80.72% overall coverage fell to 57.08% when restricted to windows that added cells. The [protocol](pipeline/prediction_lab/README.md) reports transfer, timing, thresholds and an exploratory wider envelope. No live forecast is provided.
 * **[Terrain profile](https://fireline-atlas.pages.dev/?case=pt-081&tool=twin3d&lang=es)** samples a transect, with slope, height and the interval between mapped observations. **[Field tools](https://fireline-atlas.pages.dev/?case=pt-081&tool=proTools&lang=es)** keeps notes and imports local to the browser. [Export details and limits](frontend/src/modules/proTools/README.md) cover PDF, CSV, video, GeoJSON, GeoPackage, GeoTIFF and GeoParquet.
-* **[Vision](https://fireline-atlas.pages.dev/?case=pt-081&tool=vision)** processes a local video in your browser. Burned-area evaluation covers one flight. Smoke evaluation holds out four sites. The exported smoke model marked more than 1% of pixels in 59 of 89 negative controls. [Model cards and reproduction](pipeline/vision_v2/README.md) explain why this remains experimental.
+* **[Vision](https://fireline-atlas.pages.dev/?tool=vision)** processes a local video in your browser. Burned-area evaluation covers one flight. Smoke evaluation holds out four sites. The exported smoke model marked more than 1% of pixels in 59 of 89 negative controls. [Model cards and reproduction](pipeline/vision_v2/README.md) explain why this remains experimental.
 
 [Distribution and coverage](infra/README.md) · [GeoParquet and analytical tables](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-science-v2) · [Python reader](sdk/README.md) · [Research files](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-research-v2) · [Daily NOAA-20 archive](https://github.com/aleetreny/fireline-atlas/releases/tag/observations-2026)
 
@@ -161,7 +163,11 @@ node scripts/audit/ai.mjs && node scripts/audit/live.mjs                   # vis
 node --experimental-strip-types scripts/ai/calibrate.mjs                   # visual-search match strength
 ```
 
-The audit scripts are described in [`frontend/scripts/audit/README.md`](frontend/scripts/audit/README.md). Every push to `main` runs the pipeline tests and deploys the site ([`.github/workflows/`](.github/workflows/)).
+The audit scripts are described in [`frontend/scripts/audit/README.md`](frontend/scripts/audit/README.md). Pushes to `main` run the [verification workflows](.github/workflows/). Cloudflare Pages is published independently after validation.
+
+### About the cover
+
+The [social preview](docs/fireline-atlas.png) uses Natural Earth outlines and all 24 annual [GlobFire grids](docs/GLOBAL_ATLAS.md) from the European Commission JRC / GWIS. Dots represent archive record counts in one-degree cells, grouped as 1–9, 10–99, 100–999 or 1,000 and above. They show neither area burned nor current fire risk. To regenerate both formats from the checked-in data, run `node frontend/scripts/social-card.mjs` after installing the frontend dependencies. The script writes the PNG and the compressed sharing image to `data/cache/social/`.
 
 ## Limits
 

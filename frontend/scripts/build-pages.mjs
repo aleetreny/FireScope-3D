@@ -63,6 +63,7 @@ if (isolated) {
 }
 await build({ root, build: { copyPublicDir: false, outDir: out, emptyOutDir: !isolated } })
 copyFileSync(join(root, 'public/sw.js'), join(out, 'sw.js'))
+copyFileSync(join(root, 'public/assets/fireline-atlas.jpg'), join(out, 'assets/fireline-atlas.jpg'))
 // These content-addressed fixes travel with the client, independently of the immutable atlas.
 cpSync(join(root, 'public/corrections'), join(out, 'corrections'), { recursive: true })
 cpSync(join(root, 'public/evidence'), join(out, 'evidence'), { recursive: true })

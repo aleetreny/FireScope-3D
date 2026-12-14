@@ -47,11 +47,26 @@ async function request(u, { method = 'GET', headers = {}, status = 200 } = {}) {
   return r
 }
 
+// Older releases remain verifiable for rollback. If a social card is
+// advertised, the crawlers must get the actual image on both entry pages.
+const card = 'assets/fireline-atlas.jpg'
+const entryPages = ['index.html', 'methods.html'].map(path => read(path).toString())
+const hasCard = files.includes(card) || entryPages.some(html => html.includes('og:image'))
+if (hasCard) {
+  assert(files.includes(card))
+  for (const html of entryPages) {
+    for (const meta of ['property="og:image"', 'name="twitter:image"']) {
+      assert(html.includes(meta + ' content="https://fireline-atlas.pages.dev/' + card + '"'), meta)
+    }
+    assert(html.includes('name="twitter:card" content="summary_large_image"'))
+  }
+}
 const resources = [
   'index.html',
   'data-base.json',
   'methods.html',
   'sw.js',
+  ...(hasCard ? [card] : []),
   ...Array.from(
     read('index.html')
       .toString()
@@ -65,6 +80,7 @@ for (const name of resources) {
   assert(name, 'Unresolved resource')
   const u = new URL(name === 'index.html' ? '/' : name === 'methods.html' ? '/methods' : name, site)
   const r = await request(u)
+  if (name === card) assert.match(r.headers.get('content-type') ?? '', /^image\/jpeg\b/i)
   const bytes = Buffer.from(await r.arrayBuffer())
   assert.equal(sha(bytes), sha(read(name)), name)
   console.log(name, bytes.length, r.headers.get('cache-control'), r.headers.get('etag'))
