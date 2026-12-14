@@ -114,3 +114,5 @@ export function interval(data: Data, i: number) {
 // Preserve EFFIS midnight source stamps in the detailed record. They may be date-only.
 export const isMidnight = (t: string) => t.length === 10 || /^[T ]00:00(?::00(?:\.0+)?)?Z?$/.test(t.slice(10))
 export const published = (t: string | null, brief = false, locale = 'en') => (t ? (locale === 'en' ? dmy(t) : when(t.slice(0,10),locale)) + (t.length > 10 && !(brief && isMidnight(t)) ? ' · ' + t.slice(11, 16) : '') : '—')
+
+export const powerWindow = (hours: number) => hours > 72 ? 6 : hours > 24 ? 3 : 1

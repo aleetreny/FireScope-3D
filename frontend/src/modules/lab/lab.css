@@ -65,3 +65,8 @@
   .prediction-lab :is(th, td) { padding: 6px 1px; }
   .prediction-lab .pl-scale { font-size: 11px; }
 }
+
+.prediction-lab .pl-example { border-block: 1px solid var(--edge); padding-block: 7px; }
+.prediction-lab .pl-example dd { max-width: 135px; white-space: normal; text-align: right; }
+.prediction-lab .pl-tests { border-top: 2px solid var(--ink); margin-top: 20px; padding-top: 12px; }
+.prediction-lab .pl-lowest strong { color: var(--ink); }

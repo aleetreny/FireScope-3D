@@ -1,4 +1,4 @@
-import { day, hm, when2, extentWord, num, tickHours, weatherAt, weatherSeries, interval } from './caseFormat'
+import { day, hm, when2, extentWord, num, tickHours, weatherAt, weatherSeries, interval, powerWindow } from './caseFormat'
 import { useCallback, useEffect, useState, useMemo, useRef } from 'react'
 import { Icon } from '../components/Icon'
 import { MiniChart, type Pt } from '../components/MiniChart'
@@ -70,6 +70,7 @@ export function Charts({ data, locale, clock, delivery, compare }: SeriesProps &
         : hasFire
           ? 'frp'
           : 'wind'
+  const windowHours = powerWindow(domain[1])
   const thirdPts = useMemo((): Pt[] => {
     if (third === 'det' || third === 'peak') {
       // one bar per UTC day with FIRMS detections inside the perimeter
@@ -87,8 +88,8 @@ export function Charts({ data, locale, clock, delivery, compare }: SeriesProps &
       return out
     }
     if (third === 'frp') {
-      // summed fire radiative power per 3 h window
-      const w = domain[1] > 72 ? 6 : domain[1] > 24 ? 3 : 1
+      // Use the same interval for the data, chart label and reading guide.
+      const w = windowHours
       const nb = Math.ceil(domain[1] / w) + 1
       const sum = new Array<number | null>(nb).fill(0)
       for (const p of data.hotspots) {
@@ -104,10 +105,10 @@ export function Charts({ data, locale, clock, delivery, compare }: SeriesProps &
     return weatherSeries(data.context, field)
       .filter((r) => r.t >= data.start - H && r.t <= data.end + H)
       .map((r) => ({ x: hx(r.t), y: r.v }))
-  }, [third, data, hx, domain])
+  }, [third, data, hx, domain, windowHours])
   const cursor = hx(clock)
   const thirdMeta: Record<Third, [string, string, string, string]> = {
-    frp: [t('Potencia', 'Fire power', 'Potência'), 'MW · FIRMS', t('EXTERNO', 'EXTERNAL', 'EXTERNO'), '#d9822b'],
+    frp: [t('Potencia', 'Fire power', 'Potência'), 'MW · ' + windowHours + ' h · FIRMS', t('EXTERNO', 'EXTERNAL', 'EXTERNO'), '#d9822b'],
     wind: [t('Viento', 'Wind', 'Vento'), 'km/h · ERA5', t('EXTERNO', 'EXTERNAL', 'EXTERNO'), '#3b82c4'],
     rh: [t('Humedad', 'Humidity', 'Humidade'), '% · ERA5', t('EXTERNO', 'EXTERNAL', 'EXTERNO'), '#4f7a3a'],
     temp: [t('Temperatura', 'Temperature', 'Temperatura'), '°C · ERA5', t('EXTERNO', 'EXTERNAL', 'EXTERNO'), '#c2410c'],

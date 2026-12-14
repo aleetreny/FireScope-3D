@@ -96,12 +96,12 @@ export function SpeedMenu({ locale, value, options, label, seconds, onChange }: 
       }}>
       <div aria-hidden="true">
         <span>{t('Avance por segundo', 'Per second', 'Avanço por segundo')}</span>
-        <span>{t('Duración total', 'Full playback', 'Duração total')}</span>
+        <span>{t('Reproducción', 'Playback time', 'Reprodução')}</span>
       </div>
       {options.map(s => <button key={s} role="menuitemradio" tabIndex={-1} aria-checked={s === value}
         onClick={() => { onChange(s); close() }}>
         {rate(s)}
-        <small>{s === 0 ? t('1 mapa por segundo', '1 map per second', '1 mapa por segundo')
+        <small>{s === 0 ? t('1 s por mapa', '1 s per map', '1 s por mapa')
           : <><span className="sr-only">{t('Duración total', 'Full playback', 'Duração total')} </span>{duration(seconds(s))}</>}</small>
       </button>)}
     </div>, document.body)}

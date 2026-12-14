@@ -1,4 +1,4 @@
-import { recordNote } from './coverLabels'
+import { qualityLabel, recordNote } from './coverLabels'
 import { Charts,Events } from './caseSeries'
 import { isMidnight, published, day, hm, stamp, shortSeries, droneFrames, seconds, when2, utc, unitName, mapNumber, extentWord, dmy, num, duration, dayWindow, seriesRange, tickHours, weatherAt, interval } from './caseFormat'
 import { useFootprintLocator } from './map/useFootprintLocator'
@@ -56,6 +56,7 @@ import { SceneFinder } from './SceneFinder'
 import { translate } from '../i18n/field'
 import { crop, fetchPhoto, type Photo, type Side } from './sceneLayer'
 import { twilight } from './map/lighting'
+import { TimelineKey, LandKey, landName } from './ReadingKey'
 import { CaseBrief } from './CaseBrief'
 import type { PassFocus } from './brief'
 import { EvidenceComparison, ReferenceOverlay } from './EvidenceComparison'
@@ -1705,6 +1706,7 @@ function LayerRow({ id, label, swatch, available = true, slider = true, note }: 
   const l = tint != null && id === 'scar' ? { ...layer, opacity:tint } : layer
   const on = l.on && available && !(tint != null && id === 'fx')
   return (
+    <>
     <label className={'layer' + (on ? '' : ' off') + (slider ? '' : ' toggle') + (available ? '' : ' na')} title={note}>
       <input type="checkbox" className="cb" checked={on} disabled={!available} onChange={(e) => setLayer(id, { on: e.target.checked })} />
       <span className="sw" style={{ background: swatch }} />
@@ -1718,6 +1720,9 @@ function LayerRow({ id, label, swatch, available = true, slider = true, note }: 
         <span className="pct">{available ? '' : 'n/a'}</span>
       )}
     </label>
+    {on && id === 'land' && <LandKey />}
+    {on && note && ['fire', 'dnbr', 'fx', 'undated'].includes(id) && <p className="fa-layer-reading">{note}</p>}
+    </>
   )
 }
 
@@ -1801,6 +1806,7 @@ function LayersTab({ data, locale, bar }: { data: Data; locale: Locale; bar: Rea
              'There is one outline. Lower its opacity to see the ground beneath it.',
              'Só há um contorno. Reduza a opacidade para ver o terreno por baixo.')
            : t('Cada punto indica dónde detectó calor un satélite.', 'Each point shows where a satellite detected heat.', 'Cada ponto indica onde um satélite detetou calor.')}
+          {data.dated && <TimelineKey data={data}/>}
         </div>}
         {data.steps.length > 0 && <LayerRow id="scar" label={data.unit === 'day' ? t('Celdas por día','Burned cells by day','Células por dia') : data.dated ? t('Área quemada','Burned area','Área ardida') : t('Perímetro cartografiado','Mapped perimeter','Perímetro cartografado')} swatch={data.dated ? rampCss : 'linear-gradient(125deg,#453332,#a68968)'} />}
         {data.dated && <LayerRow id="front" label={outlineLabel(data,locale)} swatch="linear-gradient(90deg,#ff6a1a,#ffe7b5,#ff6a1a)" slider={false} />}
@@ -1815,7 +1821,7 @@ function LayersTab({ data, locale, bar }: { data: Data; locale: Locale; bar: Rea
         )}
         {(data.hotspots.length > 0 || data.profile?.firms?.length || research) ? <LayerRow id="fire" label={t('Detecciones satelitales','Satellite detections','Deteções por satélite')}  swatch="radial-gradient(circle,#fff3b0 0 20%,#ffb02e 35%,#e0461c 60%,#2a1a12 62%)" slider={false} available={!!(data.hotspots.length || data.profile?.firms?.length)} note={data.dated ? t('Cada punto aparece cuando pasa el satélite de NASA FIRMS.','NASA FIRMS points appear at the satellite pass time.','Os pontos do NASA FIRMS aparecem à passagem do satélite.') : t('El calor dentro del perímetro puede tener otro origen.','Heat inside the outline may have other sources.','O calor dentro do perímetro pode ter outra origem.')} /> : null}
         {research && <LayerRow id="land" label={t('Cobertura del suelo 2021','Land cover 2021','Ocupação do solo 2021')}  swatch="conic-gradient(#006400 0 30%,#ffbb22 0 55%,#ffff4c 0 75%,#f096ff 0)" available={!!images.land} />}
-        {research && <LayerRow id="dnbr" label={t('Cambio dNBR','dNBR change','Variação dNBR')}  swatch={'linear-gradient(90deg,' + DNBR.map((d) => d[1]).join(',') + ')'} available={!!images.dnbr} note={t('El dNBR compara dos imágenes Sentinel-2. Por sí solo no mide el daño.', 'dNBR compares two Sentinel-2 images. It cannot establish burn severity on its own.', 'O dNBR compara duas imagens Sentinel-2. Por si só não mede os danos.')} />}
+        {research && <LayerRow id="dnbr" label={t('Cambio dNBR','dNBR change','Variação dNBR')}  swatch={'linear-gradient(90deg,' + DNBR.map((d) => d[1]).join(',') + ')'} available={!!images.dnbr} note={t('El dNBR compara dos imágenes Sentinel-2. El amarillo indica un cambio pequeño y el morado uno mayor. El color por sí solo no mide el daño.', 'dNBR compares two Sentinel-2 images. Yellow shows a small change and purple a larger one. Colour alone cannot establish burn severity.', 'O dNBR compara duas imagens Sentinel-2. O amarelo indica uma pequena alteração e o roxo uma maior. A cor por si só não mede os danos.')} />}
         {data.undated && <LayerRow id="undated" label={t('Sin fecha','Unknown timing','Sem data') + ' · ' + haShort(data.undated.ha,locale)} swatch="#62cce4" slider={false} />}
         {data.undatedCells && (
           <LayerRow
@@ -1832,6 +1838,11 @@ function LayersTab({ data, locale, bar }: { data: Data; locale: Locale; bar: Rea
           {t('Fíjate en la fecha de cada foto. El fondo puede ser de otro año.',
              'Check the date on each image. The background may be from a different year.',
              'Veja a data de cada imagem. O fundo pode ser de outro ano.')}
+          {images.surface && images.after && t(
+            ' Activa la primera imagen y alterna la segunda para comparar el mismo lugar. Si se mezclan colores, desactiva las capas de suelo y dNBR.',
+            ' Turn on the first image and toggle the second to compare the same spot. If colours blend, switch off land cover and dNBR.',
+            ' Ative a primeira imagem e alterne a segunda para comparar o mesmo local. Se as cores se misturarem, desative o uso do solo e o dNBR.',
+          )}
         </div>
         {!data.scene && !images.surface && !images.after && <PhotoButtons data={data} locale={locale} />}
         {(research || data.unit === 'hour' || !!data.scene?.before) && (
@@ -2051,13 +2062,13 @@ function Overview({ data }: { data: Data }) {
         {e.quality && (
           <>
             <dt>{t('Calidad', 'Quality', 'Qualidade')}</dt>
-            <dd>{e.effisLand ? t('Las fechas corresponden a los mapas. El registro puede incluir quemas prescritas.', e.quality, 'As datas referem-se aos mapas. O registo pode incluir queimas prescritas.') : e.quality}</dd>
+            <dd>{e.effisLand ? t('Las fechas corresponden a los mapas. El registro puede incluir quemas prescritas.', e.quality, 'As datas referem-se aos mapas. O registo pode incluir queimas prescritas.') : <span title={e.quality}>{qualityLabel(e.quality, locale)}</span>}</dd>
           </>
         )}
         {step?.source && (
           <>
             <dt>{t('Este mapa', 'This map', 'Este mapa')}</dt>
-            <dd>{step.source}{step.seen != null ? ' · ' + Math.round(step.seen * 100) + t('% del área visible', '% of the area seen', '% da área visível') : ''}</dd>
+            <dd><span title={step.source}>{step.source.split(', ').map(v=>v==='Fire personnel'?t('Personal de extinción', v, 'Equipa de combate'):v==='Satellite'?t('Satélite',v,'Satélite'):v).join(', ')}</span>{step.seen != null ? ' · ' + Math.round(step.seen * 100) + t('% del área visible', '% of the area seen', '% da área visível') : ''}</dd>
           </>
         )}
         <dt>ID</dt>
@@ -2143,7 +2154,7 @@ function Spread({ data }: { data: Data }) {
             <span className="sw-key wind" /> {t('Viento hacia', 'Wind toward', 'Vento para')} <b>{to != null ? compass(to) + ' ' + Math.round(to) + '°' : '—'}</b>
           </div>
           <div className="sw-verdict">
-            {off != null ? (off < 45 ? t('A favor del viento', 'Growth roughly downwind', 'A favor do vento') : off > 135 ? t('En contra del viento', 'Growth against the wind', 'Contra o vento') : t('Transversal al viento', 'Growth across the wind', 'Transversal ao vento')) + ' (' + off + '° apart). ' : ''}
+            {off != null ? (off < 45 ? t('A favor del viento', 'Growth roughly downwind', 'A favor do vento') : off > 135 ? t('En contra del viento', 'Growth against the wind', 'Contra o vento') : t('Transversal al viento', 'Growth across the wind', 'Transversal ao vento')) + ' (' + off + t('° de diferencia). ', '° apart). ', '° de diferença). ') : ''}
             {t('Entre', 'Between', 'Entre')} {when2(data, times[k - 1],locale)} {t('y', 'and', 'e')} {when2(data, times[k],locale)}.
           </div>
         </div>
@@ -2243,7 +2254,7 @@ function AnalysisTab({ data }: { data: Data }) {
             {Object.entries(cover)
               .sort((a, b) => b[1] - a[1])
               .map(([name, pct]) => (
-                <i key={name} style={{ width: pct + '%', background: coverColor(name) }} title={name + ' ' + pct.toFixed(1) + '%'} />
+                <i key={name} style={{ width: pct + '%', background: coverColor(name) }} title={landName(name,locale) + ' ' + num(pct,1) + '%'} />
               ))}
           </div>
           <div className="fa-cover-l">
@@ -2253,7 +2264,7 @@ function AnalysisTab({ data }: { data: Data }) {
               .map(([name, pct]) => (
                 <span key={name}>
                   <i style={{ background: coverColor(name) }} />
-                  {name} <b>{pct.toFixed(pct < 10 ? 1 : 0)}%</b>
+                  {landName(name,locale)} <b>{num(pct,pct < 10 ? 1 : 0)}%</b>
                 </span>
               ))}
           </div>
@@ -2351,7 +2362,7 @@ function EvidenceTab({ data, engine }: { data: Data; engine: Engine }) {
       {an?.thermal && (
         <Section title={t('Calor por satélite', 'Satellite detections', 'Calor por satélite')} sub={t('(hasta este momento)', '(to the cursor)', '(até agora)')} badge="EXTERNAL">
           <div className="metrics">
-            <Metric ic="flame" lab={t('Visibles', 'Shown', 'Visíveis')} val={n(shown.length)} unit={'of ' + n(data.hotspots.length)} />
+            <Metric ic="flame" lab={t('Visibles', 'Shown', 'Visíveis')} val={n(shown.length)} unit={t('de ', 'of ', 'de ') + n(data.hotspots.length)} />
             <Metric ic="target" lab={t('Máximo hasta ahora', 'Peak so far', 'Máximo até agora')} val={num(peakPower(shown)?.frp)} unit="MW" />
           </div>
           {sensors.length > 0 && <p className="fa-foot">{sensors.map(([s, c]) => s + ' ' + n(c)).join(' · ')}</p>}

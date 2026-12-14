@@ -290,3 +290,8 @@
   background: #176767;
   height: 9px;
 }
+
+.an-v2 .an-pair { border-block: 1px solid var(--line); margin: 10px 0; }
+.an-v2 .an-pair caption { text-align: left; font: 12px/1.4 'Inter Variable', sans-serif; margin-bottom: 5px; }
+.an-v2 .an-pair td { font: 12px 'Inter Variable', sans-serif; font-variant-numeric: tabular-nums; }
+.an-v2 .an-sync button { margin: 0 4px 4px 0; }

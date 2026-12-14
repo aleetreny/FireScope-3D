@@ -455,3 +455,11 @@ kbd { font-family: inherit; font-size: 10.5px; padding: 0 4px; border: 1px solid
 .fa-layer-help { padding:9px 0 5px; border-top:1px solid var(--line); color:var(--muted); line-height:1.4; font-size:12px; }
 .fa-layer-help b { display:block; font-size:12px; color:var(--ink); margin-bottom:2px; }
 .fa-layer-help:first-child { border:0; padding-top:0; }
+
+.fa-read-time { margin-top: 5px; color: var(--ink-2); }
+.fa-read-time summary { cursor: pointer; padding: 5px 0; font-weight: 600; color: #973419; }
+.fa-read-time p, .fa-land-key p { margin: 5px 0 8px; }
+.fa-layer-reading, .fa-land-key { margin: 1px 0 9px 24px; font-size: 12px; line-height: 1.4; color: var(--ink-2); }
+.fa-land-key ul { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); list-style: none; gap: 3px 7px; margin: 0; padding: 0; }
+.fa-land-key li { display: flex; gap: 5px; }
+.fa-land-key li i { flex: none; width: 10px; height: 10px; margin-top: 3px; border: 1px solid #0003; }

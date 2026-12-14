@@ -20,9 +20,13 @@ function Scores({ f, rows, selected, choose }: {
   f: Text; rows: Row[]; selected?: Model; choose?: (model: Model) => void
 }) {
   const { t, num, delta, name } = f
+  const minimum = Math.min(...rows.map(r => r.growth ?? Infinity))
+  const winners = rows.filter(r => r.growth === minimum).map(r => name(r.id))
   return <section>
     <h3>{t('scores')}</h3>
+    {winners.length > 0 && <p className="pl-lowest">{t('lowest')}<br/><strong>{winners.join(' · ')} · {num(minimum,5)}</strong></p>}
     <p>{t('better')}</p>
+    {choose && <p>{t('scoreHint')}</p>}
     <table>
       <thead><tr><th>{t('model')}</th><th>{t('common')}</th><th>{t('growth')}</th></tr></thead>
       <tbody>{rows.map(({ id, brier, growth }) => <tr key={id} className={selected === id ? 'pl-selected' : ''}>
@@ -58,6 +62,8 @@ function Triptych({ sample, model, f }: { sample: Example; model: Model; f: Text
   const { t, name } = f
   const [first, current, target] = sample.masks
   const probability = sample.maps[model]
+  const open = probability.filter((_, i) => current[i] !== '1')
+  const added = Array.from(target).filter((v, i) => current[i] !== '1' && v === '1').length
   return <figure aria-label={name(model)}>
     <div className="pl-grids">
       {(['before', 'forecast', 'after'] as const).map(stage => <div key={stage}>
@@ -69,7 +75,8 @@ function Triptych({ sample, model, f }: { sample: Example; model: Model; f: Text
               : stage === 'forecast' ? '#bd481c' : '#e3ddd2'
             return <rect key={i} x={i % 11 * 10} y={Math.floor(i / 11) * 10} width="9.5" height="9.5"
               fill={color} opacity={!marked && stage === 'forecast' ? Math.sqrt(v / 1000) : 1}>
-              <title>{stage === 'forecast' ? f.pct(v / 1000) : (stage === 'before' ? current : target)[i]}</title>
+              <title>{first[i] === '1' ? t('initial') : marked ? t('update')
+                : stage === 'forecast' ? f.pct(v / 1000) : stage === 'after' && target[i] === '1' ? t('new') : '—'}</title>
             </rect>
           })}
         </svg>
@@ -79,6 +86,12 @@ function Triptych({ sample, model, f }: { sample: Example; model: Model; f: Text
     <figcaption>
       <div className="pl-key"><span>{t('initial')}</span><span>{t('update')}</span><span>{t('new')}</span></div>
       <div className="pl-scale">{t('probability')} <span>0</span><i />100 %</div>
+      <dl className="pl-example" aria-live="polite">
+        <dt><b>{t('exampleOnly')}</b></dt><dd>{name(model)}</dd>
+        <dt>{t('unmarked')}</dt><dd>{open.length}</dd>
+        <dt>{t('highest')}</dt><dd>{open.length ? f.pct(Math.max(...open)/1000) : '—'}</dd>
+        <dt>{t('observedNew')}</dt><dd>{added}</dd>
+      </dl>
     </figcaption>
   </figure>
 }
@@ -111,6 +124,7 @@ function Experiment({ report, source, f, go, active }: {
         </select>
       </label>
     </div>
+    <p>{t('read')}</p>
     <Triptych sample={sample} model={model} f={f} />
     <div className="pl-nav"><time>{sample.date}</time>
       <button onClick={() => go({ case: sample.id, gy: sample.year?.toString(), pick: undefined, step: undefined,
@@ -125,6 +139,7 @@ function Experiment({ report, source, f, go, active }: {
         <dt>{t('test')} · {source === 'modis' ? '2019–25' : '2019–21'}</dt><dd>{num(episodes)}</dd>
       </dl>
     </details>
+    <h3 className="pl-tests">{t('tests')}</h3>
     <p><strong>{num(episodes)} {t('cases')}</strong> · {num(study.withAdditions)} {t('additions')}</p>
     <Scores rows={models.map(k => ({ id: k, ...scores[k] }))} selected={model} choose={setModel} f={f} />
     {episodes !== growthEpisodes && <p>{t('growth')} · {num(growthEpisodes)} {t('cases')}</p>}
@@ -133,6 +148,7 @@ function Experiment({ report, source, f, go, active }: {
       <p>{num(score.covered)} / {num(episodes)} {t('covered')} <strong>{pct(score.coverage)}</strong></p>
       <div className="pl-meter"><i style={{ width: score.coverage * 100 + '%' }} /></div>
       {score.additionCoverage != null && <p className="pl-growth-audit">{t('onlyGrowth')} · {num(score.additionCovered)} / {num(study.withAdditions)} <strong>{pct(score.additionCoverage)}</strong><br />{t('diagnostic')}</p>}
+      {score.additionCoverage != null && <p>{t('coverageNote')}</p>}
       <p>{t('width')} <strong>{num(score.addedKm2, 2)} km²</strong></p>
       <p className={score.status === 'historical' ? '' : 'pl-abstain'}>{t(score.status)}</p>
       <details className="pl-sensitivity">
@@ -235,6 +251,7 @@ export default function Lab({ assetUrl, locale, go, entry }: Pick<CaseToolsProps
     <h2>{t(source === 'cems' ? 'cems' : 'title')}</h2>
     <p className="pl-warning">{t('warning')}</p>
     {report ? <>
+      <p>{t('groups')}</p>
       <div className="pl-switch" role="group" aria-label={t('dataset')}>
         {(['modis', 'gofer', 'cems'] as const).map(k => <button key={k} onClick={() => setSource(k)}
           aria-pressed={k === source}>{k.toUpperCase()}</button>)}

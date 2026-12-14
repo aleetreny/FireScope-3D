@@ -140,6 +140,7 @@ def screen():
         "interaction",
         "navigation",
         "playback",
+        "reading",
         "clarity",
         "tool-language",
         "access",

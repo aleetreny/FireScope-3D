@@ -19,7 +19,7 @@ import {
 } from './engine'
 import type { FullYearIndex } from './globfire'
 import { markers, locate } from './map'
-import { Distribution, MultivariableList, Scatter, Sync } from './charts'
+import { Distribution, MultivariableList, Pair, Scatter, Sync } from './charts'
 import { Annual } from './annual'
 import './style.css'
 
@@ -106,6 +106,10 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
 
   const [pool, setPool] = useState<Pool>(() => initialPool(entry))
   const [c, set] = useState<Criteria>(() => defaults(initialPool(entry)))
+  // A new axis/metric refreshes the worker. Keep the reader's disclosure open
+  // through that refresh and never label a previous scan with a new metric.
+  const [barsOpen, setBarsOpen] = useState(false)
+  const [scatterOpen, setScatterOpen] = useState(false)
   const [selected, pick] = useState('')
   const [results, update] = useState<Results>()
   const [sensitivity, saveCheck] = useState<Stability>()
@@ -411,6 +415,8 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
     update(undefined)
     saveCheck(undefined)
     fail(false)
+    setBarsOpen(false)
+    setScatterOpen(false)
     setPool(next)
     set(defaults(next))
     pick('')
@@ -484,9 +490,9 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
     <section className="an-v2" lang={locale} aria-label={t('Incendios similares', 'Similar fires', 'Incêndios semelhantes')}>
       <p>
         {t(
-          'Busca los incendios que más se parecen a este por tamaño, época, lugar y otros datos. Sirve para comparar, no para predecir.',
-          'Finds the fires most like this one in size, season, place and other figures. It compares; it does not predict.',
-          'Procura os incêndios mais parecidos com este em dimensão, época, lugar e outros dados. Serve para comparar, não para prever.',
+          '¿Qué otros incendios se parecen a este? Elige un archivo y compara los resultados. En los filtros puedes dar más importancia al tamaño, la época o el lugar.',
+          'Which fires are like this one? Choose an archive and compare the results. Use filters to give more weight to size, season or location.',
+          'Que outros incêndios se parecem com este? Escolha um arquivo e compare os resultados. Nos filtros pode dar mais importância à dimensão, à época ou ao local.',
         )}
       </p>
       <label>
@@ -928,9 +934,9 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
               </div>
               <p>
                 {t(
-                  '«d» mide la diferencia con este incendio: 0 es idéntico en los datos comparados y 1, lo más distinto.',
-                  '“d” measures the difference from this fire: 0 is identical on the figures compared, 1 the most different.',
-                  '«d» mede a diferença face a este incêndio: 0 é idêntico nos dados comparados e 1, o mais diferente.',
+                  'Elige otro incendio en la lista o pulsa un punto del mapa. Cuanto menor sea «d», más se parecen en los datos elegidos.',
+                  'Choose a fire in the list or a point on the map. Smaller “d” means a closer match on the chosen measures.',
+                  'Escolha um incêndio na lista ou um ponto no mapa. Quanto menor o «d», mais se parecem nos dados escolhidos.',
                 )}
               </p>
               <select
@@ -945,10 +951,9 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
                   </option>
                 ))}
               </select>
+              <Pair {...{results, hit, labels, t, num}} />
               <p>
-                <b>
-                  {title(hit.row)} · {hit.row.start.slice(0, 10)} · {num(hit.row.ha)} ha
-                </b>
+                <b>{[hit.row.start.slice(0,10), hit.row.ha != null ? num(hit.row.ha) + ' ha' : null].filter(Boolean).join(' · ')}</b>
                 {hit.km != null ? ` · ${t('a', '', 'a')} ${num(hit.km, 0)} km${t('', ' away', '')}` : ''} · {hit.sources.join(', ')} ·{' '}
                 {identity(hit.row)}
               </p>
@@ -979,6 +984,7 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
                 </button>
                 <button
                   type="button"
+                  disabled={scanning || fullStale}
                   onClick={audit}
                 >
                   ↓ JSON
@@ -990,6 +996,11 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
                   {t('Cómo se parecen', 'Why this match', 'Semelhança')} · d {num(hit.distance, 4)} · {hit.shared}/
                   {results.keys.length}
                 </summary>
+                <p>{t(
+                  'La distancia d es la media ponderada de las diferencias. Cada una va de 0 (igual) a 1 (diferencia máxima de la escala). Un dato ausente en el resultado suma 1 antes de aplicar su peso.',
+                  'Distance d is the weighted average of differences. Each ranges from 0 (same) to 1 (maximum on the scale). A missing value in a match counts as 1 before weighting.',
+                  'A distância d é a média ponderada das diferenças. Cada uma vai de 0 (igual) a 1 (máximo da escala). Um dado em falta no resultado conta como 1 antes de aplicar o peso.',
+                )}</p>
                 <table>
                   <thead>
                     <tr>
@@ -1001,8 +1012,8 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
                     </tr>
                   </thead>
                   <tbody>
-                    {c.chosen.map((k) => {
-                      const w = weightOf(c, k)
+                    {results.keys.map((k) => {
+                      const w = results.weights[k] ?? 1
                       return (
                         <tr key={k}>
                           <th scope="row">{labels[k]}</th>
@@ -1029,7 +1040,7 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
                   (!sensitivity ? (
                     <button
                       type="button"
-                      disabled={scanning}
+                      disabled={scanning || fullStale}
                       onClick={() => {
                         saveCheck([])
                         if (pool === 'world-full') {
@@ -1096,20 +1107,23 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
                   </button>
                 </div>
               )}
-              <Sync key={pool} {...{ results, hit, steps, clockMs, seek, t, num }} />
+              <Sync key={pool + identity(hit.row)} {...{ results, hit, steps, clockMs, seek, t, num }} />
             </>
           )}
           <Scatter
             results={results}
             hit={hit}
             metrics={metrics}
+            open={scatterOpen} setOpen={setScatterOpen}
             labels={labels}
             onAxes={(xMetric, yMetric) => set({ ...c, xMetric, yMetric })}
             onPick={pick}
             {...{ t, num }}
           />
+          <details open={barsOpen} onToggle={e => setBarsOpen(e.currentTarget.open)}>
+          <summary>{t('Cómo se reparte', 'How it is distributed', 'Como se distribui')} · {labels[c.metric]}</summary>
           <label>
-            {t('Cómo se reparte', 'How it is distributed', 'Como se distribui')}
+            {t('Dato de las barras', 'Measure to plot', 'Dado das barras')}
             <select value={c.metric} onChange={(e) => set({ ...c, metric: e.target.value as Variable })}>
               {metrics.map((k) => (
                 <option key={k} value={k}>
@@ -1118,7 +1132,9 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
               ))}
             </select>
           </label>
-          <Distribution stats={results.stats} {...{ t, num }} />
+          {pool === 'world-full' && fullStale
+            ? <p>{t('Actualiza la búsqueda para ver estas barras.', 'Update the search to see these bars.', 'Atualize a pesquisa para ver estas barras.')}</p>
+            : <Distribution stats={results.stats} {...{ t, num }} />}
           <p>
             {t(
               'P50 es la mediana (la mitad queda por debajo); entre P25 y P75 está la mitad central. Describen estos registros: no son una predicción.',
@@ -1126,6 +1142,7 @@ function Panel({ engine, entry, steps, analysis, profile, seek, go, assetUrl, cl
               'P50 é a mediana (metade fica abaixo); entre P25 e P75 está a metade central. Descrevem estes registos: não são uma previsão.',
             )}
           </p>
+          </details>
         </>
       )}
       {(pool === 'world' || pool === 'world-full') && (

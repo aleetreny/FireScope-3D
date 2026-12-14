@@ -7,6 +7,36 @@ export interface Text {
   num: (x: number | null | undefined, digits?: number) => string
 }
 
+const fireName = (r: Results['query']) => r.name || (r.year ? 'GlobFire #' : '') + r.id
+
+// Short, concrete comparisons before the detailed table of weights. Only use
+// dimensions actually shared in this search, never impute missing observations.
+export function Pair({results, hit, labels, t, num}: Text & {
+  results: Results; hit: Hit; labels: Record<Variable, string>
+}) {
+  const sorted = results.keys.filter(k => hit.parts[k] != null)
+    .sort((a, b) => hit.parts[a]! - hit.parts[b]!)
+  const closest = sorted[0], farthest = sorted[sorted.length - 1]
+  const keySet = new Set<Variable>([closest, farthest])
+  if (sorted.includes('ha')) keySet.add('ha')
+  const display = (key:Variable, n:number | null) => key === 'year' && n != null ? String(n) : num(n)
+  return <div className="an-pair" aria-live="polite">
+    <table>
+      <caption>{t('Comparación directa', 'Side by side', 'Comparação direta')}</caption>
+      <thead><tr><th>{t('Dato', 'Measure', 'Dado')}</th>
+        <th className="an-red">{fireName(results.query)}</th>
+        <th className="an-teal">{fireName(hit.row)}</th></tr></thead>
+      <tbody>{[...keySet].map(k => <tr key={k}>
+        <th scope="row">{labels[k]}</th>
+        <td>{display(k, results.ref[k])}</td><td>{display(k, hit.features[k])}</td>
+      </tr>)}</tbody>
+    </table>
+    <p>{t('Datos en común', 'Shared measures', 'Dados comuns')} {hit.shared}/{results.keys.length}.
+      {hit.parts[closest] !== hit.parts[farthest] && <> {t('En la escala de la búsqueda, la mayor diferencia está en', 'On the search scale, the largest difference is in', 'Na escala da pesquisa, a maior diferença está em')} <b>{labels[farthest]}</b>.</>}
+    </p>
+  </div>
+}
+
 const VAR_COLORS: Record<Variable, string> = {
   ha: '#176767',
   month: '#c97b2c',
@@ -63,10 +93,15 @@ export function Distribution({ stats, t, num }: { stats: Results['stats'] } & Te
           </div>
         </>
       )}
+      <p>{t(
+        'Cada barra muestra qué parte de un grupo cae en ese intervalo. Compara el gris de los candidatos con el verde de los resultados.',
+        'Each bar shows the share of a group in that range. Compare all candidates in grey with matches in green.',
+        'Cada barra mostra a fração de um grupo nesse intervalo. Compare os candidatos a cinzento com os resultados a verde.',
+      )}</p>
       <table>
         <thead>
           <tr>
-            <th>n</th>
+            <th>{t('Con dato', 'With data', 'Com dado')}</th>
             <th>P25</th>
             <th>P50</th>
             <th>P75</th>
@@ -95,6 +130,8 @@ export function Scatter({
   results,
   hit,
   metrics,
+  open,
+  setOpen,
   labels,
   onAxes,
   onPick,
@@ -104,6 +141,8 @@ export function Scatter({
   results: Results
   hit: Hit | undefined
   metrics: Variable[]
+  open: boolean
+  setOpen: (open:boolean) => void
   labels: Record<Variable, string>
   onAxes: (x: Variable, y: Variable) => void
   onPick: (key: string) => void
@@ -149,7 +188,7 @@ export function Scatter({
   const hitKey = hit ? identity(hit.row) : ''
 
   return (
-    <details>
+    <details open={open} onToggle={e => setOpen(e.currentTarget.open)}>
       <summary>
         {t('Gráfico de dos datos', 'Two-figure chart', 'Gráfico de dois dados')} · {labels[sc.xKey]} × {labels[sc.yKey]}
       </summary>
@@ -404,25 +443,35 @@ export function Sync({
   t,
   num,
 }: Text & Pick<CaseToolsProps, 'steps' | 'clockMs' | 'seek'> & { results: Results; hit: Hit }) {
-  const [cursor, setCursor] = useState<number | null>(null)
+  const [cursor, setCursor] = useState<number | 'follow' | null>(null)
   const { query, best } = results
   const group = best.filter((x) => (x.row.curve?.length ?? 0) > 1)
   const curves = [query.curve ?? [], ...group.map((x) => x.row.curve!)]
   const last = Math.max(...curves.map((c) => c[c.length - 1]?.[0] ?? 0))
-  if (!group.length || last <= 0)
+  if (!group.length || last <= 0 || (query.curve?.length ?? 0) < 2)
     return (
       <p>
         {t(
-          'No hay crecimiento que comparar: con un único contorno no se sabe cómo avanzó el fuego.',
-          'No growth to compare: a single outline cannot show how the fire spread.',
-          'Não há crescimento para comparar: com um só contorno não se sabe como avançou o fogo.',
+          'Solo se puede comparar la evolución si hay al menos dos mapas con fecha de este fuego y de otro. Puedes comparar los demás datos en la tabla.',
+          'To compare changes over time, both fires need at least two dated maps. You can still compare the other figures in the table.',
+          'Para comparar a evolução são precisos pelo menos dois mapas datados de cada fogo. Pode comparar os outros dados na tabela.',
         )}
       </p>
     )
   const epoch = Date.parse(query.year ? query.start : (steps[0]?.time ?? query.start))
   const hours = (clockMs - epoch) / 3600000
   const linked = steps.length > 1 && Number.isFinite(hours)
-  const at = cursor === null && linked ? hours : Math.min(last, cursor ?? 0)
+  // Do not silently move the case clock on opening the panel. Preview the
+  // nearest shared instant if its current time is outside one of the series.
+  const a = query.curve!
+  const b = hit.row.curve
+  const start = Math.max(a[0][0], b?.[0]?.[0] ?? 0)
+  const end = Math.min(a[a.length - 1][0], b?.[b.length - 1]?.[0] ?? last)
+  const overlap = (b?.length ?? 0) > 1 && start <= end
+  const current = linked ? hours : 0
+  const preview = overlap ? Math.max(start, Math.min(current, end)) : Math.max(0, Math.min(current, last))
+  const at = typeof cursor === 'number' ? Math.min(cursor, last) : cursor === 'follow' ? current : preview
+  const following = linked && (cursor === 'follow' || (cursor == null && preview === current))
   const values = group.flatMap((x) => observed(x.row.curve, at)?.[1] ?? []).sort((a, b) => a - b)
   const own = observed(query.curve, at)
   const peer = observed(hit.row.curve, at)
@@ -474,6 +523,7 @@ export function Sync({
         min={0}
         max={last}
         step="any"
+        aria-valuetext={num(at, 1) + ' h'}
         value={Math.max(0, Math.min(at, last))}
         onChange={(e) => move(+e.target.value)}
       />
@@ -484,30 +534,34 @@ export function Sync({
       </div>
       <p>
         <b className="an-red">
-          {t('Ficha', 'Case', 'Ficha')} {num(own?.[1])} ha
-        </b>{' '}
-        ·{' '}
+          {fireName(query)} · {own ? num(own[1]) + '\u00a0ha (' + num(own[0], 1) + '\u00a0h)' : t('Sin mapa a esta hora', 'No map at this hour', 'Sem mapa nesta hora')}
+        </b><br />
         <b className="an-teal">
-          {t('Seleccionado', 'Selected', 'Selecionado')} {num(peer?.[1])} ha
+          {fireName(hit.row)} · {peer ? num(peer[1]) + '\u00a0ha (' + num(peer[0], 1) + '\u00a0h)' : t('Sin mapa a esta hora', 'No map at this hour', 'Sem mapa nesta hora')}
         </b>
-        <br />
-        {t('Última observación', 'Last observation', 'Última observação')} · {num(own?.[0])} h / {num(peer?.[0])} h
       </p>
       <p>
         {t('Parecidos con dato', 'Matches with data', 'Parecidos com dado')} · {values.length}/
-        {best.length} · {t('mediana', 'median', 'mediana')} {num(quantile(values, 0.5))} ha · P25–75{' '}
-        {num(quantile(values, 0.25))}–{num(quantile(values, 0.75))} ha
+        {best.length}
+        {values.length > 0 && <> · {t('mediana', 'median', 'mediana')} {num(quantile(values, 0.5))} ha · {t('mitad central', 'middle half', 'metade central')}{' '}
+          {num(quantile(values, 0.25))}–{num(quantile(values, 0.75))} ha</>}
       </p>
+      {cursor === null && linked && !following && overlap && <p role="status">
+        {t('El gráfico muestra una hora con datos de los dos incendios. El mapa sigue en', 'The chart shows a time with data for both fires. The map remains at', 'O gráfico mostra uma hora com dados dos dois incêndios. O mapa continua em')} {num(hours,1)} h.
+      </p>}
+      {overlap && (!own || !peer) && <button type="button" onClick={() => move(end)}>
+        {t('Última hora en común', 'Last shared hour', 'Última hora em comum')} · {num(end,1)} h
+      </button>}
       {linked && (
-        <button type="button" aria-pressed={cursor === null} onClick={() => setCursor(null)}>
+        <button type="button" aria-pressed={following} onClick={() => setCursor(following ? at : 'follow')}>
           {t('Seguir la línea de tiempo', 'Follow the timeline', 'Seguir a linha do tempo')}
         </button>
       )}
       <p>
         {t(
-          'Mueve el control para leer otra hora. Gris: el resto de parecidos. Las horas cuentan desde el primer mapa o el inicio registrado por MODIS. Entre dos mapas se mantiene el último valor. No todos tienen dato a todas las horas.',
-          'Move the slider to read another hour. Grey: the other matches. Hours count from the first map or the start recorded by MODIS. Between maps the last value is held. Not all have data at every hour.',
-          'Mova o controlo para ler outra hora. Cinzento: os outros parecidos. As horas contam desde o primeiro mapa ou o início registado pelo MODIS. Entre dois mapas mantém-se o último valor. Nem todos têm dado a todas as horas.',
+          'Arrastra para ver el último mapa de cada fuego a esa hora. La hora de ese mapa figura entre paréntesis. El gris muestra los demás incendios. Las horas cuentan desde el primer mapa o el inicio registrado por MODIS. Entre dos mapas se mantiene el último valor. No todos tienen dato a todas las horas.',
+          'Drag to see the latest map of each fire at that hour. Its time is in parentheses. Other fires are grey. Hours count from the first map or the start recorded by MODIS. Between maps the last value is held. Not all have data at every hour.',
+          'Arraste para ver o último mapa de cada fogo nessa hora. A hora do mapa aparece entre parênteses. Os outros incêndios aparecem a cinzento. As horas contam desde o primeiro mapa ou o início registado pelo MODIS. Entre dois mapas mantém-se o último valor. Nem todos têm dado a todas as horas.',
         )}
       </p>
     </div>

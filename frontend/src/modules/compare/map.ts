@@ -15,10 +15,10 @@ export function markers(
   if (map.getSource(id)) map.removeSource(id)
   const features = [query, ...rows]
     .filter((r) => Number.isFinite(r.lon) && Number.isFinite(r.lat))
-    .map((r, i) => ({
+    .map((r) => ({
       type: 'Feature' as const,
       geometry: { type: 'Point' as const, coordinates: [r.lon, r.lat] },
-      properties: { key: identity(r), query: i === 0, selected: r === selected },
+      properties: { key: identity(r), query: r === query, selected: r === selected },
     }))
   map.addSource(id, { type: 'geojson', data: { type: 'FeatureCollection', features } })
   map.addLayer({

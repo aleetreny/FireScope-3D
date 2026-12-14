@@ -69,3 +69,13 @@ export function recordNote(entry: Entry, locale: Locale, text = entry.notes) {
   )
   return parts.join(' ')
 }
+
+export function qualityLabel(value: string, locale: Locale) {
+  const t = translate(locale)
+  switch (value.toLowerCase()) {
+    case 'high': return t('Alta', value, 'Alta')
+    case 'medium': return t('Media', value, 'Média')
+    case 'low': return t('Baja', value, 'Baixa')
+    default: return value
+  }
+}
