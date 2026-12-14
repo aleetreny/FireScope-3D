@@ -153,7 +153,7 @@ export function Result({p,grid,d,children}:Props){
           {row(t('Focos de esta ficha','Detections in this record','Focos desta ficha'),z.pixels==null?unavailable:String(z.pixels))}
           {z.shared!=null&&z.shared>0&&row(t('También en otras fichas','Also in other records','Também noutras fichas'),String(z.shared))}
           {z.lowConfidence!=null&&z.lowConfidence>0&&row(t('Confianza baja','Low confidence','Confiança baixa'),String(z.lowConfidence))}
-          {row(t('Vegetación y usos','Land cover','Cobertura do solo'),z.dominant==null?unavailable:cover(z.dominant)+' · '+unit(z.dominantPct,' %'))}
+          {row(t('Cobertura dominante','Main land cover','Cobertura dominante'),z.dominant==null?unavailable:cover(z.dominant)+' · '+unit(z.dominantPct,' %'))}
           {z.dominant!=null&&row('WorldCover 2021',pct(z.coverFraction))}
           {row('dNBR',z.dnbr===null?unavailable:unit(z.dnbr,'',2)+' · '+pct(z.spectralFraction))}
         </>}
@@ -171,7 +171,10 @@ export function Result({p,grid,d,children}:Props){
       <small>{z.samples} {t('muestras espaciales','spatial samples','amostras espaciais')} · {t('malla de cálculo','analysis grid','grelha de cálculo')} 128 × 128</small>
     </div>)}
     {zones.some(z=>z.pixels!=null)&&<small>{t('FIRMS cuenta detecciones, no incendios. Zonas superpuestas pueden contar el mismo punto.','FIRMS counts detections, not fires. Overlapping areas may count the same point.','FIRMS conta deteções, não incêndios. Zonas sobrepostas podem contar o mesmo ponto.')}</small>}
-    {zones.length===2&&<p>{t('Diferencia de pendiente media (B menos A)','Mean slope difference (B minus A)','Diferença de declive médio (B menos A)')} · {unit(delta,'°')}</p>}
+    {zones.length===2&&<>
+      <p>{t('Diferencia de pendiente media (B menos A)','Mean slope difference (B minus A)','Diferença de declive médio (B menos A)')} · {unit(delta,'°')}</p>
+      <small>{t('Cada zona tiene su propia malla. El número de muestras interiores depende de la forma, no solo del tamaño.','Each area has its own grid. The number of samples inside depends on shape as well as size.','Cada zona tem a sua própria grelha. O número de amostras interiores depende da forma e do tamanho.')}</small>
+    </>}
     {nearby&&<>
      <dl>{nearby.map((item,i)=>row(names[i],item.closest?(item.name+' '+unit(item.closest.metres)):unavailable))}</dl>
      <p>{t('En línea recta a elementos del mapa cargado. Acércate y vuelve a calcular para incluir más detalle. No es una ruta.','Straight lines to features in loaded map tiles. Zoom in and recalculate for more detail. These are not routes.','Em linha reta até elementos do mapa carregado. Aproxime e recalcule para ver mais detalhe. Não é um percurso.')}</p>

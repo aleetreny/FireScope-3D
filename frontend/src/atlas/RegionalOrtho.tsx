@@ -314,6 +314,18 @@ export function RegionalOrtho({ engine, entry, base, locale = 'en' }: { engine: 
   )
 }
 
+export function RegionalCredit({locale}:{locale:Locale}) {
+  const {region,base,status}=usePhoto()
+  if(base!=='satellite'||!region||!visiblePhoto(status))return null
+  const t=translate(locale)
+  return <>
+    <a className="fa-active-photo" href={region.link} target="_blank" rel="noreferrer">
+      {t('Ortofoto de fondo','Background photo','Ortofoto de fundo')} · {periodLabel(region,locale)} · {region.credit}
+    </a>
+    {t('Mosaico inferior y otras fuentes','Underlying mosaic and other sources','Mosaico de base e outras fontes')} ·{' '}
+  </>
+}
+
 export function GroundReference({engine,locale}:{engine:Engine;locale:Locale}){
   const t=translate(locale)
   const s=usePhoto()
