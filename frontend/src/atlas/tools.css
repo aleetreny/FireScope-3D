@@ -11,8 +11,13 @@
 .fa-tool-body button, .fa-tool-bar select { cursor: pointer; }
 .fa-tool-body button:disabled { cursor: default; }
 .fa-tool-body :focus-visible, .fa-tool-bar :focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
-.fa-psheet.tool-map { top: auto; height: 45%; min-height: min(260px,60%); }
-.fa-psheet.tool-map.expanded { height: 78%; }
+/* Reserve the same space for the sheet and the map. The covered timeline
+   otherwise sets the height, leaving map buttons under the tool on phones. */
+.fa.phone .fa-main.case:has(> .fa-psheet.tool-map) { --tool-height: max(45%, min(260px, 60%)); }
+.fa.phone .fa-main.case:has(> .fa-psheet.tool-map.expanded) { --tool-height: min(78%, max(60%, 100% - 176px)); }
+.fa.phone .fa-main.case:has(> .fa-psheet.tool-map) > .fa-left { grid-template-rows: minmax(0,1fr) var(--tool-height); }
+.fa.phone .fa-main.case:has(> .fa-psheet.tool-map) .fa-bottom { visibility: hidden; }
+.fa-psheet.tool-map { top:auto; height:var(--tool-height); }
 .fa-psheet .fa-psheet-h { gap: 6px; }
 .fa-psheet .fa-psheet-h b { flex: 1; }
 .fa-psheet .fa-psheet-h .fa-sheet-text { width: auto; padding: 0 9px; font-size: 12px; }

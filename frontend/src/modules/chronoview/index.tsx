@@ -19,7 +19,7 @@ import { translate } from '../../i18n/field'
 import { SideLayers, type SideDraw } from './layers'
 import {
   afterCut, caveats, CLEAR, cutFrom, defaults, deliveries, detectionsAt, drawnAt, knownSteps, labPair, moments, onClock,
-  readState, stepTimes, toQuery, widestGap, type Caveat, type Clock, type Moment, type Mode, type Prepared, type SideFacts, type State, type Unit, type View,
+  readState, shiftYear, stepTimes, toQuery, widestGap, type Caveat, type Clock, type Moment, type Mode, type Prepared, type SideFacts, type State, type Unit, type View,
 } from './moments'
 import { effisPrepared, painterFactory, sceneLoader, type Loaded, type Scene } from './sources'
 import { hideHost, secondView, type Second } from './sync'
@@ -306,6 +306,10 @@ function Compare(p: Props) {
     : { left: 0, top: 0, width: frame.w, height: frame.h, clipPath: clip }
 
   // ---------- text ----------
+  const searchAfter = (year: number) => {
+    const reference = shiftYear(entry.end || entry.start, year - Number(entry.start.slice(0, 4)))
+    return t('Tras el ', 'After ', 'Após ') + fmt(Date.parse(reference), locale, true)
+  }
   const labelOf = (m: Moment | undefined, s?: ReturnType<typeof sideOf>): string => {
     if (!m) return t('Sin momento disponible', 'No moment available', 'Sem momento disponível')
     if (m.kind === 'map') {
@@ -314,7 +318,7 @@ function Compare(p: Props) {
       return name + ' ' + n + t(' de ', ' of ', ' de ') + steps.length
     }
     const what = m.origin === 'sentinel' ? 'Sentinel-2' : m.origin === 'effis' ? t('Imagen EFFIS', 'EFFIS image', 'Imagem EFFIS') : t('Imagen del estudio', 'Study image', 'Imagem do estudo')
-    const when = m.year ? t('mismas fechas de ', 'same dates in ', 'mesmas datas de ') + m.year : m.side === 'before' ? t('antes', 'before', 'antes') : t('después', 'after', 'depois')
+    const when = m.year ? searchAfter(m.year) : m.side === 'before' ? t('antes', 'before', 'antes') : t('después', 'after', 'depois')
     const date = s?.scene ? ' · ' + fmt(Date.parse(s.scene.observed), locale, true) : ''
     return what + ' · ' + when + date
   }
@@ -324,7 +328,8 @@ function Compare(p: Props) {
       : s.scene && !s.late ? fmt(Date.parse(s.scene.observed), locale, s.scene.dayOnly)
       : s.missing === 'pending' ? t('buscando imagen…', 'looking for an image…', 'a procurar imagem…')
       : t('sin imagen: fondo sin fecha', 'no image: undated background', 'sem imagem: fundo sem data')
-    return [labelOf(s.m), date].join(' · ')
+    // A December search can return a January or February image. The map dates the acquisition.
+    return [s.m.year && s.scene && !s.late ? 'Sentinel-2' : labelOf(s.m), date].join(' · ')
   }
 
   if (!located) return <div className="cv" lang={locale}>
@@ -358,7 +363,7 @@ function Compare(p: Props) {
           </option>)}
           {scenesList.some(m => m.year) && <optgroup label={t('Sentinel-2 · otros años', 'Sentinel-2 · other years', 'Sentinel-2 · outros anos')}>
             {scenesList.filter(m => m.year).map(m => <option key={m.id} value={m.id} disabled={!allowed(m)}>
-              {m.year}{allowed(m) ? '' : t(' · posterior al corte', ' · after the cut', ' · posterior ao corte')}
+              {searchAfter(m.year!)}{allowed(m) ? '' : t(' · posterior al corte', ' · after the cut', ' · posterior ao corte')}
             </option>)}
           </optgroup>}
         </select>
