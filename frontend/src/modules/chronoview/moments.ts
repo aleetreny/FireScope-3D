@@ -16,7 +16,7 @@ export interface Moment {
   kind: 'map' | 'scene'
   /** Instant the side represents. Maps, detections and weather are cut here. */
   at: number
-  /** For a cut on the publication axis: the instant at which the content became public. */
+  /** On the delivery axis this is the documented receipt time, not public dissemination. */
   known: number
   /** Map index in source order (maps only). */
   step?: number
@@ -86,12 +86,12 @@ export function moments({ entry, steps, prepared, sentinel, now }: MomentInput, 
     out.push({ id: (byDelivery ? 'p' : 's') + (i + 1), kind: 'map', at, known: delivered?.[i] ?? t, step: i })
   })
   for (const p of prepared) {
-    const at = Date.parse(p.date)
+    const at = Date.parse(p.date.length === 10 ? p.date + 'T23:59:59.999Z' : p.date)
     if (!Number.isFinite(at)) continue
     out.push({ id: (p.origin === 'lab' ? 'lab-' : 'efs-') + p.side[0], kind: 'scene', at, known: at, origin: p.origin, side: p.side })
   }
   const start = Date.parse(entry.start), end = Date.parse(entry.end || entry.start)
-  if (sentinel && Number.isFinite(start)) {
+  if (sentinel && /^\d{4}-\d\d-\d\d/.test(entry.start) && Number.isFinite(start) && Number.isFinite(end)) {
     // Bounds of the search window in sceneLayer: 45 days before the start, 45 days after the end.
     if (new Date(start).getUTCFullYear() >= SENTINEL_FIRST_YEAR) {
       out.push({ id: 's2-b', kind: 'scene', at: start - 1, known: start - 1, origin: 'sentinel', side: 'before', provisional: true })
@@ -151,6 +151,8 @@ export function cutFrom(q: URLSearchParams, clockMs: number): Cut | null {
 /** A moment is past the cut when its content (on the cut's own axis) is later. */
 export function afterCut(m: Moment, cut: Cut | null) {
   if (!cut) return false
+  // An acquisition timestamp alone is not evidence of delivery.
+  if (cut.axis === 'delivery' && m.kind === 'scene') return true
   return (cut.axis === 'delivery' ? Math.max(m.at, m.known) : m.at) > cut.at
 }
 /** Instant at which a side is drawn: never later than an active cut. */
@@ -161,7 +163,7 @@ export function drawnAt(m: Moment, cut: Cut | null, open: boolean) {
 // ---------- default pair ----------
 export function defaults(list: Moment[], step: number, cut: Cut | null, open: boolean): [string | undefined, string | undefined] {
   const ok = list.filter(m => open || !afterCut(m, cut))
-  const maps = ok.filter(m => m.kind === 'map')
+  const maps = ok.filter(m => m.kind === 'map').sort((a, b) => a.at - b.at || a.step! - b.step!)
   const scenes = ok.filter(m => m.kind === 'scene')
   if (maps.length >= 2) {
     const current = maps.findIndex(m => m.step === step)
@@ -265,7 +267,7 @@ export function widestGap(times: number[], from: number, to: number) {
 export function labScene(scene: LabScene | undefined, side: 'before' | 'after', url: string | undefined, box: Box | undefined): Prepared | undefined {
   if (!scene || !url || !box) return undefined
   const dates = scene.dates?.filter(d => Number.isFinite(Date.parse(d))).sort()
-  const date = scene.date ?? dates?.at(-1)
+  const date = dates?.at(-1) ?? scene.date
   if (!date || !Number.isFinite(Date.parse(date))) return undefined
   return { origin: 'lab', side, date, source: scene.source, usable: scene.unclearFraction != null ? 1 - scene.unclearFraction : undefined, dates: dates && dates.length > 1 ? dates : undefined, url, box }
 }

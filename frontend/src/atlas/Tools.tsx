@@ -1,5 +1,5 @@
 // Tools operate on the same selected case and map. Keep large dependencies out of the explorer bundle.
-import { Component, Suspense, lazy, useCallback, useMemo, type ComponentType, type ReactNode } from 'react'
+import { Component, Suspense, useState, useEffect, useCallback, useMemo, type ComponentType, type ReactNode } from 'react'
 import type { CaseToolsProps, Locale, ToolId } from '../contracts/atlasV2'
 import { translate } from '../i18n/field'
 import { assetUrl } from '../lib/edition'
@@ -36,10 +36,32 @@ const dictionary = {
   ],
 }
 const modules = import.meta.glob<{ default: ComponentType<CaseToolsProps> }>(['../modules/*/index.tsx', '!../modules/{lab,vision}/index.tsx'])
+// Resolve a requested module explicitly. React's fallback reveal delay can leave an
+// interactive map next to an obsolete "Loading" panel after the code has arrived.
+function onDemand(load: () => Promise<{default: ComponentType<CaseToolsProps>}>) {
+  let ready: ComponentType<CaseToolsProps> | undefined
+  return function RequestedTool(props: CaseToolsProps) {
+    const [Tool, setTool] = useState(() => ready)
+    const [failed, setFailed] = useState(false)
+    useEffect(() => {
+      if (Tool || failed) return
+      let active = true
+      load().then(({default: module}) => {
+        ready = module
+        if (active) setTool(() => module)
+      }, () => { if (active) setFailed(true) })
+      return () => { active = false }
+    }, [Tool, failed])
+    if (Tool) return <Tool {...props} />
+    const copy = dictionary[props.locale]
+    if (failed) return <div className="section" role="alert">{copy[3]} <button onClick={() => setFailed(false)}>{copy[4]}</button></div>
+    return <p role="status" className="section">{copy[2]}</p>
+  }
+}
 const available = new Map<ToolId, ComponentType<CaseToolsProps>>(
   (Object.keys(labels) as RecordTool[]).flatMap((id) => {
     const load = modules['../modules/' + id + '/index.tsx']
-    return load ? [[id, lazy(load)] as const] : []
+    return load ? [[id, onDemand(load)] as const] : []
   }),
 )
 
