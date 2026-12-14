@@ -1,0 +1,97 @@
+/* Compare two moments. Atlas plate: paper, ink, fine rules, square controls, tabular figures.
+   Side A is an open square, side B a filled one: the letter always goes with it. */
+.cv { --cv-sans: 'Inter Variable', Inter, system-ui, sans-serif; padding: 10px 12px 14px; font: 400 12px/1.4 var(--cv-sans); color: var(--ink); min-width: 0; overflow-wrap: anywhere; }
+.cv :is(button, select, input) { font: inherit; color: inherit; }
+.cv button { cursor: pointer; }
+.cv button:disabled { cursor: default; opacity: .45; }
+.cv :focus-visible, .cv-stage :focus-visible { outline: 2px solid var(--orange); outline-offset: 1px; }
+.cv-kicker { display: block; font-size: 10.5px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); }
+.cv-lead { margin: 3px 0 9px; color: var(--ink-2); }
+.cv-bar { display: flex; flex-wrap: wrap; gap: 6px; justify-content: space-between; margin-bottom: 9px; }
+.cv-seg { display: inline-flex; border: 1px solid var(--ink); background: var(--card); }
+.cv-seg button { border: 0; border-right: 1px solid var(--line); background: none; padding: 0 7px; min-height: 30px; font-weight: 550; color: var(--ink-2); white-space: nowrap; }
+.cv-seg button:last-child { border-right: 0; }
+.cv-seg button[aria-pressed='true'] { background: var(--ink); color: #fff; }
+.cv-seg button:hover:not([aria-pressed='true']):not(:disabled) { background: #fff; }
+.cv-show { margin: -2px 0 9px; }
+.cv i[data-side], .cv-tag i[data-side] { display: inline-block; width: 9px; height: 9px; border: 1px solid var(--ink); background: var(--card); margin-right: 5px; vertical-align: -1px; flex: none; }
+.cv i[data-side='b'], .cv-tag i[data-side='b'] { background: var(--ink-2); }
+
+.cv-pair { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 8px; border-top: 1px solid var(--ink); padding-top: 8px; }
+.cv-pick { min-width: 0; }
+.cv-pick-h { display: grid; grid-template-columns: auto auto minmax(0,1fr); align-items: center; gap: 0 3px; }
+.cv-pick-h b { font-weight: 700; margin-right: 3px; }
+.cv-pick select { width: 100%; min-width: 0; height: 30px; border: 1px solid var(--line); background: var(--card); padding: 0 4px; text-overflow: ellipsis; }
+.cv-pick select:hover { border-color: var(--ink); }
+.cv-step { display: grid; grid-template-columns: 26px minmax(0,1fr) 26px; align-items: center; gap: 3px; margin-top: 5px; }
+.cv-step button { height: 26px; border: 1px solid var(--line); background: var(--card); padding: 0; font-weight: 600; }
+.cv-step button:hover:not(:disabled) { border-color: var(--ink); }
+.cv input[type='range'] { width: 100%; min-width: 0; margin: 0; accent-color: var(--ink); }
+.cv-what { margin: 5px 0 0; font-weight: 600; font-variant-numeric: tabular-nums; }
+.cv-status { margin: 4px 0 0; color: var(--ink-2); font-size: 11.5px; }
+.cv-status i { display: inline-block; width: 8px; height: 8px; background: var(--red); margin-right: 5px; }
+.cv-status button { border: 0; background: none; padding: 0; text-decoration: underline; color: var(--ink); }
+
+.cv-facts { width: 100%; border-collapse: collapse; margin-top: 9px; font-variant-numeric: tabular-nums; table-layout: fixed; }
+.cv-facts th, .cv-facts td { text-align: left; vertical-align: top; padding: 4px 4px 4px 0; border-bottom: 1px solid var(--line); font-size: 11.5px; }
+.cv-facts thead th { border-bottom: 1px solid var(--ink); font-weight: 700; font-size: 11px; }
+.cv-facts thead th:first-child, .cv-facts tbody th { width: 30%; }
+.cv-facts tbody th { font-weight: 500; color: var(--muted); font-size: 11px; }
+.cv-facts small, .cv-card small { color: var(--muted); }
+.cv-facts a, .cv-card a { color: var(--ink); }
+.cv .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.cv-card { border-top: 1px solid var(--ink); padding-top: 8px; margin-bottom: 8px; }
+.cv-card dl { margin: 6px 0 0; font-variant-numeric: tabular-nums; }
+.cv-card dl > div { display: grid; grid-template-columns: 30% minmax(0,1fr); gap: 6px; border-bottom: 1px solid var(--line); padding: 3px 0; }
+.cv-card dt { color: var(--muted); font-size: 11px; }
+.cv-card dd { margin: 0; font-size: 11.5px; }
+
+.cv-change { margin: 10px 0 0; padding-top: 7px; border-top: 1px solid var(--ink); font-weight: 600; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.cv-range { display: grid; gap: 3px; margin-top: 9px; }
+.cv-range span { display: flex; justify-content: space-between; color: var(--ink-2); }
+.cv-range b { font-variant-numeric: tabular-nums; }
+.cv-clock { display: grid; grid-template-columns: auto auto; justify-content: start; align-items: center; gap: 4px 8px; margin-top: 10px; padding-top: 8px; border-top: 1px solid var(--line); }
+.cv-clock small { grid-column: 1 / -1; color: var(--muted); font-size: 11px; }
+.cv-cut { display: grid; gap: 3px; margin-top: 10px; padding: 7px 8px; border: 1px solid var(--ink); background: var(--panel); }
+.cv-cut b::before { content: ''; display: inline-block; width: 8px; height: 8px; background: var(--red); margin-right: 6px; vertical-align: 0; }
+.cv-cut b { font-variant-numeric: tabular-nums; }
+.cv-cut span { color: var(--ink-2); }
+.cv-cut label { display: flex; gap: 6px; align-items: center; font-weight: 550; }
+.cv-cut input { accent-color: var(--ink); margin: 0; }
+.cv-note { margin: 0 0 9px; padding: 6px 8px; border: 1px solid var(--ink); background: var(--panel); }
+.cv-limits { margin-top: 10px; border-top: 1px solid var(--line); padding-top: 6px; }
+.cv-limits summary { cursor: pointer; font-weight: 650; color: var(--ink-2); }
+.cv-limits ul { margin: 5px 0 0; padding-left: 16px; color: var(--ink-2); }
+.cv-limits li { margin: 3px 0; }
+
+/* ---- over the map ---- */
+.cv-stage { position: absolute; inset: 0; pointer-events: none; z-index: 1; overflow: hidden; }
+.cv-stage[hidden] { display: none; }
+.cv-second { position: absolute; pointer-events: none; }
+.cv-second[data-interactive] { pointer-events: auto; }
+.cv-stage[data-mode='side'] .cv-second { border-left: 1px solid var(--ink); }
+.cv-divider { position: absolute; top: 0; bottom: 0; width: 28px; margin-left: -14px; pointer-events: auto; cursor: ew-resize; touch-action: none; }
+.cv-divider::before { content: ''; position: absolute; top: 0; bottom: 0; left: 13px; width: 1px; background: var(--ink); border-right: 1px solid var(--card); }
+.cv-divider[data-axis='y'] { top: auto; left: 0; right: 0; bottom: auto; width: auto; height: 28px; margin: -14px 0 0; cursor: ns-resize; }
+.cv-divider[data-axis='y']::before { top: 13px; bottom: auto; left: 0; right: 0; width: auto; height: 1px; border-right: 0; border-bottom: 1px solid var(--card); }
+.cv-handle { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 32px; height: 32px; display: grid; place-items: center; background: var(--panel); border: 1px solid var(--ink); color: var(--ink); font: 650 13px/1 'Inter Variable', Inter, system-ui, sans-serif; letter-spacing: .08em; }
+.cv-divider[data-axis='y'] .cv-handle { left: 50%; }
+.cv-tag { position: absolute; display: flex; align-items: center; gap: 0 3px; max-width: calc(50% - 16px); padding: 3px 7px; background: var(--panel); border: 1px solid var(--ink); color: var(--ink); font: 400 11.5px/1.3 'Inter Variable', Inter, system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.cv-tag b { font-weight: 700; margin-right: 3px; }
+.cv-tag em { font-style: normal; font-weight: 650; color: #973419; }
+.cv-stage[data-mode='side'] .cv-tag { max-width: calc(100% - 16px); }
+@media (pointer: coarse) {
+  .cv-seg button, .cv-pick select { min-height: 38px; }
+  .cv-step { grid-template-columns: 38px minmax(0,1fr) 38px; }
+  .cv-step button { height: 38px; }
+  .cv-handle { width: 40px; height: 40px; }
+  .cv-divider { width: 40px; margin-left: -20px; }
+  .cv-divider::before { left: 19px; }
+}
+.cv-id { font-family: var(--mono, 'JetBrains Mono', monospace); font-size: 10px; word-break: break-all; }
+@media (max-width: 640px) {
+  .cv-tag { white-space: normal; align-items: flex-start; max-width: calc(50% - 12px); font-size: 11px; }
+  .cv-stage[data-mode='side'] .cv-tag { max-width: calc(100% - 16px); }
+}
+.cv-late { font-style: normal; font-weight: 650; color: #973419; font-size: 11px; }
