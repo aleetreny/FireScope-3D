@@ -84,6 +84,9 @@ try{
     }
     await page.goto(site+link('pt-002'))
     if(width===390)await page.locator('.fa-details, .fa-ptabs button:nth-child(3)').first().click()
+    const layers=page.locator('label.layer')
+    assert.match(await layers.filter({hasText:'Cambio dNBR'}).getAttribute('title'),/Landsat 8/)
+    assert.match(await layers.filter({hasText:'Antes ·'}).first().getAttribute('title'),/Landsat 8/)
     await page.locator('.fa-shelf button[data-dates]').click()
     await click('Comparar fotos de antes y después')
     await page.locator('.cv-support').waitFor()

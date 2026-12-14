@@ -4,6 +4,48 @@ import { strict as assert } from 'node:assert'
 import { launch, session, site, link, out } from './mirror.mjs'
 const browser = await launch()
 try {
+  {
+    const env=await session(browser,{width:390,tiles:true})
+    const {page,errors}=env
+    const camera=()=>{const m=window.__atlas.map;return [...m.getCenter().toArray(),m.getZoom(),m.getBearing(),m.getPitch()]}
+    try {
+      env.fault=host=>['tiles.maps.eox.at','basemap.nationalmap.gov'].includes(host)?{status:503}:null
+      await page.goto(site+link('gofer-2021-antelope',undefined,'en')+'&step=32&render=measured')
+      const before=page.locator('.fa-scene-date')
+      await before.waitFor()
+      assert.match(await before.innerText(),/21 Jul 2021|Jul 21,? 2021/)
+      env.fault=()=>null
+      await page.evaluate(()=>window.__atlas.retryPhoto('sat'))
+      await page.waitForFunction(()=>window.__atlas.status.imagery==='ok')
+      await before.waitFor({state:'detached',timeout:3000})
+      await page.evaluate(()=>{
+        const m=window.__atlas.map
+        m.jumpTo({zoom:m.getZoom()+0.67,pitch:34,bearing:27})
+      })
+      const original=await page.evaluate(camera)
+      await page.context().grantPermissions(['clipboard-read','clipboard-write'])
+      await page.getByRole('button',{name:'Share this view'}).tap()
+      await page.locator('.fa-copy-status').waitFor()
+      const shared=await page.evaluate(()=>navigator.clipboard.readText())
+      assert.equal(shared,page.url())
+      const receipt=await page.locator('.fa-copy-status').boundingBox()
+      assert.ok(receipt.y+receipt.height<=(await page.locator('.fa-banner').boundingBox()).y)
+      const other=await session(browser,{width:390,tiles:true})
+      try{
+        await other.page.goto(shared)
+        await other.page.locator('.fa-banner').waitFor()
+        await other.page.waitForFunction(()=>window.__atlas.status.imagery==='ok'&&!window.__atlas.map.isMoving())
+        assert.equal(await other.page.locator('.fa-by-time').inputValue(),'31')
+        assert.equal(await other.page.locator('.fa-fx-btn.on,.fa-scene-date').count(),0)
+        const restored=await other.page.evaluate(camera)
+        original.forEach((v,i)=>assert.ok(Math.abs(v-restored[i])<[1e-5,1e-5,0.001,0.01,0.01][i],JSON.stringify({original,restored})))
+        await other.page.screenshot({path:out+'/shared-hour.png'})
+        assert.deepEqual(other.errors,[])
+        console.log('recovered mosaic, shared camera, time and rendering',shared)
+      }finally{await other.page.context().close()}
+      assert.deepEqual(errors,[])
+    }finally{await page.context().close()}
+  }
   // Check the real hit target at the position seen before the photographs
   // arrive. Looking up the button again after the tiles load hid this bug.
   for(const width of [1440,390]){
