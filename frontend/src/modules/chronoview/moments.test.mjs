@@ -1,5 +1,5 @@
 // node --test src/modules/chronoview/moments.test.mjs
-// ATLAS_DATA overrides the atlas folder (default: frontend/public/atlas of this checkout).
+// ATLAS_DATA accepts the edition root or its atlas folder (default: frontend/public/atlas of this checkout).
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { existsSync, readFileSync } from 'node:fs'
@@ -9,7 +9,9 @@ import {
 } from './moments.ts'
 import { isoInstant, parseInstant } from '../twoClocks/clock.ts'
 
-const atlas = process.env.ATLAS_DATA ?? new URL('../../../public/atlas/', import.meta.url).pathname
+const root = process.env.ATLAS_DATA ?? new URL('../../../public/atlas/', import.meta.url).pathname
+const atlas = existsSync(root + '/atlas/context') ? root + '/atlas' : root
+if (process.env.ATLAS_DATA) assert.ok(existsSync(atlas+'/context/ourense-maps.json'), 'Missing pinned Ourense data')
 const H = 3_600_000
 const exact = JSON.parse(readFileSync(new URL('../../atlas/ourense-delivery.json', import.meta.url)))
 const ourense = existsSync(atlas + '/context/ourense-maps.json')

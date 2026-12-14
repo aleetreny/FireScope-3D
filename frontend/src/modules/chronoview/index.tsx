@@ -3,8 +3,9 @@
 // been observed (or delivered) by its own instant. The archive after a replay cut stays closed
 // unless it is opened explicitly, and every side states its observation, delivery and coverage.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
+import { csv, download } from '../twin3d/shared'
 import { heatDays } from '../../atlas/dailyHeat'
-import { opticalSummary, spectralPair } from '../../atlas/spectralPair'
+import { opticalSummary, opticalRecord } from '../../atlas/spectralPair'
 import { selection, sketch } from '../survey/session'
 import { recordKey } from '../survey/measurements'
 import { createPortal } from 'react-dom'
@@ -401,7 +402,9 @@ function Compare(p: Props) {
       }
       if (s.late) return t('Escena posterior al corte: no se muestra', 'Scene after the cut: not shown', 'Cena posterior ao corte: não é mostrada')
       if (s.scene?.usable == null) return '—'
-      return Math.floor(s.scene.usable * 100) + t(' % útil en el recorte', '% usable in the crop', ' % útil no recorte') +
+      const usable=s.scene.usable
+      const percent=usable>0.99 && usable<1 ? '>99' : usable>0 && usable<0.01 ? '<1' : Math.floor(usable * 100)
+      return percent + t(' % útil en esta foto', '% usable in this photo', ' % útil nesta foto') +
         (s.scene.usable < 0.995 ? t('; nubes, sombras y huecos en gris', '; clouds, shadows and gaps in grey', '; nuvens, sombras e falhas a cinzento') : '')
     })])
     if (unit === 'map' && steps.some(s => s.ha)) out.push([t('Superficie del mapa', 'Mapped area', 'Área do mapa'), ...both(s => s.known.front >= 0 ? area(steps[s.known.front].ha, locale) : '—')])
@@ -465,7 +468,7 @@ function Compare(p: Props) {
 
   // Only attach a statistic to the actual ordered pair from which it was derived.
   const pair=ma?.id==='lab-b'&&mb?.id==='lab-a'&&A?.scene&&B?.scene&&!A.late&&!B.late&&
-    !A.scene.dates?.length&&!B.scene.dates?.length ? spectralPair(p.spectral) : undefined
+    !A.scene.dates?.length&&!B.scene.dates?.length ? opticalRecord(p) : undefined
   const matches=pair && A?.scene?.observed.slice(0,10)===pair.before && B?.scene?.observed.slice(0,10)===pair.after
   const modes: [Mode, string][] = [['swipe', t('Cortina', 'Curtain', 'Cortina')], ['side', t('Dos vistas', 'Two views', 'Duas vistas')], ['single', t('Una vista', 'One view', 'Uma vista')]]
   const futureCount = list.filter(m => afterCut(m, cut)).length
@@ -495,6 +498,11 @@ function Compare(p: Props) {
       </button>)}
     </div>}
     {secondFailed && <p className="cv-note" role="status">{t('No se pudo abrir la segunda vista. Usa «Una vista» y alterna A y B.', 'The second view could not open. Use “One view” and switch A and B.', 'Não foi possível abrir a segunda vista. Use «Uma vista» e alterne A e B.')}</p>}
+    {['lab-b','lab-a'].every(id=>list.some(m=>m.id===id&&allowed(m))) &&
+      !(ma?.id==='lab-b'&&mb?.id==='lab-a') && <button type="button" className="cv-photos" onClick={()=>{
+        choose({a:'lab-b',b:'lab-a'})
+        if(single)setShow('a')
+      }}>{t('Comparar fotos de antes y después','Compare before and after photos','Comparar fotos de antes e depois')}</button>}
     {layout === 'table' ? <>
       <div className="cv-pair">{picker('a', A)}{picker('b', B)}</div>
       <table className="cv-facts">
@@ -507,7 +515,11 @@ function Compare(p: Props) {
         <dl>{rows.map(([k, a, b]) => <div key={k}><dt>{k}</dt><dd>{i ? b : a}</dd></div>)}</dl>
       </div>)}
     </>}
-    {matches && <p className="cv-support">{opticalSummary(pair,locale)} {pair.median_dnbr!=null && <>dNBR · {pair.median_dnbr.toLocaleString(locale,{maximumFractionDigits:4})}</>}</p>}
+    {matches && <div className="cv-support"><strong>{t('En las dos fechas','Across both dates','Nas duas datas')}</strong><br/>{opticalSummary(pair,locale)} {pair.median_dnbr!=null && <>dNBR · {pair.median_dnbr.toLocaleString(locale,{maximumFractionDigits:4})}</>}
+      <button type="button" className="cv-photos" onClick={()=>download(entry.id+'-pair.csv',
+        csv([Object.keys(pair),Object.values(pair)]),'text/csv;charset=utf-8')}>
+        {t('Descargar la comparación · CSV','Download comparison · CSV','Descarregar comparação · CSV')}
+      </button></div>}
     {drawing.length>0&&<p className="cv-note">{t('Tu dibujo en turquesa es la misma referencia en ambas vistas.','Your turquoise sketch marks the same location in both views.','O seu desenho a turquesa marca o mesmo local nas duas vistas.')}</p>}
     <p className="cv-change"  role="status" aria-live="polite">{change}</p>
     {mode === 'swipe' && <label className="cv-range">

@@ -59,7 +59,43 @@ try{
     await page.waitForURL(/step=8(&|$)/)
     assert.deepEqual(await orders(),[1,2,3,8])
   }
+  await page.goto(site+link('pt-047',undefined,'en'))
+  await picker.selectOption('cut')
+  await fit('.fa-jump[open]')
+  await page.locator('.fa-jump[open] input').fill('2018-08-05T12:00')
+  await click('Go to date')
+  await page.waitForURL(/time=2018-08-05T12%3A00/)
+  assert.ok((await page.locator('.fa-banner').innerText()).includes('3'))
+  await page.reload()
+  await picker.waitFor()
+  assert.equal(await picker.inputValue(),'2')
+  await page.screenshot({path:out+'/noon-'+width+'.png'})
   if(width===390 || width===1440){
+    await page.goto(site+link('pt-002'))
+    if(width===390)await page.locator('.fa-details, .fa-ptabs button:nth-child(3)').first().click()
+    await page.locator('.fa-shelf button[data-dates]').click()
+    await click('Comparar fotos de antes y después')
+    await page.locator('.cv-support').waitFor()
+    assert.match(await page.locator('.cv-support').innerText(),/48\.759 \/ 48\.791.*512/)
+    assert.match(await page.locator('.fa-tool-bar select').first().locator('option:checked').innerText(),/Comparar fechas/)
+    const facts=await page.locator('.cv-facts').innerText()
+    assert.match(facts,/Landsat 8/)
+    assert.doesNotMatch(facts,/Sentinel/)
+    assert.equal(await page.locator('.fa-legend:visible').count(),0)
+    const landsat=await save('Descargar la comparación · CSV')
+    assert.match(landsat,/48759,48791,0\.999344.*QA_PIXEL & 191 = 0.*NIR > 0 AND SWIR > 0.*512.*4326.*LC08_L2SP_203032_20150619_02_T1.*LC08_L2SP_203032_20150806_02_T1/)
+    assert.match(landsat,/"\[-7\.988733,39\.916379,-7\.909478,39\.97714\]"/)
+    assert.match(landsat,/atlas\/lab\/pt-002\/dnbr\.png.*atlas\/euro-atlas\/cases\/pt-002\.json/)
+    await page.screenshot({path:out+'/landsat-'+width+'.png'})
+    if(width===390){
+      await click('Compartir esta vista')
+      await page.locator('.fa-copy-status').waitFor()
+      await fit('.fa-copy-status')
+      assert.ok(await page.locator('.fa-copy-status').evaluate(e=>{
+        const r=e.getBoundingClientRect()
+        return e.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2))
+      }),'visible receipt')
+    }
     await page.goto(site+link('effis-216098'))
     await page.waitForFunction(()=>{
       const m=window.__atlas?.map

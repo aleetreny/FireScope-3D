@@ -54,6 +54,14 @@ const entries = [
     ),
   ],
   [
+    t('¿Qué parte se puede comparar?', 'How much can I compare?', 'Que parte é comparável?'),
+    t(
+      'Una foto puede cubrir el mapa entero. Para comparar dos fotos del estudio, divide los píxeles válidos en ambas fechas por todos los del contorno final. El CSV incluye ambos recuentos y la máscara aplicada. El porcentaje mide píxeles y solo aproxima la fracción de superficie.',
+      'One photo may cover the whole map. For a study pair, divide the pixels valid on both dates by all pixels inside the final outline. The CSV gives both counts and the mask rule. The share of pixels only approximates the share of land area.',
+      'Uma fotografia pode cobrir o mapa inteiro. Para comparar duas fotos do estudo, divida os píxeis válidos nas duas datas por todos os do perímetro final. O CSV indica as duas contagens e a máscara usada. A percentagem de píxeis apenas aproxima a fração da área.',
+    ),
+  ],
+  [
     t('¿Cómo lo compruebo?', 'How do I check?', 'Como confirmar?'),
     t(
       'Abre el expediente del incendio para consultar la fuente, las fechas y los límites de cada medición. La fotografía de fondo puede pertenecer a otro año. Para comparar imágenes, comprueba primero sus fechas.',

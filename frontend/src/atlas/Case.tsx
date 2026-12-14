@@ -1199,7 +1199,7 @@ function CaseControls({ engine, phone, locale }: { engine: Engine; phone: boolea
       {!!data?.steps.length && (
         <div className="ctlgrp" role="group" aria-label={t('Representación','Rendering','Representação')}>
           <button className={'fa-fx-btn' + (fx ? ' on' : '')} aria-pressed={fx} onClick={() => setLayer('fx', { on: !fx })} title={fireExplanation(data,locale)} aria-label={t('Fuego ilustrado','Illustrated fire','Fogo ilustrado')}>
-            {t('Fuego','Fire','Fogo')} <span className="fa-fx-state" aria-hidden="true" data-state={fx?t('sí','on','sim'):t('no','off','não')} />
+            {t('Llamas','Flames','Chamas')} <span className="fa-fx-state" aria-hidden="true" data-state={fx?t('sí','on','sim'):t('no','off','não')} />
           </button>
         </div>
       )}
@@ -1372,13 +1372,53 @@ function Timeline({ data, compact, locale }: { data: Data; compact?: boolean; lo
     el.addEventListener('pointerup', up)
     el.addEventListener('pointercancel', up)
   }
-  const byTime = (data.delivered&&<select className="fa-by-time" aria-label={tr('Ir al mapa por fecha','Go to map by date','Ir ao mapa por data')} value={k} onChange={event=>seek(times[+event.target.value])}>
-              {k<0&&<option disabled value={-1}>—</option>}
-              {times.map((time,i)=><option key={i} value={i}>{unitName(data,locale)} {mapNumber(data,i)} · {when2(data,time,locale)} UTC</option>)}
-            </select>)
+  const jump = useRef<HTMLDialogElement>(null)
+  const cutInput = useRef<HTMLInputElement>(null)
+  const dayOnly = data.unit === 'day'
+  const fieldTime = (ms: number) => new Date(ms).toISOString().slice(0, dayOnly ? 10 : 23)
+  const jumpLabel = dayOnly ? tr('Elegir día', 'Choose date', 'Escolher dia') :
+    tr('Elegir fecha y hora', 'Choose date and time', 'Escolher data e hora')
+  const byTime = <select className="fa-by-time" aria-label={tr('Ir al mapa por fecha','Go to map by date','Ir ao mapa por data')}
+    value={k} onChange={event => {
+      const target = event.target.value
+      if (target !== 'cut') return seek(times[Number(target)])
+      set({playing:false})
+      if (cutInput.current) cutInput.current.value = fieldTime(clock)
+      jump.current?.showModal()
+    }}>
+      <option value="cut">{jumpLabel}…</option>
+      {k<0 && <option disabled value={-1}>—</option>}
+      {times.map((time,i)=><option key={i} value={i}>{unitName(data,locale)} {mapNumber(data,i)} · {when2(data,time,locale)}{utc(data)}</option>)}
+    </select>
   const span0 = (data.times[data.times.length - 1] - data.times[0]) / H
   return (
     <div className={'tl-top fa-tl' + (compact ? ' compact' : '')}>
+      <dialog className="fa-jump" ref={jump} aria-label={jumpLabel}>
+        <form method="dialog" onSubmit={event => {
+          event.preventDefault()
+          const value = cutInput.current?.value
+          if (!value) return
+          const at = Date.parse(value + (dayOnly ? 'T00:00:00Z' : 'Z'))
+          if (!Number.isFinite(at)) return
+          // A native field only shows milliseconds. Keep the original delivery
+          // instant, including sub-ms precision, when confirming unchanged.
+          if (value !== fieldTime(clock) && (dayOnly || at !== Math.floor(clock))) seek(at)
+          jump.current?.close()
+        }}>
+          <label>{jumpLabel}{utc(data)}
+            <input ref={cutInput} type={dayOnly?'date':'datetime-local'} required step={dayOnly?1:'any'}
+              min={fieldTime(data.start)} max={fieldTime(data.end)} />
+          </label>
+          <p>{delivery ? tr('Verás el último mapa entregado hasta entonces. La publicación pudo ser posterior.',
+            'You will see the latest map delivered by then. Publication may have come later.',
+            'Verá o último mapa entregue até então. A publicação pode ter ocorrido mais tarde.') :
+            tr('Verás el último mapa hasta esa fecha. Su superficie es una estimación que puede corregirse. El mapa pudo publicarse después.',
+            'You will see the latest map by that date. Its area is an estimate subject to revision. It may have been published later.',
+            'Verá o último mapa até essa data. A área é uma estimativa sujeita a revisão. A publicação pode ter ocorrido mais tarde.')}</p>
+          <button type="submit">{tr('Ir a la fecha','Go to date','Ir para a data')}</button>
+          <button type="button" onClick={()=>jump.current?.close()}>{tr('Cancelar','Cancel','Cancelar')}</button>
+        </form>
+      </dialog>
       {!compact && (
         <div className="tl-head">
           <span className="fa-tl-title">
@@ -1677,7 +1717,7 @@ function Panel({ engine, q }: Pick<Props,'engine'|'q'>) {
   const setTab = (t: Tab) => {
     go?.({ tool:undefined, tab: t === 'layers' ? undefined : t }, true)
   }
-  const bar = data && go && <>{!tool&&<GroundReference engine={engine} locale={locale}/>}<ToolBar id={data.entry.id} dates={data.dated||!!data.spectral||data.entry.collection==='effis'||(/^\d{4}-\d\d-\d\d/.test(data.entry.start)&&Number(data.entry.start.slice(0,4))>=2016)} {...{go,tool,choose,locale}} /></>
+  const bar = data && go && <>{!tool&&<GroundReference engine={engine} locale={locale}/>}<ToolBar comparingDates={tool==='twin3d'&&q?.has('cv')} id={data.entry.id} dates={data.dated||!!data.spectral||data.entry.collection==='effis'||(/^\d{4}-\d\d-\d\d/.test(data.entry.start)&&Number(data.entry.start.slice(0,4))>=2016)} {...{go,tool,choose,locale}} /></>
   const active = data && go && tool && <ActiveTool {...{data,engine,go,tool,locale,close,q}} />
   if (layout === 'phone') {
     if ((!sheet && !tool) || !data) return null
@@ -1862,7 +1902,11 @@ function LayersTab({ data, locale, bar }: { data: Data; locale: Locale; bar: Rea
       <Section title={t('Capas','Layers','Camadas')} act={
         <span className="seg fa-base" role="group" aria-label={t('Mapa base','Basemap','Mapa base')}>
           <button ref={layersStart} aria-pressed={base==='satellite'} className={base === 'satellite' ? 'on' : ''} onClick={() => setBase?.('satellite')}>{t('Satélite','Satellite','Satélite')}</button>
-          <button aria-pressed={base==='map'} className={base === 'map' ? 'on' : ''} onClick={() => setBase?.('map')}>{t('Mapa','Map','Mapa')}</button>
+          <button aria-pressed={base==='map'} className={base === 'map' ? 'on' : ''} onClick={() => {
+            choosePhoto()
+            for(const id of ['surface','after'] as const)if(useCase.getState().layers[id].on)setLayer(id,{on:false})
+            setBase?.('map')
+          }}>{t('Mapa','Map','Mapa')}</button>
         </span>
       }>
         {(data.steps.length > 0 || data.hotspots.length > 0 || !!data.profile?.firms?.length) && <div className="fa-layer-help">
@@ -2240,7 +2284,7 @@ function AnalysisTab({ data }: { data: Data }) {
   const rows = an?.steps ?? []
   const cover = k >= 0 ? rows[k]?.coverPct : undefined
   const sp = k===data.steps.length-1 ? data.spectral : undefined
-  const pair = spectralPair(sp)
+  const pair = spectralPair(sp,an,data.context?.bbox)
   const table = useRef<HTMLDivElement>(null)
   useEffect(() => {
     table.current?.querySelector('tr.sel')?.scrollIntoView({ block: 'nearest' })

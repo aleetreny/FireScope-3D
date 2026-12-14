@@ -317,7 +317,16 @@ try {
   await page.locator('.fa-bottom .track').waitFor()
   await shot(page, 'search-case')
   const shelf = page.locator('.fa-shelf')
-  assert.equal(await shelf.getByRole('button').count(), 5)
+  assert.deepEqual(await shelf.getByRole('button').evaluateAll(buttons =>
+    buttons.map(b => b.hasAttribute('data-dates') ? 'dates' : b.dataset.id)),
+    ['dossier','analyst','twin3d','dates','compare','proTools'])
+  await shelf.getByRole('button', { name:'Compare dates', exact:true }).click()
+  await page.locator('.cv-pair').waitFor()
+  assert.equal(params(page).get('tool'),'twin3d')
+  assert.equal(params(page).get('cv'),'swipe')
+  await page.getByRole('button', { name: 'Return to details', exact: true }).click()
+  await shelf.waitFor()
+  assert.equal(params(page).has('cv'),false)
   await shelf.getByRole('button', { name: 'Read the case file', exact: true }).click()
   await page.locator('.fd[data-rich=true]').waitFor()
   assert.equal(params(page).get('tool'), 'dossier')

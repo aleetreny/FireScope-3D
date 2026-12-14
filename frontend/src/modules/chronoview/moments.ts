@@ -269,7 +269,7 @@ export function labScene(scene: LabScene | undefined, side: 'before' | 'after', 
   const dates = scene.dates?.filter(d => Number.isFinite(Date.parse(d))).sort()
   const date = dates?.at(-1) ?? scene.date
   if (!date || !Number.isFinite(Date.parse(date))) return undefined
-  return { origin: 'lab', side, date, source: scene.source, usable: scene.unclearFraction != null ? 1 - scene.unclearFraction : undefined, dates: dates && dates.length > 1 ? dates : undefined, url, box }
+  return { origin: 'lab', side, date, source: scene.source, item:scene.products?.join(' · ') || undefined, usable: scene.unclearFraction != null ? 1 - scene.unclearFraction : undefined, dates: dates && dates.length > 1 ? dates : undefined, url, box }
 }
 export function labPair(analysis: Analysis | undefined, images: { surface?: string; after?: string } | undefined, box: Box | undefined) {
   return [labScene(analysis?.image, 'before', images?.surface, box), labScene(analysis?.after, 'after', images?.after, box)]

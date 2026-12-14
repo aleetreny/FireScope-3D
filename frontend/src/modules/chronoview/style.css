@@ -95,3 +95,5 @@
   .cv-stage[data-mode='side'] .cv-tag { max-width: calc(100% - 16px); }
 }
 .cv-late { font-style: normal; font-weight: 650; color: #973419; font-size: 11px; }
+.cv .cv-id { display:block; overflow-wrap:anywhere; font-size:10.5px; color:var(--ink-2); }
+.cv .cv-photos {display:block;color:var(--ink);background:var(--card);border:1px solid var(--line);font:inherit;width:100%;padding:7px;margin-top:6px;text-align:left}

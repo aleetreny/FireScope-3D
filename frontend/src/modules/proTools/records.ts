@@ -2,7 +2,7 @@ import { checkPolygon } from './topology.ts'
 import type { CaseToolsProps } from '../../contracts/atlasV2'
 import type { Point } from '../../atlas/data'
 import { isoInstant,parseInstant } from '../twoClocks/clock.ts'
-import { spectralPair } from '../../atlas/spectralPair.ts'
+import { opticalRecord } from '../../atlas/spectralPair.ts'
 import { completeSequence, known } from '../survey/support.ts'
 import { polygons } from '../../atlas/map/geo.ts'
 
@@ -110,7 +110,7 @@ export function snapshot(p: CaseToolsProps, notes: Note[], file?: Imported) {
   const { entry, steps, step, clockMs } = p
   const credit = [entry.credit, entry.license, entry.url].filter(Boolean).join(' · ') || null
   const asOf = fieldTime(p)
-  const pair = completeSequence(p) ? spectralPair(p.spectral) : undefined
+  const pair = completeSequence(p) ? opticalRecord(p) : undefined
   const clock = p.clockBasis ?? 'capture'
   const rows = known(p).flatMap((i) => {
     const s = steps[i]
