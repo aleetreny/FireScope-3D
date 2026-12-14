@@ -1,0 +1,1800 @@
+{
+  "commit": "0570551a41a42de8bf8269b2d40ffbe784bcf982",
+  "edition": {
+    "base": "https://fireline-atlas-data.alejandrotreny100.workers.dev/07a2e0b36f24a956b6e58a72eef3287294033d565e9c47dcc66d268a8caade37/",
+    "manifestSha256": "aff568257dcc98566749a6697aa24d80c1c4ceffe800cd427681ec6ab816b8ac"
+  },
+  "profile": "full",
+  "checks": {
+    "ruff": {
+      "status": 0,
+      "seconds": 0.1
+    },
+    "lint": {
+      "status": 0,
+      "seconds": 3.9
+    },
+    "compile": {
+      "status": 0,
+      "seconds": 12.1
+    },
+    "mirror": {
+      "status": 0,
+      "seconds": 0.1
+    },
+    "cache": {
+      "status": 0,
+      "seconds": 0.2
+    },
+    "anchors": {
+      "status": 0,
+      "seconds": 0.1
+    },
+    "parity": {
+      "status": 0,
+      "seconds": 0.2
+    },
+    "terrain-transport-test": {
+      "status": 0,
+      "seconds": 0.1
+    },
+    "recovery": {
+      "status": 0,
+      "seconds": 22.3
+    },
+    "first-paint": {
+      "status": 0,
+      "seconds": 1.2
+    },
+    "sample": {
+      "status": 0,
+      "seconds": 2.5
+    },
+    "layout": {
+      "status": 0,
+      "seconds": 35.4
+    },
+    "interaction": {
+      "status": 0,
+      "seconds": 7.1
+    },
+    "global-edition": {
+      "status": 0,
+      "seconds": 56.7
+    },
+    "world": {
+      "status": 0,
+      "seconds": 1.1
+    },
+    "navigation": {
+      "status": 0,
+      "seconds": 49.9
+    },
+    "regional": {
+      "status": 0,
+      "seconds": 36.1
+    },
+    "playback": {
+      "status": 0,
+      "seconds": 16.1
+    },
+    "reading": {
+      "status": 0,
+      "seconds": 11.8
+    },
+    "catalogue": {
+      "status": 0,
+      "seconds": 43.2
+    },
+    "clarity": {
+      "status": 0,
+      "seconds": 18.9
+    },
+    "tool-language": {
+      "status": 0,
+      "seconds": 26.6
+    },
+    "access": {
+      "status": 0,
+      "seconds": 31.3
+    },
+    "dossiers": {
+      "status": 0,
+      "seconds": 66.0
+    },
+    "context": {
+      "status": 0,
+      "seconds": 8.2
+    },
+    "offline-cover": {
+      "status": 0,
+      "seconds": 13.8
+    },
+    "dossier": {
+      "status": 0,
+      "seconds": 4.9
+    },
+    "pipeline": {
+      "status": 0,
+      "seconds": 24.6
+    },
+    "modules": {
+      "status": 0,
+      "seconds": 5.2
+    },
+    "expanded-worker-test": {
+      "status": 0,
+      "seconds": 1.4
+    },
+    "expanded-test": {
+      "status": 0,
+      "seconds": 1.0
+    },
+    "evidence-test": {
+      "status": 0,
+      "seconds": 5.8
+    },
+    "scene-search-test": {
+      "status": 0,
+      "seconds": 0.5
+    },
+    "effis-lookup-test": {
+      "status": 0,
+      "seconds": 6.5
+    },
+    "interrupt": {
+      "status": 0,
+      "seconds": 26.3
+    },
+    "catalogue-failures": {
+      "status": 0,
+      "seconds": 8.2
+    },
+    "signed-change": {
+      "status": 0,
+      "seconds": 2.6
+    },
+    "calendar": {
+      "status": 0,
+      "seconds": 6.3
+    },
+    "thermal": {
+      "status": 0,
+      "seconds": 2.7
+    },
+    "ortho-verify": {
+      "status": 0,
+      "seconds": 18.1
+    },
+    "phone-tools": {
+      "status": 0,
+      "seconds": 19.4
+    },
+    "globfire-lookup-test": {
+      "status": 0,
+      "seconds": 61.5
+    },
+    "product-terrain": {
+      "status": 0,
+      "seconds": 6.1
+    },
+    "product-survey": {
+      "status": 0,
+      "seconds": 37.7
+    },
+    "product-workspace": {
+      "status": 0,
+      "seconds": 10.1
+    },
+    "product-reading": {
+      "status": 0,
+      "seconds": 37.6
+    },
+    "product-trace": {
+      "status": 0,
+      "seconds": 17.7
+    },
+    "survey": {
+      "status": 0,
+      "seconds": 95.8
+    },
+    "reserved": {
+      "status": 0,
+      "seconds": 19.4
+    },
+    "specialist": {
+      "status": 0,
+      "seconds": 2.5
+    },
+    "replay-language": {
+      "status": 0,
+      "seconds": 9.4
+    },
+    "service-worker": {
+      "status": 0,
+      "seconds": 3.2
+    },
+    "atlas-test": {
+      "status": 0,
+      "seconds": 63.5
+    },
+    "archive-flows-test": {
+      "status": 0,
+      "seconds": 35.0
+    },
+    "replays": {
+      "status": 0,
+      "seconds": 37.4
+    },
+    "field": {
+      "status": 0,
+      "seconds": 44.4
+    },
+    "vision-ui": {
+      "status": 0,
+      "seconds": 26.6
+    },
+    "exports": {
+      "status": 0,
+      "seconds": 1.6
+    },
+    "seasonal-test": {
+      "status": 0,
+      "seconds": 21.4
+    },
+    "evidence-browser-test": {
+      "status": 0,
+      "seconds": 94.7
+    },
+    "transport0": {
+      "status": 0,
+      "seconds": 43.2
+    },
+    "transport1": {
+      "status": 0,
+      "seconds": 40.2
+    },
+    "benchmark": {
+      "status": 0,
+      "seconds": 42.6
+    }
+  },
+  "complete": true,
+  "client": {
+    "bytes": 49877585,
+    "count": 3236,
+    "largestBytes": 6596786,
+    "indexSha256": "baedf662b2832f03136ab963ace41e7bf4cc9ebffa5a340af72c4d4b8b1810da",
+    "fileListSha256": "1178e19bff568799e8e294b02920f507e3c59e0d5c46391578153483aabb135a",
+    "hashRule": "SHA-256 of sorted relative paths with each line formatted as lowercase SHA-256, two spaces, relative path and LF"
+  },
+  "census": {
+    "local": {
+      "verified assets": 17205,
+      "pairs": 256,
+      "Copernicus Sentinel-2 L2A": 237,
+      "paired pixels": 6554569,
+      "outline pixels": 7847366,
+      "USGS Landsat 8 C2 L2": 19,
+      "vector maps": 12002,
+      "map": 240,
+      "perimeter": 110790,
+      "point": 304,
+      "video": 1,
+      "hourly changes": 1376132,
+      "hourly steps": 20302,
+      "hour": 28,
+      "FIRMS incomplete": 20190,
+      "distinct representative anchors": 109523,
+      "FIRMS zero": 40171,
+      "FIRMS observations": 656813,
+      "aliases": 9557,
+      "canonical local": 796228,
+      "local outside regional": 111363,
+      "regional": 684865
+    },
+    "regional": {
+      "total": 684865,
+      "polygons": 647742,
+      "corrected": 46242,
+      "restored": 811,
+      "point_outside": 744,
+      "no_position": 3366,
+      "beyond_1km_proxy": 105,
+      "point_only": 33757
+    },
+    "globFire": {
+      "events": 12567011,
+      "cells": 424565217,
+      "sequences": 10607050,
+      "detections": 143384347
+    },
+    "canonicalRecords": 13363239,
+    "unit": "archive records, not unique physical fires"
+  },
+  "samples": {
+    "survey": {
+      "seed": 3857461,
+      "listingSha256": "a2541fd9429f4e8884f5a113c07df772f7cfaef4138d4a9a67485209398d1015",
+      "n": 1237,
+      "groups": {
+        "known": 19,
+        "neighbours": 70,
+        "random": 694,
+        "extreme": 97,
+        "undated": 10,
+        "unlocated": 11,
+        "annual": 336
+      },
+      "viewports": {
+        "768": 240,
+        "390": 240,
+        "320": 277,
+        "1024": 240,
+        "1440": 240
+      },
+      "byMode": {
+        "perimeter": 805,
+        "sequence": 311,
+        "point": 105,
+        "unlocated": 16
+      }
+    },
+    "reserved": {
+      "seed": 7324673,
+      "listingSha256": "1b2606be2e2efd10e440fa58c8c006052d90a1c61ce17dc13963a59c2d5916bc",
+      "n": 253,
+      "groups": {
+        "neighbours": 14,
+        "random": 130,
+        "undated": 2,
+        "extreme": 8,
+        "unlocated": 3,
+        "annual": 96
+      },
+      "viewports": {
+        "390": 60,
+        "768": 60,
+        "320": 60,
+        "1024": 43,
+        "1440": 30
+      },
+      "byMode": {
+        "perimeter": 167,
+        "sequence": 64,
+        "unlocated": 3,
+        "point": 19
+      }
+    }
+  },
+  "automatedAccessibility": {
+    "views": 19,
+    "axeViolations": 0,
+    "otherChecks": "keyboard focus, touch, Chrome AX tree, virtual screen reader, 200% zoom; no physical phone or human screen reader session"
+  },
+  "measurementTrials": {
+    "profile": 10,
+    "length": 10,
+    "area": 10,
+    "point": 10,
+    "zone": 10,
+    "sectors": 10,
+    "dates": 8,
+    "near": 10,
+    "surface": 10,
+    "sight": 10
+  },
+  "measurementTrialsNote": "Dates require more than one map. Camacha has only one.",
+  "simulatedFirstUse": {
+    "totalAgents": 29,
+    "confirmationRevision": "f878525d",
+    "confirmationCompleted": [
+      "Y",
+      "Z",
+      "AA",
+      "AB",
+      "AC"
+    ],
+    "criticalErrors": 0,
+    "humanParticipants": 0
+  },
+  "globFireCrosscheck": {
+    "records": 436,
+    "blocks": 425,
+    "mismatches": 0
+  },
+  "orthoSimulated": [
+    "camacha-desktop-es",
+    "camacha-mobile-pt",
+    "camacha-desktop-en",
+    "camacha-fault-transparent-200",
+    "camacha-fault-white-jpeg-200",
+    "camacha-fault-black-png-200",
+    "camacha-fault-xml-200",
+    "camacha-fault-truncated-png-200",
+    "camacha-fault-http-503",
+    "camacha-no-partial-mosaic",
+    "madeira-coastal-and-ocean-pan",
+    "delay-and-cancel-to-cabreiro",
+    "contrast-dgt-cabreiro",
+    "contrast-fr-losse",
+    "contrast-us-antelope",
+    "contrast-pt-azores-uncovered",
+    "contrast-it-uncovered"
+  ],
+  "liveProviderRuns": [
+    {
+      "run": "cierre-live",
+      "passed": false,
+      "milliseconds": [
+        {
+          "cc": "ES",
+          "id": "effis-281119",
+          "mobile": false,
+          "open": 443,
+          "unbacked": 0,
+          "partial": 0,
+          "mixed": 0,
+          "coherent": 753,
+          "detail": 2053,
+          "zoom": 17,
+          "lastTiles": [
+            17,
+            17
+          ]
+        },
+        {
+          "cc": "FR",
+          "id": "effis-14935",
+          "mobile": false,
+          "open": 463,
+          "unbacked": 0,
+          "partial": 0,
+          "mixed": 0,
+          "coherent": 1138,
+          "detail": 5088,
+          "zoom": 14.2,
+          "lastTiles": [
+            96,
+            96
+          ]
+        },
+        {
+          "cc": "IT",
+          "id": "effis-286236",
+          "mobile": false,
+          "open": 447,
+          "unbacked": 0,
+          "partial": 0,
+          "mixed": 0,
+          "coherent": 798,
+          "detail": 798,
+          "zoom": 14.57,
+          "lastTiles": [
+            12,
+            12
+          ]
+        },
+        {
+          "cc": "PT",
+          "id": "effis-288054",
+          "mobile": false,
+          "open": 459,
+          "unbacked": 0,
+          "partial": 0,
+          "mixed": 0,
+          "coherent": 4923,
+          "detail": 9690,
+          "zoom": 15.71,
+          "lastTiles": [
+            18,
+            18
+          ]
+        },
+        {
+          "cc": "US",
+          "id": "gofer-2021-antelope",
+          "mobile": false,
+          "open": 540,
+          "unbacked": 0,
+          "partial": 0,
+          "mixed": 0,
+          "coherent": 2378,
+          "detail": 2378,
+          "zoom": 9.85,
+          "lastTiles": [
+            113,
+            113
+          ]
+        },
+        {
+          "cc": "FR",
+          "id": "effis-14935",
+          "mobile": true,
+          "open": 460,
+          "unbacked": 0,
+          "partial": 0,
+          "mixed": 0,
+          "coherent": 955,
+          "detail": null,
+          "zoom": 13.74,
+          "lastTiles": [
+            42,
+            43
+          ]
+        }
+      ]
+    },
+    {
+      "run": "cierre-red",
+      "passed": false,
+      "milliseconds": [
+        {
+          "cc": "FR",
+          "id": "effis-14935",
+          "mobile": false,
+          "open": 471,
+          "unbacked": 0,
+          "partial": 9,
+          "mixed": 0,
+          "coherent": null,
+          "detail": null,
+          "zoom": 14.2,
+          "lastTiles": [
+            96,
+            97
+          ]
+        }
+      ]
+    },
+    {
+      "run": "cierre-proveedores",
+      "passed": true,
+      "milliseconds": [
+        {
+          "cc": "ES",
+          "id": "effis-281119",
+          "mobile": false,
+          "open": 430,
+          "unbacked": 0,
+          "partial": 0,
+          "mixed": 0,
+          "coherent": 711,
+          "detail": 1977,
+          "zoom": 17,
+          "lastTiles": [
+            17,
+            17
+          ]
+        },
+        {
+          "cc": "FR",
+          "id": "effis-14935",
+          "mobile": false,
+          "open": 443,
+          "unbacked": 0,
+          "partial": 0,
+          "mixed": 0,
+          "coherent": 3237,
+          "detail": 4404,
+          "zoom": 14.2,
+          "lastTiles": [
+            96,
+            96
+          ]
+        },
+        {
+          "cc": "IT",
+          "id": "effis-286236",
+          "mobile": false,
+          "open": 435,
+          "unbacked": 0,
+          "partial": 0,
+          "mixed": 0,
+          "coherent": 791,
+          "detail": 791,
+          "zoom": 14.57,
+          "lastTiles": [
+            12,
+            12
+          ]
+        },
+        {
+          "cc": "PT",
+          "id": "effis-288054",
+          "mobile": false,
+          "open": 442,
+          "unbacked": 0,
+          "partial": 0,
+          "mixed": 0,
+          "coherent": 4769,
+          "detail": 9020,
+          "zoom": 15.71,
+          "lastTiles": [
+            18,
+            18
+          ]
+        },
+        {
+          "cc": "US",
+          "id": "gofer-2021-antelope",
+          "mobile": false,
+          "open": 507,
+          "unbacked": 0,
+          "partial": 0,
+          "mixed": 0,
+          "coherent": 2549,
+          "detail": 2549,
+          "zoom": 9.85,
+          "lastTiles": [
+            113,
+            113
+          ]
+        },
+        {
+          "cc": "ES",
+          "id": "effis-281119",
+          "mobile": true,
+          "open": 426,
+          "unbacked": 0,
+          "partial": 0,
+          "mixed": 0,
+          "coherent": 876,
+          "detail": 1861,
+          "zoom": 16.22,
+          "lastTiles": [
+            13,
+            13
+          ]
+        },
+        {
+          "cc": "FR",
+          "id": "effis-14935",
+          "mobile": true,
+          "open": 445,
+          "unbacked": 0,
+          "partial": 0,
+          "mixed": 0,
+          "coherent": 1774,
+          "detail": 5374,
+          "zoom": 13.74,
+          "lastTiles": [
+            42,
+            42
+          ]
+        },
+        {
+          "cc": "IT",
+          "id": "effis-286236",
+          "mobile": true,
+          "open": 422,
+          "unbacked": 0,
+          "partial": 0,
+          "mixed": 0,
+          "coherent": 689,
+          "detail": 689,
+          "zoom": 14.57,
+          "lastTiles": [
+            6,
+            6
+          ]
+        },
+        {
+          "cc": "PT",
+          "id": "effis-288054",
+          "mobile": true,
+          "open": 438,
+          "unbacked": 0,
+          "partial": 0,
+          "mixed": 0,
+          "coherent": 6167,
+          "detail": 6167,
+          "zoom": 14.75,
+          "lastTiles": [
+            10,
+            10
+          ]
+        },
+        {
+          "cc": "US",
+          "id": "gofer-2021-antelope",
+          "mobile": true,
+          "open": 478,
+          "unbacked": 0,
+          "partial": 0,
+          "mixed": 0,
+          "coherent": 2223,
+          "detail": 2223,
+          "zoom": 8.64,
+          "lastTiles": [
+            44,
+            44
+          ]
+        }
+      ]
+    }
+  ],
+  "performance": {
+    "c26eb36f": {
+      "desktop": {
+        "load": {
+          "cold": {
+            "useful": {
+              "n": 25,
+              "p50": 536,
+              "p95": 920
+            },
+            "geometry": {
+              "n": 25,
+              "p50": 569,
+              "p95": 1002
+            },
+            "detail": {
+              "n": 25,
+              "p50": 892,
+              "p95": 1885
+            },
+            "heap": {
+              "n": 25,
+              "p50": 46641082,
+              "p95": 230032120
+            },
+            "frameP50": {
+              "n": 25,
+              "p50": 16.7,
+              "p95": 16.7
+            },
+            "frameP95": {
+              "n": 25,
+              "p50": 16.8,
+              "p95": 33.2
+            },
+            "maxFrame": {
+              "n": 25,
+              "p50": 50.1,
+              "p95": 383.3
+            },
+            "tbtMs": {
+              "n": 25,
+              "p50": 0,
+              "p95": 314
+            },
+            "requests": {
+              "n": 25,
+              "p50": 116,
+              "p95": 127
+            },
+            "calls": {
+              "n": 25,
+              "p50": 117,
+              "p95": 128
+            },
+            "bytes": {
+              "n": 25,
+              "p50": 4328469,
+              "p95": 10448129
+            },
+            "totalLogicalBytes": {
+              "n": 25,
+              "p50": 4328469,
+              "p95": 10448129
+            }
+          },
+          "warm": {
+            "useful": {
+              "n": 25,
+              "p50": 401,
+              "p95": 801
+            },
+            "geometry": {
+              "n": 25,
+              "p50": 471,
+              "p95": 879
+            },
+            "detail": {
+              "n": 25,
+              "p50": 531,
+              "p95": 1725
+            },
+            "heap": {
+              "n": 25,
+              "p50": 93041116,
+              "p95": 294086479
+            },
+            "frameP50": {
+              "n": 25,
+              "p50": 16.7,
+              "p95": 16.7
+            },
+            "frameP95": {
+              "n": 25,
+              "p50": 16.8,
+              "p95": 16.8
+            },
+            "maxFrame": {
+              "n": 25,
+              "p50": 33.4,
+              "p95": 383.3
+            },
+            "tbtMs": {
+              "n": 25,
+              "p50": 0,
+              "p95": 318
+            },
+            "requests": {
+              "n": 25,
+              "p50": 0,
+              "p95": 1
+            },
+            "calls": {
+              "n": 25,
+              "p50": 117,
+              "p95": 128
+            },
+            "bytes": {
+              "n": 25,
+              "p50": 0,
+              "p95": 2375
+            },
+            "totalLogicalBytes": {
+              "n": 25,
+              "p50": 4328469,
+              "p95": 10448129
+            }
+          }
+        },
+        "inactiveTools": [],
+        "draw": {
+          "openMs": {
+            "n": 12,
+            "p50": 110.9,
+            "p95": 216.6
+          },
+          "vertexPaintMs": {
+            "n": 48,
+            "p50": 45.7,
+            "p95": 49.6
+          },
+          "firstChartMs": {
+            "n": 12,
+            "p50": 48.8,
+            "p95": 50.1
+          },
+          "scrubPaintMs": {
+            "n": 60,
+            "p50": 33.3,
+            "p95": 34
+          },
+          "extraRequests": {
+            "n": 12,
+            "p50": 6,
+            "p95": 7
+          },
+          "extraBytes": {
+            "n": 12,
+            "p50": 419256,
+            "p95": 768511
+          }
+        },
+        "motion": {
+          "frameMs": {
+            "n": 1671,
+            "p50": 16.7,
+            "p95": 16.8
+          },
+          "fps": {
+            "n": 8,
+            "p50": 59.7,
+            "p95": 60
+          },
+          "pctOver20ms": {
+            "n": 8,
+            "p50": 0,
+            "p95": 0
+          },
+          "pctOver33ms": {
+            "n": 8,
+            "p50": 0,
+            "p95": 0
+          },
+          "pctOver50ms": {
+            "n": 8,
+            "p50": 0,
+            "p95": 0
+          },
+          "tbtMs": {
+            "n": 8,
+            "p50": 0,
+            "p95": 0
+          },
+          "motionRequests": {
+            "n": 8,
+            "p50": 153,
+            "p95": 274
+          },
+          "motionBytes": {
+            "n": 8,
+            "p50": 1032929,
+            "p95": 1139723
+          }
+        },
+        "memory": {
+          "transitions": 16,
+          "sameMapInstance": true,
+          "peakRawHeapBytes": 255516632,
+          "peakGcHeapBytes": 184958827,
+          "cycleEndGcHeapBytes": [
+            159555353,
+            181251773,
+            184958827
+          ],
+          "cycleAvgGcHeapBytes": [
+            95757246,
+            152278205,
+            153576781
+          ],
+          "netCycleGrowthBytes": 25403474,
+          "postCacheGrowthBytes": 3707054,
+          "avgCycleGrowthBytes": 57819535,
+          "slopeBytesPerSwitch": 3325567,
+          "netNodeGrowth": 0,
+          "netListenerGrowth": 84,
+          "netSourceGrowth": 0,
+          "netLayerGrowth": 0,
+          "worldReturnGcHeapBytes": 121657654,
+          "switchMs": {
+            "n": 14,
+            "min": 106,
+            "p50": 202,
+            "p95": 1048,
+            "p99": 1048,
+            "max": 1048,
+            "mean": 353,
+            "iqr": 348
+          }
+        }
+      },
+      "mobile": {
+        "load": {
+          "cold": {
+            "useful": {
+              "n": 25,
+              "p50": 530,
+              "p95": 822
+            },
+            "geometry": {
+              "n": 25,
+              "p50": 562,
+              "p95": 905
+            },
+            "detail": {
+              "n": 25,
+              "p50": 834,
+              "p95": 1340
+            },
+            "heap": {
+              "n": 25,
+              "p50": 37331116,
+              "p95": 93945485
+            },
+            "frameP50": {
+              "n": 25,
+              "p50": 16.7,
+              "p95": 16.7
+            },
+            "frameP95": {
+              "n": 25,
+              "p50": 16.8,
+              "p95": 16.8
+            },
+            "maxFrame": {
+              "n": 25,
+              "p50": 33.4,
+              "p95": 283.4
+            },
+            "tbtMs": {
+              "n": 25,
+              "p50": 0,
+              "p95": 208
+            },
+            "requests": {
+              "n": 25,
+              "p50": 85,
+              "p95": 91
+            },
+            "calls": {
+              "n": 25,
+              "p50": 86,
+              "p95": 92
+            },
+            "bytes": {
+              "n": 25,
+              "p50": 3679687,
+              "p95": 10279839
+            },
+            "totalLogicalBytes": {
+              "n": 25,
+              "p50": 3679687,
+              "p95": 10279839
+            }
+          },
+          "warm": {
+            "useful": {
+              "n": 25,
+              "p50": 395,
+              "p95": 717
+            },
+            "geometry": {
+              "n": 25,
+              "p50": 442,
+              "p95": 793
+            },
+            "detail": {
+              "n": 25,
+              "p50": 614,
+              "p95": 1043
+            },
+            "heap": {
+              "n": 25,
+              "p50": 64249849,
+              "p95": 162110934
+            },
+            "frameP50": {
+              "n": 25,
+              "p50": 16.7,
+              "p95": 16.7
+            },
+            "frameP95": {
+              "n": 25,
+              "p50": 16.7,
+              "p95": 16.8
+            },
+            "maxFrame": {
+              "n": 25,
+              "p50": 33.4,
+              "p95": 299.9
+            },
+            "tbtMs": {
+              "n": 25,
+              "p50": 0,
+              "p95": 225
+            },
+            "requests": {
+              "n": 25,
+              "p50": 0,
+              "p95": 4
+            },
+            "calls": {
+              "n": 25,
+              "p50": 88,
+              "p95": 96
+            },
+            "bytes": {
+              "n": 25,
+              "p50": 0,
+              "p95": 18992
+            },
+            "totalLogicalBytes": {
+              "n": 25,
+              "p50": 3689187,
+              "p95": 10279839
+            }
+          }
+        },
+        "inactiveTools": [],
+        "draw": {
+          "openMs": {
+            "n": 12,
+            "p50": 137.4,
+            "p95": 217
+          },
+          "vertexPaintMs": {
+            "n": 48,
+            "p50": 48.6,
+            "p95": 49.7
+          },
+          "firstChartMs": {
+            "n": 12,
+            "p50": 48.9,
+            "p95": 50
+          },
+          "scrubPaintMs": {
+            "n": 60,
+            "p50": 33.3,
+            "p95": 33.7
+          },
+          "extraRequests": {
+            "n": 12,
+            "p50": 6,
+            "p95": 7
+          },
+          "extraBytes": {
+            "n": 12,
+            "p50": 419256,
+            "p95": 768511
+          }
+        },
+        "motion": {
+          "frameMs": {
+            "n": 1667,
+            "p50": 16.7,
+            "p95": 16.7
+          },
+          "fps": {
+            "n": 8,
+            "p50": 59.5,
+            "p95": 60.1
+          },
+          "pctOver20ms": {
+            "n": 8,
+            "p50": 0,
+            "p95": 0
+          },
+          "pctOver33ms": {
+            "n": 8,
+            "p50": 0,
+            "p95": 0
+          },
+          "pctOver50ms": {
+            "n": 8,
+            "p50": 0,
+            "p95": 0
+          },
+          "tbtMs": {
+            "n": 8,
+            "p50": 0,
+            "p95": 0
+          },
+          "motionRequests": {
+            "n": 8,
+            "p50": 81,
+            "p95": 181
+          },
+          "motionBytes": {
+            "n": 8,
+            "p50": 562764,
+            "p95": 766922
+          }
+        },
+        "memory": {
+          "transitions": 16,
+          "sameMapInstance": true,
+          "peakRawHeapBytes": 211387725,
+          "peakGcHeapBytes": 121963986,
+          "cycleEndGcHeapBytes": [
+            110389524,
+            114396686,
+            114797394
+          ],
+          "cycleAvgGcHeapBytes": [
+            67348003,
+            101841340,
+            102488216
+          ],
+          "netCycleGrowthBytes": 4407870,
+          "postCacheGrowthBytes": 400708,
+          "avgCycleGrowthBytes": 35140213,
+          "slopeBytesPerSwitch": 2185430,
+          "netNodeGrowth": 0,
+          "netListenerGrowth": 0,
+          "netSourceGrowth": 0,
+          "netLayerGrowth": 0,
+          "worldReturnGcHeapBytes": 89739490,
+          "switchMs": {
+            "n": 14,
+            "min": 75,
+            "p50": 247,
+            "p95": 697,
+            "p99": 697,
+            "max": 697,
+            "mean": 300,
+            "iqr": 239
+          }
+        }
+      }
+    },
+    "cierre": {
+      "desktop": {
+        "load": {
+          "cold": {
+            "useful": {
+              "n": 25,
+              "p50": 526,
+              "p95": 926
+            },
+            "geometry": {
+              "n": 25,
+              "p50": 561,
+              "p95": 1010
+            },
+            "detail": {
+              "n": 25,
+              "p50": 894,
+              "p95": 1947
+            },
+            "heap": {
+              "n": 25,
+              "p50": 68370454,
+              "p95": 100996483
+            },
+            "frameP50": {
+              "n": 25,
+              "p50": 16.7,
+              "p95": 16.7
+            },
+            "frameP95": {
+              "n": 25,
+              "p50": 16.8,
+              "p95": 33.2
+            },
+            "maxFrame": {
+              "n": 25,
+              "p50": 50,
+              "p95": 383.4
+            },
+            "tbtMs": {
+              "n": 25,
+              "p50": 0,
+              "p95": 332
+            },
+            "requests": {
+              "n": 25,
+              "p50": 123,
+              "p95": 134
+            },
+            "calls": {
+              "n": 25,
+              "p50": 124,
+              "p95": 135
+            },
+            "bytes": {
+              "n": 25,
+              "p50": 4374813,
+              "p95": 10494473
+            },
+            "totalLogicalBytes": {
+              "n": 25,
+              "p50": 4374813,
+              "p95": 10494473
+            }
+          },
+          "warm": {
+            "useful": {
+              "n": 25,
+              "p50": 374,
+              "p95": 804
+            },
+            "geometry": {
+              "n": 25,
+              "p50": 424,
+              "p95": 883
+            },
+            "detail": {
+              "n": 25,
+              "p50": 599,
+              "p95": 1780
+            },
+            "heap": {
+              "n": 25,
+              "p50": 105461964,
+              "p95": 279910574
+            },
+            "frameP50": {
+              "n": 25,
+              "p50": 16.7,
+              "p95": 16.7
+            },
+            "frameP95": {
+              "n": 25,
+              "p50": 16.8,
+              "p95": 33.3
+            },
+            "maxFrame": {
+              "n": 25,
+              "p50": 33.4,
+              "p95": 400
+            },
+            "tbtMs": {
+              "n": 25,
+              "p50": 0,
+              "p95": 352
+            },
+            "requests": {
+              "n": 25,
+              "p50": 0,
+              "p95": 3
+            },
+            "calls": {
+              "n": 25,
+              "p50": 124,
+              "p95": 135
+            },
+            "bytes": {
+              "n": 25,
+              "p50": 0,
+              "p95": 21372
+            },
+            "totalLogicalBytes": {
+              "n": 25,
+              "p50": 4374813,
+              "p95": 10494473
+            }
+          }
+        },
+        "inactiveTools": [],
+        "draw": {
+          "openMs": {
+            "n": 12,
+            "p50": 104.7,
+            "p95": 113.9
+          },
+          "vertexPaintMs": {
+            "n": 48,
+            "p50": 46.6,
+            "p95": 49.8
+          },
+          "firstChartMs": {
+            "n": 12,
+            "p50": 48.3,
+            "p95": 50.6
+          },
+          "scrubPaintMs": {
+            "n": 60,
+            "p50": 33,
+            "p95": 34.6
+          },
+          "extraRequests": {
+            "n": 12,
+            "p50": 7,
+            "p95": 7
+          },
+          "extraBytes": {
+            "n": 12,
+            "p50": 96613,
+            "p95": 170262
+          }
+        },
+        "motion": {
+          "frameMs": {
+            "n": 1672,
+            "p50": 16.7,
+            "p95": 16.7
+          },
+          "fps": {
+            "n": 8,
+            "p50": 59.6,
+            "p95": 60.1
+          },
+          "pctOver20ms": {
+            "n": 8,
+            "p50": 0,
+            "p95": 0
+          },
+          "pctOver33ms": {
+            "n": 8,
+            "p50": 0,
+            "p95": 0
+          },
+          "pctOver50ms": {
+            "n": 8,
+            "p50": 0,
+            "p95": 0
+          },
+          "tbtMs": {
+            "n": 8,
+            "p50": 0,
+            "p95": 0
+          },
+          "motionRequests": {
+            "n": 8,
+            "p50": 154,
+            "p95": 274
+          },
+          "motionBytes": {
+            "n": 8,
+            "p50": 1032929,
+            "p95": 1144472
+          }
+        },
+        "memory": {
+          "transitions": 16,
+          "sameMapInstance": true,
+          "peakRawHeapBytes": 258104142,
+          "peakGcHeapBytes": 187715001,
+          "cycleEndGcHeapBytes": [
+            161295567,
+            177073024,
+            187715001
+          ],
+          "cycleAvgGcHeapBytes": [
+            100469330,
+            153379505,
+            156245439
+          ],
+          "netCycleGrowthBytes": 26419434,
+          "postCacheGrowthBytes": 10641977,
+          "avgCycleGrowthBytes": 55776109,
+          "slopeBytesPerSwitch": 3455994,
+          "netNodeGrowth": 0,
+          "netListenerGrowth": 84,
+          "netSourceGrowth": 0,
+          "netLayerGrowth": 0,
+          "worldReturnGcHeapBytes": 122116127,
+          "switchMs": {
+            "n": 14,
+            "min": 114,
+            "p50": 283,
+            "p95": 1437,
+            "p99": 1437,
+            "max": 1437,
+            "mean": 407,
+            "iqr": 282
+          }
+        }
+      },
+      "mobile": {
+        "load": {
+          "cold": {
+            "useful": {
+              "n": 25,
+              "p50": 518,
+              "p95": 824
+            },
+            "geometry": {
+              "n": 25,
+              "p50": 554,
+              "p95": 909
+            },
+            "detail": {
+              "n": 25,
+              "p50": 847,
+              "p95": 1363
+            },
+            "heap": {
+              "n": 25,
+              "p50": 45277687,
+              "p95": 94564929
+            },
+            "frameP50": {
+              "n": 25,
+              "p50": 16.7,
+              "p95": 16.7
+            },
+            "frameP95": {
+              "n": 25,
+              "p50": 16.8,
+              "p95": 16.8
+            },
+            "maxFrame": {
+              "n": 25,
+              "p50": 33.4,
+              "p95": 300
+            },
+            "tbtMs": {
+              "n": 25,
+              "p50": 0,
+              "p95": 220
+            },
+            "requests": {
+              "n": 25,
+              "p50": 92,
+              "p95": 100
+            },
+            "calls": {
+              "n": 25,
+              "p50": 93,
+              "p95": 101
+            },
+            "bytes": {
+              "n": 25,
+              "p50": 3745031,
+              "p95": 10326183
+            },
+            "totalLogicalBytes": {
+              "n": 25,
+              "p50": 3745031,
+              "p95": 10326183
+            }
+          },
+          "warm": {
+            "useful": {
+              "n": 25,
+              "p50": 370,
+              "p95": 695
+            },
+            "geometry": {
+              "n": 25,
+              "p50": 430,
+              "p95": 781
+            },
+            "detail": {
+              "n": 25,
+              "p50": 614,
+              "p95": 1031
+            },
+            "heap": {
+              "n": 25,
+              "p50": 75948808,
+              "p95": 192379890
+            },
+            "frameP50": {
+              "n": 25,
+              "p50": 16.7,
+              "p95": 16.7
+            },
+            "frameP95": {
+              "n": 25,
+              "p50": 16.8,
+              "p95": 33.3
+            },
+            "maxFrame": {
+              "n": 25,
+              "p50": 33.3,
+              "p95": 300
+            },
+            "tbtMs": {
+              "n": 25,
+              "p50": 0,
+              "p95": 243
+            },
+            "requests": {
+              "n": 25,
+              "p50": 0,
+              "p95": 4
+            },
+            "calls": {
+              "n": 25,
+              "p50": 93,
+              "p95": 104
+            },
+            "bytes": {
+              "n": 25,
+              "p50": 0,
+              "p95": 16617
+            },
+            "totalLogicalBytes": {
+              "n": 25,
+              "p50": 3754531,
+              "p95": 10326183
+            }
+          }
+        },
+        "inactiveTools": [],
+        "draw": {
+          "openMs": {
+            "n": 12,
+            "p50": 117.1,
+            "p95": 141
+          },
+          "vertexPaintMs": {
+            "n": 48,
+            "p50": 48.7,
+            "p95": 54
+          },
+          "firstChartMs": {
+            "n": 12,
+            "p50": 49,
+            "p95": 50
+          },
+          "scrubPaintMs": {
+            "n": 60,
+            "p50": 32.5,
+            "p95": 34.1
+          },
+          "extraRequests": {
+            "n": 12,
+            "p50": 7,
+            "p95": 11
+          },
+          "extraBytes": {
+            "n": 12,
+            "p50": 96616,
+            "p95": 182133
+          }
+        },
+        "motion": {
+          "frameMs": {
+            "n": 1672,
+            "p50": 16.7,
+            "p95": 16.7
+          },
+          "fps": {
+            "n": 8,
+            "p50": 59.7,
+            "p95": 60.1
+          },
+          "pctOver20ms": {
+            "n": 8,
+            "p50": 0,
+            "p95": 0
+          },
+          "pctOver33ms": {
+            "n": 8,
+            "p50": 0,
+            "p95": 0
+          },
+          "pctOver50ms": {
+            "n": 8,
+            "p50": 0,
+            "p95": 0
+          },
+          "tbtMs": {
+            "n": 8,
+            "p50": 0,
+            "p95": 0
+          },
+          "motionRequests": {
+            "n": 8,
+            "p50": 80,
+            "p95": 183
+          },
+          "motionBytes": {
+            "n": 8,
+            "p50": 555637,
+            "p95": 776418
+          }
+        },
+        "memory": {
+          "transitions": 16,
+          "sameMapInstance": true,
+          "peakRawHeapBytes": 178374370,
+          "peakGcHeapBytes": 124953523,
+          "cycleEndGcHeapBytes": [
+            115126679,
+            119089870,
+            119496874
+          ],
+          "cycleAvgGcHeapBytes": [
+            71687917,
+            105748277,
+            106277023
+          ],
+          "netCycleGrowthBytes": 4370195,
+          "postCacheGrowthBytes": 407004,
+          "avgCycleGrowthBytes": 34589106,
+          "slopeBytesPerSwitch": 2177425,
+          "netNodeGrowth": 0,
+          "netListenerGrowth": 0,
+          "netSourceGrowth": 0,
+          "netLayerGrowth": 0,
+          "worldReturnGcHeapBytes": 90074913,
+          "switchMs": {
+            "n": 14,
+            "min": 110,
+            "p50": 260,
+            "p95": 732,
+            "p99": 732,
+            "max": 732,
+            "mean": 367,
+            "iqr": 195
+          }
+        }
+      },
+      "passed": true,
+      "totalChecks": 80,
+      "regressionCount": 0,
+      "warnCount": 2,
+      "exceptions": [
+        {
+          "scope": "desktop.load.warm",
+          "metric": "detail.p50",
+          "unit": "ms",
+          "baseVal": 531,
+          "candVal": 599,
+          "delta": 68,
+          "pct": 12.8,
+          "budgetMax": 638,
+          "status": "WARN"
+        },
+        {
+          "scope": "desktop.memorySwitch",
+          "metric": "postCacheGrowth",
+          "unit": "bytes",
+          "baseVal": 3707054,
+          "candVal": 10641977,
+          "delta": 6934923,
+          "pct": 187.1,
+          "budgetMax": 11707054,
+          "status": "WARN"
+        }
+      ]
+    }
+  },
+  "budgetSha256": "e693753ffb8b600f0445bb23140a29ae94d39c119e9c2dd99ae341216a89a248",
+  "published": {
+    "dateUTC": "2026-12-14",
+    "provider": "Cloudflare Pages",
+    "productionId": "482ddf2a-e5c3-417e-91fc-2691dde9ca54",
+    "tests": {
+      "candidate": {
+        "origin": "https://6a1f1a92.fireline-atlas.pages.dev",
+        "checks": "PASS",
+        "verifiedResources": 22,
+        "profileSha256": "7e93aac5d8361e5804b75849848bc505b58786d220f5464e93532d807de497b1",
+        "profileRecount": {
+          "source": "Mapterhorn z13 · ≈ 8 m",
+          "points": 35,
+          "plan": 264.9005912921108,
+          "slopeDistance": 273.8648967251363,
+          "ascent": 21.29187364764448,
+          "descent": 41.132152375420446
+        },
+        "comparisonSha256": "af9807194cb22cbb037650a63fb50cd1a75661a9d4395f9e878bbdae7b7c660d",
+        "comparisonRecount": [
+          15307,
+          35535
+        ]
+      },
+      "version": {
+        "origin": "https://482ddf2a.fireline-atlas.pages.dev",
+        "checks": "PASS",
+        "verifiedResources": 22,
+        "profileSha256": "2bb9cf5e613e19887a25aae3c4e961e726b1c12a6ed561599e0dc48ee12a28c9",
+        "profileRecount": {
+          "source": "Mapterhorn z13 · ≈ 8 m",
+          "points": 35,
+          "plan": 264.9005913579801,
+          "slopeDistance": 273.86489666965076,
+          "ascent": 21.29187346779827,
+          "descent": 41.132152078364925
+        },
+        "comparisonSha256": "af9807194cb22cbb037650a63fb50cd1a75661a9d4395f9e878bbdae7b7c660d",
+        "comparisonRecount": [
+          15307,
+          35535
+        ]
+      },
+      "public": {
+        "origin": "https://fireline-atlas.pages.dev",
+        "checks": "PASS",
+        "verifiedResources": 22,
+        "profileSha256": "2bb9cf5e613e19887a25aae3c4e961e726b1c12a6ed561599e0dc48ee12a28c9",
+        "profileRecount": {
+          "source": "Mapterhorn z13 · ≈ 8 m",
+          "points": 35,
+          "plan": 264.9005913579801,
+          "slopeDistance": 273.86489666965076,
+          "ascent": 21.29187346779827,
+          "descent": 41.132152078364925
+        },
+        "comparisonSha256": "af9807194cb22cbb037650a63fb50cd1a75661a9d4395f9e878bbdae7b7c660d",
+        "comparisonRecount": [
+          15307,
+          35535
+        ]
+      }
+    },
+    "fallback": {
+      "id": "d50b33ff-a8c5-47c5-bf45-37949310586f",
+      "url": "https://d50b33ff.fireline-atlas.pages.dev",
+      "indexSha256": "eec2732173236860b0b50f787c0ff554f3f4f5113850dcbd23270cf47457fed7",
+      "verified": true
+    },
+    "upgrade": [
+      [
+        "https://fireline-atlas.pages.dev/?case=effis-14935&lang=es",
+        "https://fireline-atlas.pages.dev/assets/main-BNA3bBLx.js",
+        "https://fireline-atlas.pages.dev/sw.js?v=cf0ce362814fe7281c578fe05da51d18f5c6fe01",
+        "Losse · Fireline Atlas · Wildfire history in 3D"
+      ],
+      [
+        "https://fireline-atlas.pages.dev/?case=effis-14935&lang=es",
+        "https://fireline-atlas.pages.dev/assets/main-CD3UkmQ5.js",
+        "https://fireline-atlas.pages.dev/sw.js?v=0570551a41a42de8bf8269b2d40ffbe784bcf982",
+        "Losse · Fireline Atlas · Wildfire history in 3D"
+      ]
+    ],
+    "propagation": {
+      "transientOldResponses": [
+        "methods.html",
+        "assets/field-BNBFkTfa.js returned the old entry point"
+      ],
+      "subsequentIndependentPasses": 2
+    },
+    "shared": "https://fireline-atlas.pages.dev/?case=pt-029&lang=es&fx=1&tool=twin3d&cv=side&cva=lab-b&cvb=lab-a",
+    "recoveryArchives": {
+      "cliente-0570551a.tar.gz": "a7d7e04ffa2b487af7535b0b2c50c8790a626c0848f4c4a705f53787c5560874",
+      "rollback-d50b33ff.tar.gz": "232ed4d7b35525e64a948b1cbc2fad15c54d46553cb70f8b66b1463e14c0ee72"
+    }
+  }
+}

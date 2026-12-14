@@ -141,10 +141,24 @@ Evidencias registradas el **2026-12-14** sobre compilación aislada (`49.688.494
 
 ---
 
-## 6. Límites conocidos y notas para integración
+## 6. Integración y resolución comprobada
 
-- **No se modifican archivos fuera de propiedad**: `engine.ts`, `Case.tsx`, `style.ts`, `mirror.mjs` y `methods.html` permanecen intactos.
-- **Integración sugerida al coordinador**:
-  1. Añadir `'irig-sig.madeira.gov.pt'` a la lista blanca de hosts sintéticos de `frontend/scripts/qa/mirror.mjs` (líneas 142–150) si las suites globales con `tiles: true` abren casos de Madeira.
-  2. Incluir la referencia a *Ortofotomapas 2023 © DROTe – Região Autónoma da Madeira (HVD)* en `frontend/methods.html` y `docs/REGIONAL_ORTHO.md` al integrar la fase 1.
-  3. Confirmar visualmente Camacha (`effis-216098`) y Ponta do Pargo (`effis-222534`) en navegador Chrome no-headless (escritorio y móvil) dentro del ensayo integrado de UX para evitar el bloqueo WAF a `HeadlessChrome`.
+La edición `07a2e0b3` tiene 39 centros de EFFIS en Madeira. Los 39 entran en la huella regional y ninguno en la continental. Los cinco de Azores quedan fuera de ambas. Se contrastaron 47 teselas de la fuente real, con CORS, incluyendo mar, Madeira, Porto Santo, Desertas, Selvagens y la aproximación a Camacha hasta z19. El contenido de las 47 coincidió con el esperado. Este muestreo verifica centros y bordes concretos. La respuesta de una tesela en otro momento puede cambiar.
+
+Con el centro, la inclinación de 45°, la orientación y el zoom 15 fijos en Camacha se midió lo siguiente. La separación se refiere a la tesela central que llegó al cliente. Las dos últimas columnas corresponden a esa sesión de red y están sujetas a la carga del proveedor.
+
+| Pantalla | Antes, EOX 2016 | Después, DROTe 2023 | Transferencia de ortofoto | Tiempo hasta detalle |
+|---|---:|---:|---:|---:|
+| 1440 × 900, 1× | 8,04 m/px | 2,01 m/px | 9,18 MB | 3,30 s |
+| 390 × 844, 2× | 8,04 m/px | 1,01 m/px | 15,28 MB | 3,52 s |
+
+La cámara del usuario no cambia para mejorar la cifra. La fotografía original tiene píxeles de 10 cm. En los dos dispositivos se muestreó el relieve de Camacha en una malla de 167 × 167 a unos 8 m. La exactitud vertical local y la incertidumbre del contorno siguen siendo independientes. La atribución se conserva en el panel, en el mapa y en la ventana móvil de créditos. Ponta do Pargo también se revisó a 390 y 1440 px, con el relieve, los 176 focos repartidos por minutos y los topónimos sobre la costa.
+
+### Otras elevaciones consideradas
+
+- El [modelo fotogramétrico de 5 m de DROTe](https://dados.gov.pt/en/datasets/modelo-digital-do-terreno-mdt-do-arquipelago-da-madeira-5-m) incluye todo el archipiélago. El catálogo consultado indicaba licencia sin especificar. Hacen falta condiciones de reutilización claras, una distribución numérica con referencia vertical comprobada y una verificación de bordes antes de mezclar alturas.
+- El [modelo de 10 m de la isla](https://dados.gov.pt/pt/datasets/modelo-digital-do-terreno-mdt-da-ilha-da-madeira) tiene una malla más espaciada que las muestras servidas en Camacha. Eso por sí mismo no decide su exactitud.
+- La [cartografía LiDAR de la DGT](https://smos.dgterritorio.gov.pt/cartografia-de-base) ofrece modelos de terreno y superficie para Portugal continental. No se extrapola a Madeira. Un modelo de superficie que incluye árboles y edificios tampoco se intercambia automáticamente con uno de suelo.
+- [Mapterhorn](https://mapterhorn.com/attribution/) agrega fuentes distintas. El formato [Terrarium](https://mapterhorn.com/data-access/) codifica alturas. Por sí solo no garantiza un datum vertical uniforme ni permite deducir un error de levantamiento en la parcela. Se comparan desniveles de una misma malla y se indica el proveedor efectivo. No se ajustan cotas a un geoide supuesto.
+
+El catálogo de fuentes de la aplicación, el espejo de pruebas y la tabla de [ortofotos regionales](REGIONAL_ORTHO.md) incluyen Madeira. Las pruebas próximas al límite de cobertura, con fallos del WMS y con recuperación del satélite, están descritas en [Validación](VALIDACION_ATLAS.md). Los informes locales de territorio están en `data/cache/producto/verify-region`. Las sesiones de red se guardan por separado de los ensayos con teselas controladas.
