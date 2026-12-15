@@ -49,8 +49,8 @@ An exploratory sensitivity analysis, added after reviewing the scores, calibrate
 Run at the repository root. The preparation interpreter needs NumPy, PyArrow, pyogrio, GeoPandas, Shapely 2.1+ and pyproj. The read-only context interpreter used here already has them. Training uses Modal 1.6.3 and the remote packages pinned in cloud.py. Local inference uses Python 3.12, NumPy 2.2.6, SciPy 1.15.3 and torch 2.8.0. No package changes in the host project are needed.
 
 ```sh
-export ATLAS_DATA=/Users/alejandrotreny/Proyectos/fireline-atlas/data
-export ATLAS_PUBLIC=/Users/alejandrotreny/Proyectos/fireline-atlas/frontend/public/atlas
+export ATLAS_DATA="$PWD"/data
+export ATLAS_PUBLIC="$PWD"/frontend/public/atlas
 P="$ATLAS_DATA/cache/context/env/bin/python"
 "$P" -B -m pipeline.prediction_lab.prepare
 modal run pipeline/prediction_lab/cloud.py
