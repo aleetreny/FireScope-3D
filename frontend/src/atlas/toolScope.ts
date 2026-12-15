@@ -42,6 +42,7 @@ export function explorerQuery(input: URLSearchParams) {
 export function atlasQuery(tool: AtlasTool, input: URLSearchParams) {
   const q = explorerQuery(input)
   q.set('tool',tool)
+  if(tool==='lab') for (const k of ['dataset','example','model','horizon']) if(input.has(k)) q.set(k,input.get(k)!)
   if (tool === 'twoClocks') {
     for (const k of ['aoi','axis','cutoff']) if (input.has(k)) q.set(k,input.get(k)!)
   }

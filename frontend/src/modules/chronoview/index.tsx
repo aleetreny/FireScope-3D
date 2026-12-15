@@ -2,6 +2,7 @@
 // view at a time. The host map keeps the camera and the replay. Each side only knows what had
 // been observed (or delivered) by its own instant. The archive after a replay cut stays closed
 // unless it is opened explicitly, and every side states its observation, delivery and coverage.
+import {useEvidence} from '../../citation/context'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type KeyboardEvent, type PointerEvent, type ReactNode } from 'react'
 import { csv, download } from '../twin3d/shared'
 import { heatDays } from '../../atlas/dailyHeat'
@@ -158,6 +159,18 @@ function Compare(p: Props) {
     return { side, m, loaded, scene, late, at, observed, known, draw, painter, missing }
   }
   const A = sideOf('a', ma), B = sideOf('b', mb)
+  // The cut may exclude one or both scenes, even if they were already downloaded.
+  const pair=ma?.id==='lab-b'&&mb?.id==='lab-a'&&A?.scene&&B?.scene&&!A.late&&!B.late&&
+    !A.scene.dates?.length&&!B.scene.dates?.length ? opticalRecord(p) : undefined
+  const matches=pair && A?.scene?.observed.slice(0,10)===pair.before && B?.scene?.observed.slice(0,10)===pair.after
+  useEvidence(()=>({lines:[A,B].map((s,i)=>{
+    const label=i?'B · ':'A · '
+    if(!s || s.late || s.missing) return label+t('Sin imagen','No image','Sem imagem')
+    if(s.scene) return label+[s.scene.platform,s.scene.dates?.join(', ') || s.scene.observed,s.scene.item,s.scene.link].filter(Boolean).join(' · ')
+    const step=steps[s.m.step!]
+    return label+[s.m.id,step?.time,step?.delivered,step?.source].filter(Boolean).join(' · ')
+  }).concat(matches && pair ? [pair.valid_pixels+' / '+pair.mapped_pixels+' · '+pair.grid,
+    [pair.mask,pair.reflectance].filter(Boolean).join(' · '),pair.change_png,...(pair.outline_json?[pair.outline_json]:[])] : [])}))
   const single = mode === 'single'
   const hostSide = single ? (show === 'replay' ? undefined : show === 'a' ? A : B) : A
 
@@ -473,10 +486,6 @@ function Compare(p: Props) {
     retrospective: t('Cada hora es una reconstrucción a partir de satélites geoestacionarios, no un mapa de campo.', 'Each hour is a reconstruction from geostationary satellites, not a field map.', 'Cada hora é uma reconstrução a partir de satélites geoestacionários, não um mapa de campo.'),
   }
 
-  // Only attach a statistic to the actual ordered pair from which it was derived.
-  const pair=ma?.id==='lab-b'&&mb?.id==='lab-a'&&A?.scene&&B?.scene&&!A.late&&!B.late&&
-    !A.scene.dates?.length&&!B.scene.dates?.length ? opticalRecord(p) : undefined
-  const matches=pair && A?.scene?.observed.slice(0,10)===pair.before && B?.scene?.observed.slice(0,10)===pair.after
   const modes: [Mode, string][] = [['swipe', t('Cortina', 'Curtain', 'Cortina')], ['side', t('Dos vistas', 'Two views', 'Duas vistas')], ['single', t('Una vista', 'One view', 'Uma vista')]]
   const futureCount = list.filter(m => afterCut(m, cut)).length
   const layout: Layout = p.layout ?? 'table'

@@ -1,3 +1,4 @@
+import {useEvidence} from '../../citation/context'
 import {useMemo, useState, useEffect, type ReactNode} from 'react'
 import type { CaseToolsProps } from '../../contracts/atlasV2'
 import type {Point} from '../../atlas/data'
@@ -114,6 +115,15 @@ export function Result({p,grid,d,children}:Props){
     mode==='surface'&&a?.surface!=null?t('El desnivel añade ','Terrain adds ','O declive acrescenta ')+ha(Math.max(0,a.surface-a.planar))+t(' a la superficie horizontal.',' to the horizontal area.',' à área horizontal.'):
     mode==='zone'&&a?.inside!=null?ha(a.inside)+t(' de tu zona quedan dentro del contorno.',' of your area falls inside the outline.',' da sua zona ficam dentro do perímetro.'):
     null
+  useEvidence(()=>({
+    lines:[payload.method+' · '+mode+' · WGS84',payload.dem && payload.dem.provider+' · ≈ '+payload.dem.spacingM+' m',
+      ...(mode==='dates'?payload.dates.map(d=>d?.time):[]),summary,
+      line && 'Horizontal '+unit(line.plan)+' · 3D '+unit(line.surface),
+      horizontal!=null?ha(horizontal):null,info && altitude+' '+unit(info.height),useZone?'128 × 128':null,
+      ...zones.map((z,i)=>(i?'B':'A')+' · '+ha(z.planar)+' · '+slope+' '+unit(z.slope,'°')),
+      payload.fields.cover,payload.fields.heat,payload.fields.dnbr?.source].filter((v):v is string=>!!v),
+    coordinates:'EPSG:4326 (lon, lat) · '+JSON.stringify(second.length?[points,second]:points),
+  }))
   return <div className="fs-result">
     {summary&&<p className="fs-summary" role="status">{summary}</p>}
     <SectorLabels map={map} points={points} second={second}/>

@@ -1,0 +1,11 @@
+# Maintaining the scientific release
+
+Use [the verification guide](../REPRODUCIBILITY.md) to check the public edition. This procedure applies only to software versions. The research and data archives have separate records.
+
+1. Update software.json and the frontend package and lockfile versions, the release date, README, examples and changelog. Clear the prior version DOI. Retain the series DOI. Regenerate metadata with `python reproducibility/release.py --write` and run `cffconvert --validate`.
+2. Commit the reviewed files. From a clean tree run `python reproducibility/release.py --package data/cache/archive`. Verify the ZIP with its adjacent SHA-256 file. Check the file list and source rights before depositing.
+3. For the first deposit, upload that ZIP with the generated zenodo-metadata.json **as metadata** or run `python reproducibility/zenodo_draft.py data/cache/archive --first` with a private ZENODO_TOKEN in the environment. Verify the creator, ORCID, affiliation, software version, relations, licence and ZIP checksum. A draft DOI is reserved, not published. After interruption inspect the draft and use `--resume RECORD_ID` only for that same draft and archive.
+4. To automate subsequent releases, set the GitHub Actions repository variable ZENODO_PREVIOUS_RECORD to the numeric ID of the latest published software version and configure the secret ZENODO_TOKEN with deposit write access. Never use both the automatic GitHub integration in Zenodo and this workflow. On stable software releases it creates a **draft** from the previous version, replaces only inherited Fireline source ZIPs in that draft and verifies the upload. Review on Zenodo before publishing. Update the variable after each publication.
+5. Once the DOI resolves to the correct release, set the version DOI in software.json under doi and the all-versions DOI under concept. Run `python reproducibility/release.py --write`, update the README badge and release notes, rebuild and verify the deployed citation. Never move an existing public tag. A version DOI identifies the frozen archive. The series DOI is for discovery.
+
+Keep archival credentials outside the repository. The workflow runs without Zenodo access when the variable is unset.

@@ -1,3 +1,4 @@
+import Cite from '../citation'
 import { capabilities, opensDirectly, recordLabel } from './capabilities'
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { Icon, Logo } from '../components/Icon'
@@ -416,6 +417,7 @@ export default function Atlas({ directCase }: { directCase?: typeof import('./Ca
             <span role="status">{copied}</span>
             <button aria-label={t('Cerrar aviso','Dismiss message','Fechar aviso')} onClick={()=>copy('')}>×</button>
           </div>}
+          <Cite locale={locale} entry={entry}/>
           <a className="tb-menu" {...methodsLink()} aria-label={t('Guía de uso','User guide','Guia de utilização')}>
             {phone ? t('Guía','Guide','Guia') : <><Icon name="info" /> {t('Guía de uso','User guide','Guia de utilização')}</>}
           </a>

@@ -1,3 +1,4 @@
+import Cite from '../citation'
 import { lazy, Suspense, useEffect, useState } from 'react'
 import type { CaseToolsProps, Locale } from '../contracts/atlasV2'
 import { assetUrl } from '../lib/edition'
@@ -43,6 +44,7 @@ export default function Library({tool}: {tool: AtlasTool}) {
     <header className="topbar fa-top">
       <a className="brand" href={home} aria-label="Fireline Atlas"><Logo/><span>Fireline Atlas</span></a>
       <a href={home} className="fa-backbtn" aria-label={t('Volver al atlas','Back to the atlas','Voltar ao atlas')}>← Atlas</a>
+      <Cite locale={locale}/>
       <select className="plate-lang" aria-label={t('Idioma','Language','Idioma')} value={locale} onChange={e=>language(e.target.value as Locale)}>
         <option value="en">EN</option><option value="es">ES</option><option value="pt">PT</option>
       </select>

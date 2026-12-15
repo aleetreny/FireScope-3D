@@ -1,3 +1,4 @@
+import {useEvidence} from '../../citation/context'
 import { useEffect, useRef, useState } from 'react'
 import type { CaseToolsProps, Locale } from '../../contracts/atlasV2'
 import { LocalFeed } from '../../components/LocalFeed'
@@ -59,6 +60,8 @@ export default function Vision({ locale: l, assetUrl }: Pick<CaseToolsProps, 'lo
     return () => ctrl.abort()
   }, [reportUrl, retryReport])
   const model = assetUrl(mode === 'burn' ? 'models/burned-lraspp-mnv3.onnx' : base + 'smoke.onnx')
+  useEvidence(()=>source && !live ? {lines:['Fireline Vision · '+mode,model.split('/').pop()!,
+    ...(local?[]:[evo?'Evo · '+example:'Pinhão',reportUrl])]}:undefined)
   const input = local ? source : assetUrl(evo ? base + 'evo-' + example + '.png' : clip)
   const burn = t('Suelo quemado', 'Burned ground', 'Solo queimado'),
     smoke = t('Humo', 'Smoke', 'Fumo')

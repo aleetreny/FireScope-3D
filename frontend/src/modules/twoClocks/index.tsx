@@ -1,3 +1,4 @@
+import {useEvidence} from '../../citation/context'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { ATLAS_VERSION, CHANGE_CLASSES, type CaseToolsProps, type Clock } from '../../contracts/atlasV2'
 import { colors, isoInstant, parseInstant, stamp, timeline, type Area } from './clock'
@@ -94,6 +95,12 @@ function Viewer({ entry, steps, locale, engine, clockMs, assetUrl, go: navigate 
     else if (area && navigate) navigate({aoi:area.id,axis:mode,cutoff:manual==null?undefined:isoInstant(manual)},true)
   },[area,mode,manual,navigate,entry,selected])
   const regional = current && steps?.find(s=>s.source===current.product)
+  useEvidence(()=>current ? {lines:[
+    'Copernicus EMS · '+current.product+' · '+current.sensors.join(', '),
+    current.acquiredStart+' – '+current.acquiredEnd+' · Delivery '+current.delivered,
+    'AOI · 120 m · '+number(current.burned)+' '+unit,current.source,
+    ...(prior?['Δ · '+prior.product+' → '+current.product]:[]),
+  ]} : undefined)
   const delta = !!prior && !!current?.changes
   const imageUrl = current ? assetUrl(path + current.raster) : ''
   const activeFocus = delta || focus === 1 || focus === 2 ? focus : null

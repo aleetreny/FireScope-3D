@@ -1,3 +1,4 @@
+import {useEvidence} from '../citation/context'
 import { heatOnDay } from './dailyHeat'
 import { opticalSummary, spectralPair } from './spectralPair'
 import { qualityLabel, recordNote } from './coverLabels'
@@ -872,6 +873,22 @@ function Stage({ engine, locale, reference, contrast, retry }: { retry?:()=>void
     }
   }, [peaks, labelsOn, engine, locale])
 
+  useEvidence(()=>{
+    if (!data || error || new URLSearchParams(location.search).get('tool')==='twoClocks') return
+    const step=data.steps[k]
+    const lines:string[]=[]
+    if (step) lines.push(['#'+((data.order?.[k]??k)+1),step.time,step.delivered && 'Delivery '+step.delivered,
+      step.source,Number.isFinite(step.ha) ? step.ha+' ha' : ''].filter(Boolean).join(' · '))
+    if (photo) lines.push([photo.scene.platform,photo.scene.time,photo.scene.url].join(' · '))
+    else for(const [on,s,fallback] of [[surfaceOn && images.surface,data.analysis?.image,data.scene?.before],
+      [afterOn && images.after,data.analysis?.after,data.scene?.after]] as const){
+      if(on && s?.date) lines.push([s.source,s.date,...(s.products??[])].filter(Boolean).join(' · '))
+      else if(on && fallback) lines.push(['Sentinel-2',fallback.time,fallback.item].join(' · '))
+    }
+    if (data.hotspots.length || data.profile?.firms?.length) lines.push('NASA FIRMS (MODIS/VIIRS)')
+    if (data.context?.weather) lines.push('ERA5 · Open-Meteo')
+    return {lines}
+  })
   if (error)
     return (
       <div className="fa-case-error" role="alert">

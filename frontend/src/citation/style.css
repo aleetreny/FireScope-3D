@@ -1,0 +1,13 @@
+.fl-cite { position:fixed; inset:0; margin:auto; color:var(--ink); background:var(--panel); width:min(610px,95vw); padding:0; border:1px solid var(--ink); max-height:94dvh; overflow:auto; overscroll-behavior:contain; font-size:14px; line-height:1.45 }
+.fl-cite::backdrop { background:rgba(28,26,22,.55) }
+.fl-cite article { padding:clamp(12px,3vw,24px); overflow-wrap:anywhere }
+.fl-cite header,.fl-cite footer,.fl-cite article>div { display:flex; align-items:center; flex-wrap:wrap; gap:6px }
+.fl-cite header,.fl-cite footer { justify-content:space-between; padding-bottom:10px; margin-bottom:14px; border-bottom:3px double var(--ink) }
+.fl-cite h2 { font-size:20px; margin:0 }
+.fl-cite p,.fl-cite label { display:block; margin:8px 0 14px; color:var(--ink-2) }
+.fl-cite button { background:var(--card); color:var(--ink); border:1px solid var(--line); min-height:36px; padding:4px 8px; font:inherit; cursor:pointer }
+.fl-cite button:hover { border-color:var(--ink) }
+.fl-cite button[aria-pressed=true],.fl-cite .primary { background:var(--ink); color:var(--panel) }
+.fl-cite textarea { margin:10px 0; width:100%; height:clamp(132px,31dvh,300px); border:1px solid var(--line); padding:10px; color:var(--ink); background:var(--card); font:13px/1.5 var(--mono); resize:vertical; box-sizing:border-box }
+.fl-cite footer { margin:16px 0 0; padding:10px 0 0; border:0; border-top:1px solid var(--line); font-size:13px }
+.fl-cite a { color:var(--ink); text-decoration:underline }

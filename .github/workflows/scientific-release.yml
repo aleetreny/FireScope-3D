@@ -1,0 +1,37 @@
+name: Scientific software archive
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    if: startsWith(github.event.release.tag_name, 'v') && !github.event.release.prerelease
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Match a stable software tag and verify public inputs
+        run: |
+          test "$GITHUB_REF_NAME" = "v$(python -c 'import json;print(json.load(open("reproducibility/software.json"))["version"])')"
+          python -m pip install -r reproducibility/requirements.txt
+          python reproducibility/test_deposit.py
+          python reproducibility/verify.py
+          python reproducibility/release.py --package data/cache/archive
+      - uses: actions/upload-artifact@v4
+        with:
+          name: fireline-scientific-archive
+          path: data/cache/archive
+          if-no-files-found: error
+      - name: Prepare the next Zenodo draft in the existing series
+        if: vars.ZENODO_PREVIOUS_RECORD != ''
+        env:
+          ZENODO_TOKEN: ${{ secrets.ZENODO_TOKEN }}
+          PREVIOUS: ${{ vars.ZENODO_PREVIOUS_RECORD }}
+        run: python reproducibility/zenodo_draft.py data/cache/archive --previous "$PREVIOUS"
