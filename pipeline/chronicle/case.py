@@ -30,7 +30,7 @@ from .grid import YEARS, positions, seam_cells
 from .publish import encode, member
 from .validate import INDEX, SITE
 
-BASE = "https://aleetreny.github.io/fireline-atlas/atlas/"
+BASE = json.loads((ROOT / "infra/data-base.json").read_bytes())["base"] + "atlas/"
 METRES = np.pi * 6371007.181 / 43200
 
 

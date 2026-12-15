@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>Fireline Atlas</title>
+<link rel="canonical" href="https://fireline-atlas.pages.dev/">
+<meta property="og:image" content="https://fireline-atlas.pages.dev/assets/fireline-atlas.jpg">
+<style>
+  body { max-width: 34rem; margin: 10vh auto; padding: 1rem; color: #28241f; background: #f4f1e9; font: 1.1rem/1.5 system-ui,sans-serif }
+  h1 { border-bottom: 2px solid; font: bold 2rem Georgia,serif }
+  a { color: #922d17 }
+</style>
+<h1>Fireline Atlas</h1>
+<p hidden id="notes"><span></span> <a download="fireline-atlas-github-backup.json"></a></p>
+<a id="open" href="https://fireline-atlas.pages.dev/">Open Fireline Atlas</a>
+<script>
+  const guide = /\/methods(?:\.html)?\/?$/.test(location.pathname)
+  const link = document.querySelector('#open')
+  link.href = 'https://fireline-atlas.pages.dev/' + (guide ? 'methods' : '') + location.search + location.hash
+  const backup = {}
+  try {
+    for (const key of Object.keys(localStorage)) {
+      if (key === 'fireline.field.v1' || key === 'fs-notes' || key.startsWith('fs-review-')) {
+        const value = localStorage.getItem(key)
+        if (value) backup[key] = value
+      }
+    }
+  } catch { /* Storage may be unavailable in private browsing. */ }
+  if (!Object.keys(backup).length) {
+    location.replace(link.href)
+  } else {
+    const lang = new URLSearchParams(location.search).get('lang') || navigator.language.slice(0, 2)
+    const text = {
+      en: ['Notes and reviews stay in this browser on the old site.', 'Save a private copy (JSON)', 'Continue to the atlas'],
+      es: ['Tus notas y revisiones se quedan en este navegador en la web anterior.', 'Guardar copia privada (JSON)', 'Continuar al atlas'],
+      pt: ['As notas e revisões ficam neste navegador no site anterior.', 'Guardar cópia privada (JSON)', 'Continuar para o atlas']
+    }
+    const locale = ['es', 'pt'].includes(lang) ? lang : 'en'
+    document.documentElement.lang = locale
+    const notes = document.querySelector('#notes')
+    const save = notes.querySelector('a')
+    notes.querySelector('span').textContent = text[locale][0]
+    save.textContent = text[locale][1]
+    save.href = URL.createObjectURL(new Blob([JSON.stringify(backup, null, 2)], {type: 'application/json'}))
+    link.textContent = text[locale][2]
+    notes.hidden = false
+  }
+</script>
+</html>

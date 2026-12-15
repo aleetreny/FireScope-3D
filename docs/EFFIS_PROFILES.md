@@ -1,6 +1,6 @@
 # Explorar una huella de EFFIS
 
-[Abrir La Carolina](https://aleetreny.github.io/fireline-atlas/?layers=replay,scar,event&at=-3.6207,38.2780,13.32&case=effis-281119) · [Descargar las fichas](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-records-v1) · [Recuento reproducible](../data/processed/effis-profiles/summary.json)
+[Abrir La Carolina](https://fireline-atlas.pages.dev/?layers=replay,scar,event&at=-3.6207,38.2780,13.32&case=effis-281119) · [Descargar las fichas](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-records-v1) · [Recuento reproducible](../data/processed/effis-profiles/summary.json)
 
 La pregunta que resuelve esta capa es qué puede decirse sobre un perímetro publicado aunque solo exista un mapa fechado. La primera y la última fecha son las del registro de cartografía. Una misma fecha en ambas columnas no permite deducir duración, hora de ignición ni hora de control.
 
@@ -19,15 +19,15 @@ La tabla reúne todas las huellas con municipio «Carolina, La» y provincia «J
 
 | Abrir en 3D | Cartografía EFFIS | Geometría (ha) | Antes | Después | Centros FIRMS en la ventana |
 |---|---|---:|---|---|---|
-| [274979](https://aleetreny.github.io/fireline-atlas/?case=effis-274979) | 2025-07-03 a 2025-07-04 | 214,96 | 2025-07-01 | 2025-07-06 | 0 |
-| [281119](https://aleetreny.github.io/fireline-atlas/?case=effis-281119) | 2025-09-10 | 1,51 | 2025-09-06 | 2025-09-14 | 0 |
-| [501137](https://aleetreny.github.io/fireline-atlas/?case=effis-501137) | 2026-05-29 | 23,75 | 2026-05-27 | 2026-06-01 | Fuera de cobertura |
-| [502480](https://aleetreny.github.io/fireline-atlas/?case=effis-502480) | 2026-05-29 | 2,90 | 2026-05-27 | 2026-06-13 | Fuera de cobertura |
-| [527100](https://aleetreny.github.io/fireline-atlas/?case=effis-527100) | 2026-06-20 | 16,26 | 2026-06-16 | 2026-06-21 | Fuera de cobertura |
-| [527103](https://aleetreny.github.io/fireline-atlas/?case=effis-527103) | 2026-06-20 | 12,99 | 2026-06-16 | 2026-06-21 | Fuera de cobertura |
-| [549556](https://aleetreny.github.io/fireline-atlas/?case=effis-549556) | 2026-06-30 | 24,68 | 2026-06-26 | 2026-07-03 | Fuera de cobertura |
-| [555529](https://aleetreny.github.io/fireline-atlas/?case=effis-555529) | 2026-07-01 | 5,48 | 2026-06-26 | 2026-07-03 | Fuera de cobertura |
-| [555530](https://aleetreny.github.io/fireline-atlas/?case=effis-555530) | 2026-07-02 | 6,24 | 2026-06-26 | 2026-07-03 | Fuera de cobertura |
+| [274979](https://fireline-atlas.pages.dev/?case=effis-274979) | 2025-07-03 a 2025-07-04 | 214,96 | 2025-07-01 | 2025-07-06 | 0 |
+| [281119](https://fireline-atlas.pages.dev/?case=effis-281119) | 2025-09-10 | 1,51 | 2025-09-06 | 2025-09-14 | 0 |
+| [501137](https://fireline-atlas.pages.dev/?case=effis-501137) | 2026-05-29 | 23,75 | 2026-05-27 | 2026-06-01 | Fuera de cobertura |
+| [502480](https://fireline-atlas.pages.dev/?case=effis-502480) | 2026-05-29 | 2,90 | 2026-05-27 | 2026-06-13 | Fuera de cobertura |
+| [527100](https://fireline-atlas.pages.dev/?case=effis-527100) | 2026-06-20 | 16,26 | 2026-06-16 | 2026-06-21 | Fuera de cobertura |
+| [527103](https://fireline-atlas.pages.dev/?case=effis-527103) | 2026-06-20 | 12,99 | 2026-06-16 | 2026-06-21 | Fuera de cobertura |
+| [549556](https://fireline-atlas.pages.dev/?case=effis-549556) | 2026-06-30 | 24,68 | 2026-06-26 | 2026-07-03 | Fuera de cobertura |
+| [555529](https://fireline-atlas.pages.dev/?case=effis-555529) | 2026-07-01 | 5,48 | 2026-06-26 | 2026-07-03 | Fuera de cobertura |
+| [555530](https://fireline-atlas.pages.dev/?case=effis-555530) | 2026-07-02 | 6,24 | 2026-06-26 | 2026-07-03 | Fuera de cobertura |
 
 La ventana incluye la semana anterior a la primera cartografía. Los registros de 2026 quedan fuera del archivo térmico incluido en esta edición. Varias huellas aprovechan el mismo paso de satélite. Se cuenta cada recorte sobre su propio perímetro.
 

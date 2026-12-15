@@ -127,7 +127,7 @@ npm run dev      # http://localhost:5173, atlas and replays
 npm run build    # → dist/, static client (relative paths, works under any sub-path)
 ```
 
-`npm run build` creates a client under 50 MB. It reads data on demand from the version pinned in `infra/data-base.json`. The [live atlas](https://fireline-atlas.pages.dev/) uses a [direct Cloudflare upload](infra/README.md#cloudflare-pages-deployment) with a separate packaging step for the WebAssembly runtime. A Worker serves versioned data from R2. GitHub Releases still hosts scientific downloads and the original offline input archives. The GitHub Pages copy has an independent release history.
+`npm run build` creates a client under 50 MB. It reads data on demand from the version pinned in `infra/data-base.json`. The [live atlas](https://fireline-atlas.pages.dev/) uses a [direct Cloudflare upload](infra/README.md#cloudflare-pages-deployment) with a separate packaging step for the WebAssembly runtime. A Worker serves versioned data from R2. GitHub Releases still hosts scientific downloads and the original offline input archives. Legacy GitHub Pages links forward to Cloudflare, including links to a specific fire or guide section.
 
 `npm run dev` and `npm run build:offline` prepare the local data trees, including the incident packages, model weights and hash-verified release archives. Use Node 22, curl and unzip. Allow disk space for the download cache, public tree, offline build and any independent staging copies. The offline build contains about 3.4 GB of data. Regional imagery and live scene catalogues require a network connection. Browsing the published edition requires no API keys.
 

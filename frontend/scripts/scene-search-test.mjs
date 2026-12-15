@@ -26,7 +26,7 @@ const FRONTEND_DIR = resolve(HERE, '..')
 const CACHE_OUT = resolve(FRONTEND_DIR, '../data/cache/scene-search')
 const OFFLINE_ONLY = process.env.SCENE_SEARCH_OFFLINE === '1'
 const RUN_BROWSER = !OFFLINE_ONLY && process.env.SCENE_SEARCH_BROWSER !== '0'
-const TEST_ORIGIN = 'https://aleetreny.github.io'
+const TEST_ORIGIN = 'https://fireline-atlas.pages.dev'
 
 const started = Date.now()
 const elapsed = () => `${((Date.now() - started) / 1000).toFixed(1)}s`

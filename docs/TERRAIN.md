@@ -1,6 +1,6 @@
 # Reading the relief in Fireline Atlas
 
-Open [La Carolina](https://aleetreny.github.io/fireline-atlas/?layers=replay,scar,event&at=-3.6207,38.2780,13.32&case=effis-281119). Rotate the 3D camera and move vertical exaggeration from its initial 1.6× to 1× to inspect slope. Toggle the high-resolution aerial reference, then select a dated Sentinel-2 image in Layers. The relief, photography, local weather and EFFIS perimeter come from independent measurements. A sharp view of a roof tells you nothing about the precision of the edge of a mapped burn or its time of arrival.
+Open [La Carolina](https://fireline-atlas.pages.dev/?layers=replay,scar,event&at=-3.6207,38.2780,13.32&case=effis-281119). Rotate the 3D camera and move vertical exaggeration from its initial 1.6× to 1× to inspect slope. Toggle the high-resolution aerial reference, then select a dated Sentinel-2 image in Layers. The relief, photography, local weather and EFFIS perimeter come from independent measurements. A sharp view of a roof tells you nothing about the precision of the edge of a mapped burn or its time of arrival.
 
 ## Elevation and provenance
 
@@ -26,7 +26,7 @@ For a network test with an installed Chrome and the built site, run the followin
 node scripts/atlas-ortho-test.mjs
 BACKUP_DEM=1 REGION=ES node scripts/atlas-ortho-test.mjs
 DELAY_FIRST_FRAME=1 ALL_PROVIDERS=1 REGION=ES node scripts/atlas-ortho-test.mjs
-ALL_PROVIDERS=1 REGION=ES node scripts/atlas-ortho-test.mjs https://aleetreny.github.io/fireline-atlas/
+ALL_PROVIDERS=1 REGION=ES node scripts/atlas-ortho-test.mjs https://fireline-atlas.pages.dev/
 ALL_PROVIDERS=1 FIRE=1 MOTION=1 node scripts/atlas-ortho-test.mjs
 ALL_PROVIDERS=1 FIRE=1 EVERY_DATE=1 node scripts/atlas-ortho-test.mjs
 ```

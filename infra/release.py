@@ -37,7 +37,7 @@ REQUIRED = {
     "atlas/open/credits/ATLAS_DATA.md",
 }
 MAX_BYTES = 50_000_000
-ORIGIN = "https://aleetreny.github.io"
+ORIGIN = "https://fireline-atlas.pages.dev"
 PIN = Path("infra/data-base.json")
 FORMATS = {
     ".parquet": "geoparquet",

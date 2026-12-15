@@ -241,6 +241,20 @@ async function shot(page, name) {
   assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), name + ': no horizontal overflow')
   console.log('ok', name, '·', elapsed())
 }
+// A fixed delay can elapse before SwiftShader draws its first frame. Observe
+// actual clock progress instead, then pause before asking Chrome for a still.
+async function playAndPause(page) {
+  await page.getByRole('button', { name: 'Play', exact: true }).click()
+  await page.waitForFunction(() => {
+    const track = document.querySelector('.fa-tl .track')
+    if (!track) return false
+    const value = Number(track.getAttribute('aria-valuenow'))
+    return value > Number(track.getAttribute('aria-valuemin')) && value < Number(track.getAttribute('aria-valuemax'))
+  })
+  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  await page.getByRole('button', { name: 'Play', exact: true }).waitFor()
+  await page.waitForURL(/[?&](?:time|step)=/)
+}
 // The effect must be easy to distinguish from observed data, shareable and reversible.
 async function checkIllustration(page, single, mobile = false) {
   const toggle = page.getByRole('button', { name: 'Illustrative flames', exact: true })
@@ -358,10 +372,8 @@ try {
   await page.keyboard.press('Home')
   await page.locator('.fa-tl .track').focus()
   await page.keyboard.press('Home')
-  await page.getByRole('button', { name: 'Play', exact: true }).click()
-  await page.waitForTimeout(3500)
-  await shot(page, 'replay-playing')
-  await page.getByRole('button', { name: 'Pause', exact: true }).click()
+  await playAndPause(page)
+  await shot(page, 'replay-paused')
   const playedTo = Number(params(page).get('step')) || 0
   assert.ok(params(page).get('time') || playedTo >= 1, 'pausing writes the replay time to the link')
   // a key event moves the clock to its time
@@ -501,9 +513,7 @@ try {
     await caseReady(page)
     await page.getByText(new RegExp('Hourly extent ' + g.steps.toLocaleString('en-US') + ' of')).waitFor()
     await page.waitForFunction(() => !!window.__atlas.map.getLayer('case-mask'))
-    await page.getByRole('button', { name: 'Play', exact: true }).click()
-    await page.waitForTimeout(2500)
-    await page.getByRole('button', { name: 'Pause', exact: true }).click()
+    await playAndPause(page)
     const hour = await page.locator('.fa-banner .pill').first().innerText()
     assert.match(hour, /Hourly extent [\d,]+ of/)
     assert.ok(!hour.startsWith('Hourly extent ' + g.steps.toLocaleString('en-US')), 'playback restarted from the first hour')

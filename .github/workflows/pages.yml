@@ -1,4 +1,4 @@
-name: Verify Fireline Atlas and optionally publish GitHub Pages
+name: Verify Fireline Atlas
 on:
   push:
     branches: [main]
@@ -10,7 +10,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: pages
+  group: atlas-verification
   cancel-in-progress: false
 
 jobs:
@@ -111,23 +111,3 @@ jobs:
       - name: Check evidence links, final footprints, Landsat and packed inference in Chrome
         working-directory: frontend
         run: node scripts/evidence-browser-test.mjs
-      - uses: actions/upload-pages-artifact@v4
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-        with:
-          path: data/cache/pages
-          retention-days: 7
-
-  deploy:
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
-    needs: [checks, build]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/deploy-pages@v4
-        id: deployment

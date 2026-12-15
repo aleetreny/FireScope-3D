@@ -1,0 +1,56 @@
+name: Forward legacy links to Cloudflare
+on:
+  push:
+    branches: [main]
+    paths:
+      - .github/workflows/legacy-links.yml
+      - infra/legacy-links/**
+      - infra/legacy-links.test.mjs
+      - infra/data-base.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  verify:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - run: npm ci --prefix infra
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
+      - name: Check old links and local backups in Chrome
+        run: node infra/legacy-links.test.mjs
+      - name: Stage only the forwarding pages and public data pointer
+        run: |
+          mkdir legacy
+          cp infra/legacy-links/{index.html,sw.js} infra/data-base.json legacy/
+          cp legacy/index.html legacy/methods.html
+      - uses: actions/upload-pages-artifact@v4
+        with:
+          path: legacy
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/deploy-pages@v4
+        id: deployment

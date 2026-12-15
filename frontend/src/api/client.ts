@@ -6,8 +6,8 @@ import type {
 
 /**
  * Data client: reads a precomputed incident package from <base>/incidents/<id>/ (scripts/export-static.mjs), chosen
- * with ?incident=<id> or the index default. Search and Ask run in the browser. This is all GitHub Pages serves: no
- * server, no keys. Failures surface as errors — they are never silently replaced with other data.
+ * with ?incident=<id> or the index default. Search and Ask run in the browser. The static client needs no API keys.
+ * Failures surface as errors — they are never silently replaced with other data.
  */
 export class ApiError extends Error {
   status: number;

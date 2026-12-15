@@ -1,6 +1,6 @@
 # Reconstruct a fire from dated evidence
 
-[Open the Ourense example](https://aleetreny.github.io/fireline-atlas/?case=21391187&gy=2025) · [Download the worked case](https://github.com/aleetreny/fireline-atlas/releases/download/atlas-chronicle-v2/event-2025-21391187.zip) · [Native dates and QA](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-chronicle-v2) · [Annual checksums and denominators](../data/processed/chronicle/index.json)
+[Open the Ourense example](https://fireline-atlas.pages.dev/?case=21391187&gy=2025) · [Download the worked case](https://github.com/aleetreny/fireline-atlas/releases/download/atlas-chronicle-v2/event-2025-21391187.zip) · [Native dates and QA](https://github.com/aleetreny/fireline-atlas/releases/tag/atlas-chronicle-v2) · [Annual checksums and denominators](../data/processed/chronicle/index.json)
 
 The practical question for an analyst or instructor is which parts of a mapped burn can be dated, what satellites detected during those days and where sources disagree. Everything here is retrospective. This edition covers every annual record of the specified JRC archive. It cannot describe every fire on Earth, establish cause, guide emergency response or reconstruct the path of a flame front.
 
@@ -140,6 +140,6 @@ Across 19,933 events, 109,339 event cells have two or more compatible MODIS date
 | Multiple dates | 169 | 98 |
 | No dates | 99,764 | 102,426 |
 
-For example, [event 20997278](https://aleetreny.github.io/fireline-atlas/?case=20997278&gy=2025) has two dates for cell ordinal 664. The 5 January candidate has no coincident samples and the 2 February candidate has one qualifying VIIRS sample. Both remain in the file. A nearby active fire can affect a coarse pixel and a cloud can obscure an overpass. The earlier years also lack VIIRS. MODIS active fire observations contribute to MCD64A1 itself, so the combined counts are unsuitable for independent validation. No candidate is promoted to a known date or used to estimate an hourly front.
+For example, [event 20997278](https://fireline-atlas.pages.dev/?case=20997278&gy=2025) has two dates for cell ordinal 664. The 5 January candidate has no coincident samples and the 2 February candidate has one qualifying VIIRS sample. Both remain in the file. A nearby active fire can affect a coarse pixel and a cloud can obscure an overpass. The earlier years also lack VIIRS. MODIS active fire observations contribute to MCD64A1 itself, so the combined counts are unsuitable for independent validation. No candidate is promoted to a known date or used to estimate an hourly front.
 
 The table is keyed by `start_year`, `event`, `ordinal` and `candidate_date`. The shared `viirs_support` label describes how many candidate dates have qualifying observations. Read `viirs_nh` on the individual row to see which date they concern. `same_day` includes all confidence classes. `first_utc`, `last_utc` and `peak_pixel_mw` are null when no observation matches. Rebuild with `python -m pipeline.chronicle.world_conflicts --heat PATH_TO_V1_ANNUAL_PARQUETS --review PATH_TO_V2_DATE_REVIEW_ZIP`.

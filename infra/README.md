@@ -24,7 +24,7 @@ node infra/check-mirror.mjs "$out" https://fireline-atlas.pages.dev/
 
 The last check compares the public runtime with the local build and checks its decompressed SHA-256 against the installed ONNX module. Verify the deployment-specific URL and the primary domain before announcing a release. Rollback uses the previous Cloudflare deployment and its matching R2 versions. Keep older versions on the Worker allowlist.
 
-Pushes to main run the verification jobs. The optional GitHub Pages deployment runs only on manual dispatch from main. GitHub Releases holds downloads and build inputs. GitHub Actions runs tests and a daily observation capture. Retiring any of those services requires an explicit migration of its consumers.
+Pushes to main run the full verification jobs. Cloudflare is the only application host. The separate legacy-links workflow publishes just the redirect and the data edition pointer on GitHub Pages when those files change on main or by manual dispatch. The redirect keeps search parameters and fragments. Visitors with notes in the old origin can save a private JSON backup before leaving. The redirect never uploads browser storage. GitHub Releases holds downloads and build inputs. GitHub Actions runs tests and a daily observation capture. Retiring any of those services requires an explicit migration of its consumers.
 
 ## Build and reproduce
 
