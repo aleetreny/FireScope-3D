@@ -33,6 +33,14 @@ For an example of why publication order matters, open [Ourense at 22:30 UTC on 2
 
 [Covilhã, map 34 of 40](https://fireline-atlas.pages.dev/?case=pt-081&step=34&fx=1) shows the largest jump in mapped area in that series. Step back once and compare the outlines. [Ourense, fifth mapped burn day](https://fireline-atlas.pages.dev/?case=21391187&gy=2025&step=5&fx=1) shows a daily MODIS estimate. The two clocks have different resolutions. In both views the flame button switches between the mapped evidence and an illustration anchored to it. Flame height, light and movement are artistic choices. A single outline such as La Carolina has no timed spread replay.
 
+## Cite Fireline Atlas
+
+[![Software version](https://img.shields.io/badge/software-v1.0.0-403c36)](https://github.com/aleetreny/fireline-atlas/releases/tag/v1.0.0) · [Citation metadata](CITATION.cff) · [Reproduce two results](REPRODUCIBILITY.md) · [Changelog](CHANGELOG.md)
+
+Treny Ortega, A. (2026). *Fireline Atlas: An Interactive Platform for Global Wildfire Reconstruction, Geospatial Analysis and Reproducible Research* (Version 1.0.0) [Computer software]. [GitHub](https://github.com/aleetreny/fireline-atlas/releases/tag/v1.0.0).
+
+Choose **Cite** on the map to include the record, visible evidence and data edition. For a figure or analysis, credit the original data providers separately. The software version and each dataset have independent release histories.
+
 ## Evidence available for analysis
 
 | Source | Coverage in the releases | What it can establish |

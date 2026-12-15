@@ -1,3 +1,4 @@
+import {useEvidence} from '../../citation/context'
 import { useEffect, useState } from 'react'
 import type { CaseToolsProps, Locale } from '../../contracts/atlasV2'
 import { strings, type Word } from './copy'
@@ -101,11 +102,17 @@ function Experiment({ report, source, f, go, active }: {
 }) {
   const { t, name, num, pct } = f
   const study: Study = report[source]
-  const [id, setId] = useState(active)
-  const [model, setModel] = useState<Model>('ensemble')
+  const params=new URLSearchParams(location.search)
+  const [id, setId] = useState(params.get('example')??active)
+  const [model, setModel] = useState<Model>(models.find(k=>k===params.get('model'))??'ensemble')
   const sample = study.examples.find(e => e.id === id) ?? study.examples[0]
   const { scores, episodes, growthEpisodes } = study
   const score = scores[model]
+  useEvidence(()=>({
+    lines:['Fireline Lab · '+source.toUpperCase()+' · '+model,'Example '+sample.id+' · '+sample.date,
+      'Brier ('+episodes+' episodes) · '+score.brier],
+    params:{dataset:source,model,example:sample.id},
+  }))
   const wider = report.growthSensitivity[source][model]
   const region = sample.regions[model]
   const group = sample.masks[0] === sample.masks[1] ? 0 : 1
@@ -192,13 +199,15 @@ function Experiment({ report, source, f, go, active }: {
 
 function Published({ horizons, f, url }: { horizons: Horizon[]; f: Text; url: string }) {
   const { t, name, pct, delta, num } = f
-  const [i, setI] = useState(0)
+  const [i, setI] = useState(()=>Math.max(0,horizons.findIndex(h=>String(h.horizon)===new URLSearchParams(location.search).get('horizon'))))
   const h = horizons[i]
   const d = h.delay
   const outer = h.envelopes.find(e => e.level === .8)
   const rows = (['persistence', 'radial', 'trees'] as const).map(k => ({
     id: k, brier: h.scores[k].brier, growth: h.scores[k].growthBrier,
   }))
+  useEvidence(()=>({lines:['Fireline Lab · CEMS · '+h.horizon+' h',...rows.map(r=>r.id+' · Brier '+r.brier)],
+    params:{dataset:'cems',horizon:String(h.horizon)}}))
   const range = (v: { lower: number; upper: number }) => '[' + delta(v.lower) + ', ' + delta(v.upper) + ']'
   return <>
     <p>{t('cemsNote')}</p>
@@ -236,7 +245,8 @@ export default function Lab({ assetUrl, locale, go, entry }: Pick<CaseToolsProps
   const url = assetUrl('atlas/v2/lab/benchmark.json')
   const [result, setResult] = useState<{ url: string; report?: Report }>()
   const [attempt, setAttempt] = useState(0)
-  const [source, setSource] = useState<Source>(entry?.collection === 'gofer' ? 'gofer' : 'modis')
+  const [source, setSource] = useState<Source>(()=> (['modis','gofer','cems'] as const).find(s=>
+    s===new URLSearchParams(location.search).get('dataset')) ?? (entry?.collection==='gofer'?'gofer':'modis'))
   useEffect(() => {
     const request = new AbortController()
     fetch(url, { signal: request.signal })

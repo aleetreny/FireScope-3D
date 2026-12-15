@@ -1,3 +1,5 @@
+import {useEvidence} from '../citation/context'
+import Cite from '../citation'
 import { methodsLink } from '../lib/methods';
 import { sceneCredits } from '../lib/portugal';
 import { useLayoutEffect, useMemo, useRef, useState } from 'react';
@@ -11,7 +13,7 @@ import { AgentPanel, EvidencePanel } from './AgentPanels';
 import { DronePanel } from './DronePanel';
 import { ResourcesPanel } from './ResourcesPanel';
 import { fmtDate } from '../lib/format';
-import { L, T, tr } from './replayText';
+import { L, T, tr, LANG } from './replayText';
 
 type LayerRow = { id: keyof SceneLayers; label: string; sw: string; kind: 'toggle' | 'opacity'; prov?: string; def?: number };
 const LAYERS: LayerRow[] = [
@@ -210,6 +212,7 @@ const PROV_LABEL: Record<string, string> = { real: 'real', model: 'model', deriv
 export function NotesSection() {
   const {ortho,archive}=useStore(s=>s.mapStatus);
   const { manifest, incident, exaggeration, terrain } = useStore(useShallow((s) => ({ manifest: s.manifest, incident: s.incident, exaggeration: s.exaggeration, terrain: s.layers.terrain })));
+  useEvidence(()=>incident ? {lines:[incident.name,incident.start+' – '+incident.end,...incident.attribution]} : undefined)
   const [note, setNote] = useState(() => { try { return localStorage.getItem('fs-notes') ?? ''; } catch { return ''; } });
   const regional = incident?.scale === 'regional';
   return (
@@ -254,6 +257,7 @@ export function NotesSection() {
             <span className="s">{m.detail}</span>
           </div>
         ))}
+        <Cite locale={LANG} className="methods-link"/>
         <a className="methods-link" {...methodsLink()} target="_blank" rel="noopener">{L('User guide and sources →', 'Guía de uso y fuentes →', 'Guia de utilização e fontes →')}</a>
         <div className="muted" style={{ fontSize: 11, marginTop: 8 }}>{`Everything runs in your browser from a precomputed data package${manifest ? ` (packaged ${manifest.packaged.slice(0, 10)})` : ''}. No server, no keys.`}</div>
       </div>

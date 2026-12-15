@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "Please cite this software version and the original data sources shown in the atlas."
+type: software
+title: "Fireline Atlas: An Interactive Platform for Global Wildfire Reconstruction, Geospatial Analysis and Reproducible Research"
+authors:
+  - family-names: "Treny Ortega"
+    given-names: "Alejandro"
+    orcid: "https://orcid.org/0009-0006-5270-0481"
+version: "1.0.0"
+date-released: "2026-12-15"
+license: MIT
+repository-code: "https://github.com/aleetreny/fireline-atlas"
+url: "https://fireline-atlas.pages.dev/"
+keywords:
+  - wildfires
+  - remote sensing
+  - geospatial analysis
+  - reproducibility
