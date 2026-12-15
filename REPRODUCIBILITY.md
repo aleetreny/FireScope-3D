@@ -1,5 +1,7 @@
 # Reproducing a Fireline Atlas result
 
+The [archived software on Zenodo](https://doi.org/10.5281/zenodo.25231715) is the same ZIP as the scientific attachment on GitHub. Its SHA-256 is `a0a2e7105f3972bf092892abd5c92b305fe89c2307607165478c3e0edb164bcb`. Cite the version DOI above for these checks. The [series DOI](https://doi.org/10.5281/zenodo.25231714) tracks future releases.
+
 The software release is [v1.0.0](https://github.com/aleetreny/fireline-atlas/releases/tag/v1.0.0). The data edition is a separate object. The two worked examples below use only the public edition pinned in [infra/data-base.json](infra/data-base.json).
 
 - Edition ID `07a2e0b36f24a956b6e58a72eef3287294033d565e9c47dcc66d268a8caade37`

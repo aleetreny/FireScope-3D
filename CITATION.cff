@@ -6,6 +6,7 @@ authors:
   - family-names: "Treny Ortega"
     given-names: "Alejandro"
     orcid: "https://orcid.org/0009-0006-5270-0481"
+    affiliation: "University College London"
 version: "1.0.0"
 date-released: "2026-12-15"
 license: MIT
@@ -16,3 +17,4 @@ keywords:
   - remote sensing
   - geospatial analysis
   - reproducibility
+doi: 10.5281/zenodo.25231715

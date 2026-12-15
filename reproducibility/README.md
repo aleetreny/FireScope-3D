@@ -1,5 +1,7 @@
 # Maintaining the scientific release
 
+Version 1.0.0 is [published on Zenodo](https://doi.org/10.5281/zenodo.25231715). The [software series](https://doi.org/10.5281/zenodo.25231714) already exists. For a subsequent release, start from the latest published version in that series. Never create a second initial deposit. The archived ZIP and Git tag predate the DOI registration. The repository and the live atlas now carry the version DOI.
+
 Use [the verification guide](../REPRODUCIBILITY.md) to check the public edition. This procedure applies only to software versions. The research and data archives have separate records.
 
 1. Update software.json and the frontend package and lockfile versions, the release date, README, examples and changelog. Clear the prior version DOI. Retain the series DOI. Regenerate metadata with `python reproducibility/release.py --write` and run `cffconvert --validate`.

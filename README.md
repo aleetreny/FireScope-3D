@@ -35,9 +35,11 @@ For an example of why publication order matters, open [Ourense at 22:30 UTC on 2
 
 ## Cite Fireline Atlas
 
-[![Software version](https://img.shields.io/badge/software-v1.0.0-403c36)](https://github.com/aleetreny/fireline-atlas/releases/tag/v1.0.0) · [Citation metadata](CITATION.cff) · [Reproduce two results](REPRODUCIBILITY.md) · [Changelog](CHANGELOG.md)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.25231715.svg)](https://doi.org/10.5281/zenodo.25231715) [![Software version](https://img.shields.io/badge/software-v1.0.0-403c36)](https://github.com/aleetreny/fireline-atlas/releases/tag/v1.0.0) · [Citation metadata](CITATION.cff) · [Reproduce two results](REPRODUCIBILITY.md) · [Changelog](CHANGELOG.md)
 
-Treny Ortega, A. (2026). *Fireline Atlas: An Interactive Platform for Global Wildfire Reconstruction, Geospatial Analysis and Reproducible Research* (Version 1.0.0) [Computer software]. [GitHub](https://github.com/aleetreny/fireline-atlas/releases/tag/v1.0.0).
+Treny Ortega, A. (2026). *Fireline Atlas: An Interactive Platform for Global Wildfire Reconstruction, Geospatial Analysis and Reproducible Research* (Version 1.0.0) [Computer software]. Zenodo. [https://doi.org/10.5281/zenodo.25231715](https://doi.org/10.5281/zenodo.25231715)
+
+Use this DOI for version 1.0.0. The [all-versions DOI](https://doi.org/10.5281/zenodo.25231714) points to the latest software release.
 
 Choose **Cite** on the map to include the record, visible evidence and data edition. For a figure or analysis, credit the original data providers separately. The software version and each dataset have independent release histories.
 

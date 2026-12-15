@@ -65,6 +65,13 @@ try{
    await d.getByRole('button',{name:style,exact:true}).click()
    assert.ok(await d.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
    const content=await text.inputValue()
+   if(software.doi){
+    assert.ok(content.includes('https://doi.org/'+software.doi))
+    assert.ok(!software.concept || !content.includes(software.concept))
+    assert.equal(await d.locator('footer a').first().getAttribute('href'),'https://doi.org/'+software.doi)
+    if(style==='BibTeX') assert.ok(content.includes('doi = {'+software.doi+'}'))
+    if(style==='RIS') assert.ok(content.includes('DO  - '+software.doi))
+   }
    assert.match(style==='BibTeX'?content.replaceAll('\\_','_'):content,expected)
    if(query.includes('pt-029')){
     const save=page.waitForEvent('download')

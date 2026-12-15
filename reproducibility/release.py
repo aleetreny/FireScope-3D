@@ -44,12 +44,8 @@ keywords:
 """
     if S['doi']:
         text += f"doi: {S['doi']}\n"
-    if S['concept']:
-        text += f"""identifiers:
-  - type: doi
-    value: "{S['concept']}"
-    description: "All software versions"
-"""
+    # Some CFF readers prefer identifiers over doi. Keep the series DOI
+    # in the README so that every citation resolves to the pinned release.
     return text
 
 

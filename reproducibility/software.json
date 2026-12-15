@@ -2,11 +2,11 @@
   "title": "Fireline Atlas: An Interactive Platform for Global Wildfire Reconstruction, Geospatial Analysis and Reproducible Research",
   "author": "Treny Ortega, Alejandro",
   "orcid": "0009-0006-5270-0481",
-  "affiliation": "",
+  "affiliation": "University College London",
   "version": "1.0.0",
   "date": "2026-12-15",
-  "doi": "",
-  "concept": "",
+  "doi": "10.5281/zenodo.25231715",
+  "concept": "10.5281/zenodo.25231714",
   "repository": "https://github.com/aleetreny/fireline-atlas",
   "site": "https://fireline-atlas.pages.dev/"
 }
