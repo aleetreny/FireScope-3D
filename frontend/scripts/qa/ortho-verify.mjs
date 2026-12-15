@@ -16,9 +16,7 @@ import { setTimeout as wait } from 'node:timers/promises'
 import { chromium } from 'playwright'
 
 const root = resolve(import.meta.dirname, '../../..')
-const defaultDataCache = existsSync(resolve(root, 'data/cache/staged'))
-  ? resolve(root, 'data/cache')
-  : resolve('/Users/alejandrotreny/Proyectos/fireline-atlas/data/cache')
+const defaultDataCache = resolve(root, 'data/cache')
 const dist = resolve(process.env.ATLAS_DIST || root + '/frontend/dist')
 const staged = resolve(process.env.ATLAS_DATA || defaultDataCache + '/staged')
 const out = resolve(process.env.QA_OUT || root + '/data/cache/ortho-qa/run')

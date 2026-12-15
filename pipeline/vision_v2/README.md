@@ -40,7 +40,7 @@ On 2026-12-12 the [FLAME](https://doi.org/10.21227/qad6-r683) and [FLAME 2](http
 Set `P` to the checkout with raw Pinhão data, built frontend and installed project dependencies. Python 3.12 uses its existing OpenCV and NumPy. Node 26 runs the type-stripped tests and ONNX checks. For an independent rebuild, download the public subset C folder ZIP via the Fairdata link above into `$W/boreal-download`. No access tokens are needed in the scripts. The original ZIP SHA-256 was `5a1e936fea8bc4b8a4ac0e1cc329fd0c321bfb5bd0de567392883676de7fd3ab`. ZIP packaging can vary, so check individual members.
 
 ```sh
-P=/Users/alejandrotreny/Proyectos/fireline-atlas
+P="$PWD"
 PY="$P/data/cache/context/env/bin/python"
 W=data/cache/v2/_vision-work
 mkdir -p "$W"
